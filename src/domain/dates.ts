@@ -150,3 +150,40 @@ export function daysElapsedIn(period: AllowancePeriod, asOf: Date): number {
   const days = daysBetween(period.start, dateOnly(asOf)) + 1;
   return days < 1 ? 1 : days;
 }
+
+/**
+ * The next few paydays after `from`, for the list beside the calendar grid.
+ *
+ * Lives here rather than in `rules/calendar.ts` because "when does the money
+ * arrive" is a fact about the pay cycle, and the pay cycle has one source of
+ * truth. The calendar draws these; it does not decide them.
+ */
+export function upcomingPaydays(
+  from: Date,
+  { count = 3 }: { count?: number } = {}
+): Date[] {
+  const result: Date[] = [];
+  let year = from.getFullYear();
+  let month = from.getMonth() + 1;
+  const start = dateOnly(from);
+
+  // Look ahead a couple of years at most; a payday every month means this
+  // terminates almost immediately.
+  for (let i = 0; i < count + 13 && result.length < count; i++) {
+    const payday = firstFridayOf(year, month);
+    if (payday > start) result.push(payday);
+    if (month === 12) {
+      month = 1;
+      year++;
+    } else {
+      month++;
+    }
+  }
+  return result;
+}
+
+/** Whole days from `from` until `payday`, floored at zero. */
+export function daysUntil(payday: Date, from: Date): number {
+  const days = daysBetween(dateOnly(from), dateOnly(payday));
+  return days < 0 ? 0 : days;
+}
