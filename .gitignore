@@ -42,3 +42,9 @@ example
 /ios
 /android
 .env
+
+# Supabase CLI scratch state
+supabase/.temp/
+
+# Directory listings do not belong in version control
+tree.txt
