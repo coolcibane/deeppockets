@@ -20,7 +20,7 @@
  * JavaScript's `Math.round` rounds half toward +Infinity, so -0.5 would give
  * -0 instead of -1. That asymmetry would quietly corrupt negative balances.
  */
-function roundHalfAwayFromZero(value: number): number {
+export function roundHalfAwayFromZero(value: number): number {
   return value < 0 ? -Math.round(-value) : Math.round(value);
 }
 
