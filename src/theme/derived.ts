@@ -1,7 +1,9 @@
 /**
- * Every value docs/DESIGN_SYSTEM.md does not state outright, in one table.
- * `color` and `layout` are nearest-existing-token picks (§1 rule 7); `decided`
- * holds calls made by the product owner. The kitchen sink renders this table.
+ * Every value docs/DESIGN_SYSTEM.md did not state outright, in one table.
+ * `color` and `layout` are nearest-existing-token picks (§1 rule 7) and appear
+ * only here. `decided` holds calls the product owner has made; each is written
+ * into the doc as well, and kept here with its date. The kitchen sink renders
+ * this table.
  */
 import { dark, light } from './tokens/color';
 import { elevation } from './tokens/elevation';
@@ -29,7 +31,7 @@ export const derived = {
     surfaceElevated: byScheme(light.raised, dark.lifted, 'Dark: sheets and modals sit a step above cards in the ground stack; §5 gives lifted its own brighter edge-light.'),
     recessed: byScheme(light.sunken, dark.void, 'Dark: §2.6 "pressed goes darker (to void) where light goes to sunken", applied to every sunken job (tracks, disabled fills, segmented ground).'),
     recessedPressed: byScheme(light.track, dark.ground, '"Pressed goes one step darker" (§7.19) names no step for sunken. Light takes the next darker surface token; dark has nothing below void, so it takes the adjacent step.'),
-    track: byScheme(light.track, dark.lifted, 'Dark: Open Question 5 describes the empty dark meter "at lifted".'),
+    track: byScheme(light.track, dark.lifted, 'Dark: §7.10 describes the empty dark hero meter "at lifted".'),
     trackPressed: byScheme(light.trackPressed, dark.lifted, 'Dark: no counterpart; a row pressed to void still shows a lifted track.'),
     trackSelected: byScheme(light.trackSelected, dark.void, 'Dark: must read against the violet-tint selected ground; void is the only step with contrast there.'),
     violetPressed: byScheme(light.violetInk, dark.violetInk, 'Dark: same token name — dark violet-ink is the darker violet.'),

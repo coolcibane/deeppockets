@@ -55,8 +55,8 @@ export function DerivedSection() {
   return (
     <Section title="Not in the doc">
       <Text variant="meta" color={theme.color.inkMute}>
-        Every value docs/DESIGN_SYSTEM.md does not state outright: nearest-existing-token picks under rule 7, and the
-        calls the product owner has made. Source of truth: src/theme/derived.ts.
+        Nearest-existing-token picks under rule 7, which the doc does not state, and the calls the product owner has
+        made, which it now does. Source of truth: src/theme/derived.ts.
       </Text>
 
       <Demo state="Decided">

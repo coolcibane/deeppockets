@@ -12,7 +12,7 @@ App context: a student allowance app for South Africa, built to be read on an en
 
 Seven rules. They settle new decisions without a meeting.
 
-1. **Violet is action, and nothing else.** Violet means "you can press this". It never appears on a number, a status, a pocket, a badge or a bar. A violet pixel anywhere in the UI is always safe to press.
+1. **Violet never indicates status.** Violet is action: a control you can press, or an action in progress — onboarding progress, the undo drain, the dark hero's meter, the track of a selected row. It never says how something is doing: never on a balance, a health state, a pocket or a badge, and never as a health fill. How a pocket is doing belongs to the health colours (rule 2).
 2. **Red is acute status only.** Health colours live in 6px meters, inline messages and one glyph. There is no red filled button, ever; a destructive action is a quiet or secondary control with critical ink.
 3. **Money is never coloured by sign.** Amounts are `ink`. Status lives in the bar and its one-line label. The single exception is the `Over by …` line, which is not a balance.
 4. **Round where you touch, square where you read.** Controls are pills, cards and rows are `radius-card`, anything read down a column (statement rows, tables) is `radius-none`.
@@ -22,7 +22,7 @@ Seven rules. They settle new decisions without a meeting.
 
 Two supporting rules that come up constantly:
 
-- **Status never depends on colour alone.** Every health state carries a hue, a fill pattern and a word or glyph.
+- **Status never depends on colour alone.** Every health state carries a hue, a fill pattern and a word or glyph — on screen, not only in the screen-reader label.
 - **Nothing that will come back is allowed to disappear.** Chrome that returns (a total bar, a stepper at its cap) stays on screen, disabled, rather than unmounting and reflowing the layout.
 
 ---
@@ -71,11 +71,18 @@ Two supporting rules that come up constantly:
 | Token | Value | Contrast | Pattern | Word |
 | --- | --- | --- | --- | --- |
 | `healthy` | `#1D7150` | 5.6:1 | solid fill | Healthy |
-| `caution` | `#7E6400` | 5.3:1 | 6px dash | Caution |
-| `warning` | `#B02E3A` | 5.9:1 | 3px dash | Warning |
-| `critical` | `#A8140E` | 7.1:1 | 45° hatch | Critical |
+| `caution` | `#7E6400` | 5.3:1 | 6px dash, 2px gap | Caution |
+| `warning` | `#B02E3A` | 5.9:1 | 3px dash, 1px gap | Warning |
+| `critical` | `#A8140E` | 7.1:1 | 45° hatch, 2px stripes 2px apart | Critical |
 
-The pattern is load-bearing: desaturate the four bars and they still rank. At `bar` 6 the dash period halves between caution and warning, because a height difference would not be legible at that size.
+The pattern is load-bearing: desaturate the four bars and they still rank. At `bar` 6 the dash period halves between caution and warning (8 → 4), because a height difference would not be legible at that size.
+
+**The four states are the domain's, not the screen's.** A pocket's state is derived from what is left of what it started the period with: `healthy` at a quarter or more, `caution` under a quarter, `warning` under a tenth, `critical` with nothing left. Two conditions sit beside the state, because they change what is drawn and not only its colour:
+
+- **unfunded** — the pocket has had nothing allocated, carried in or spent this period. It draws no meter at all (§7.2).
+- **over** — the pocket has been spent past zero. It is always `critical`, and adds the `Over by …` line and the full-width hatch.
+
+A pocket spent to exactly zero is `critical` with neither: an empty track and the critical glyph, no `Over by` line. Never funded, spent out and overspent are three different things to a student reading the screen, and never look alike.
 
 **Two AA corrections are already folded into the values above.** `caution` was `#8F7200` (below AA) and is now `#7E6400`. Dim ink was `#8A8375` (3.5:1) and is now `#6E6759` — `#8A8375` is retired from text entirely and is legal only on non-text marks. Cents therefore take `ink-dim`, not a lighter value.
 
@@ -216,7 +223,7 @@ Cents are always demoted, never dropped, and always `ink-dim`.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `space-1` | 4 | icon-to-label, inside pills, grid gaps in the day picker |
+| `space-1` | 4 | icon-to-label, inside pills |
 | `space-2` | 8 | rows in a list, keypad grid gap |
 | `space-3` | 12 | disc-to-text, row padding, PIN dot gap |
 | `space-4` | 16 | screen gutter, card gap |
@@ -325,6 +332,8 @@ Reduce-motion is read from `AccessibilityInfo.isReduceMotionEnabled()` plus its 
 
 **Four component constants — durations, not transitions.** They belong to their components, not to this token set: skeleton pulse `450ms`, undo dwell `6 000ms`, stepper hold-delay `400ms`, stepper repeat `90ms`.
 
+**Spin period** — the loading ring (§7.3) and the syncing glyph (§7.19) turn once every `900ms`, on `ease-linear`: two skeleton pulses, derived rather than a new number.
+
 ### 6.2 Behaviours
 
 **1 · Error shake** — `duration.quick` · `ease-linear`.
@@ -372,15 +381,16 @@ Incoming screen translates in from the right edge; the outgoing screen travels 3
 
 ### 7.2 List row
 
-**Anatomy** — `row` 68 min-height, `radius-card` 20, `raised`, `hairline`. `disc-md` 36 hue disc with a `glyph-md` 16 `paper` glyph · `space-3` · name (`body` 600 `ink`) and amount (`body` 600 `ink`, numeric) on one baseline · optional `meta` sub-line · `bar` 6 meter. The bar is the only thing that ever carries status.
+**Anatomy** — `row` 68 min-height, `radius-card` 20, `raised`, `hairline`. `disc-md` 36 hue disc with a `glyph-md` 16 `paper` glyph · `space-3` · name (`body` 600 `ink`) and amount (`body` 600 `ink`, numeric) on one baseline · optional `meta` sub-line · the health glyph (§8) in the health colour, then the `bar` 6 meter. The meter and its glyph are the only things that ever carry status.
 
 | State | What changes |
 | --- | --- |
 | default | as above |
 | pressed | surface → `sunken`, meter track → `track-pressed`. No scale, no shadow |
 | selected | `violet-line` border 1px + `violet-tint` ground, meter track → `track-selected`. Never a filled row |
-| unfunded | dashed `hairline` border, disc drops to `track-pressed`, **no bar** (a 0% bar reads as broken). Sub-line "Nothing budgeted yet · tap to fund". Still tappable |
-| over | amount stays `ink`; a `critical` `meta` line "Over by R120,40" sits beneath; meter is 45° hatch at full width |
+| unfunded | dashed `hairline` border, disc drops to `track-pressed`, **no bar and no glyph** (a 0% bar reads as broken). Sub-line "Nothing budgeted yet · tap to fund". Still tappable |
+| spent to zero | `R0,00` in `ink`, an empty track (zero draws nothing) and the critical glyph. No `Over by` line — nothing is owed |
+| over | amount reads `R0,00` in `ink` — never a signed figure; a `critical` `meta` line "Over by R120,40" sits beneath and carries the overspend alone; meter is 45° hatch at full width |
 | swipe | `swipe-reveal` 72 panel, `critical` ground, `glyph-lg` icon **plus** the word. Destructive actions are never icon-only |
 | skeleton | see 7.9 |
 
@@ -403,7 +413,7 @@ Three tiers and nothing else: **primary** (violet fill), **secondary** (`raised`
 | default | `violet` fill, `paper` label | as above |
 | pressed | fill → `violet-ink`. No scale | ground → `sunken` |
 | disabled | `sunken` fill, `ink-dim` label (5.2:1). Stays in place, never removed | `ink-dim` label, hairline unchanged |
-| loading | fill unchanged, label swaps to the present tense ("Moving…"), plus a `violet-line` ring with a `paper` arc turning on `ease-linear` | quiet tier does not load |
+| loading | fill unchanged, label swaps to the present tense ("Moving…"), plus a `violet-line` ring with a `paper` arc turning once every `900ms` on `ease-linear` | quiet tier does not load |
 | error | **not a button state.** The button shakes (behaviour 1) and never changes colour | same |
 
 **Destructive / override** — the quiet tier in `critical` ink. It sits last and lowest in a stack, adds no token and no shape, and is the one treatment a colour-blind user still reads correctly by position. There is no filled red button.
@@ -506,7 +516,7 @@ One rule governs the set: **an empty state owns the content area and has no bord
 | empty (owns area) | no border. Chrome that will return stays and greys out (a total bar holds at `R0,00` in `ink-dim`, `Clear` disables) rather than disappearing and reflowing |
 | error (inline card) | `raised` + `hairline` + `radius-card`; in dark, the one place a `rule` outline returns, because an edge-light would read as elevation and a failure should not look raised |
 | stale-but-cached | cached content renders at **full ink** underneath the error card; a sync pill states the age. Greying it would imply it is wrong |
-| hero-bearing empty | the hero stays and re-labels ("Unallocated") — the money exists, so hiding the balance would be the wrong reassurance |
+| hero-bearing empty | the hero stays and re-labels ("Unallocated") — the money exists, so hiding the balance would be the wrong reassurance. Dark re-labels too: its naked hero has no card, so the figure keeps its "Unallocated" over-label above an empty meter at `lifted` with no fill |
 | full screen | earned once (Shop, no catalogue). The secondary action routes to a part of the app that does work, never a dead end |
 
 Every state names the next action concretely — "First pocket", "Browse Shop", "Clear filters" — never a generic "Retry", and no empty state is both borderless and actionless.
@@ -549,13 +559,13 @@ No pill, no filled shape and no travel behind the selected tab. Colour crossfade
 
 A pocket is a **hue disc plus a meter**, never a hue behind text (light mode).
 
-**Anatomy** — `disc-md` 36 (or `disc-sm` 28 in dense contexts) filled with the pocket's ramp hue, carrying a `glyph-md` 16 `paper` Lucide glyph · name `body` 600 `ink` · amount `body` 600 `ink` with demoted cents · `bar` 6 meter on `track`, fill in the health colour and pattern for its level.
+**Anatomy** — `disc-md` 36 (or `disc-sm` 28 in dense contexts) filled with the pocket's ramp hue, carrying a `glyph-md` 16 `paper` Lucide glyph · name `body` 600 `ink` · amount `body` 600 `ink` with demoted cents · the health glyph, then a `bar` 6 meter on `track`, fill in the health colour and pattern for its level.
 
 **Fill rules**
 
-- Fill height **is** the level, and fill colour is derived from that level, so the two can never disagree.
+- Fill height **is** the level, and fill colour is derived from that level, so the two can never disagree. The level, the state and the over and unfunded conditions (§2.4) are all derived from the pocket's figures; a screen never sets them by hand.
 - **`min-fill` 12:** any non-zero value that would draw under 12px draws at exactly 12px (two bar-heights). The figure is always beside the bar, so the exaggeration cannot mislead — the number is the truth, the bar is the glance.
-- **Zero draws nothing.** "Almost gone" and "never funded" must stay visibly different.
+- **Zero draws nothing.** "Almost gone", "spent out" and "never funded" must stay visibly different: the first has a sliver of fill and the warning glyph, the second an empty track and the critical glyph, the third no meter at all.
 - Overspent draws a full-width 45° `critical` hatch, never a bar wider than its track.
 
 **Identity contract — frozen, append-only.** Index 0–27, indexed the same way as the hue ramp; a new pocket type takes index 28 and the next hue by modulo, so a returning student's pockets never change colour or glyph.
@@ -613,14 +623,16 @@ The primary stays disabled until four digits are in.
 
 A 1–31 grid, not a calendar: no month navigation, no weekday headers, no year — a payday is a recurring day of the month.
 
-`cell` 44 (= `control-md`, the tap-target floor) · `radius-pill` · seven columns · `space-1` grid gap · `meta` 500 numerals. Selected takes `violet` fill with a `paper` numeral. The 29–31 edge is stated in copy — "Months with fewer days pay on the last one" — not disabled, because February still has a payday.
+`cell` 44 (= `control-md`, the tap-target floor) · `radius-pill` · seven columns · **no gap** · `meta` 500 numerals. Selected takes `violet` fill with a `paper` numeral.
+
+The cells touch: seven 44s make 308, which fits inside the 328 a 360dp screen leaves between its gutters (a `space-1` gap made 332, which did not). Neighbouring cells are separated by a 1px `hairline` on their shared edge rather than by space — between cells only, never around the grid's outside edge. The rule sits behind the cells, so every cell keeps its full 44 target and the selected pill sits over it. The 29–31 edge is stated in copy — "Months with fewer days pay on the last one" — not disabled, because February still has a payday.
 
 ### 7.19 Assembled from existing tokens — name them, don't redraw them
 
 These four are built entirely from values above and have no bespoke number. They are specified here so a second implementer cannot drift.
 
 - **Segmented control** — `sunken` track at `radius-pill`, selected pill `raised` + `hairline`, labels `meta` 600 (`ink` selected, `ink-dim` otherwise), height `control-sm` 36.
-- **Sync pill** — `sunken` + `radius-pill` + `control-sm` + `meta` + `glyph-sm`. States: synced ("Synced 14:02"), offline (wifi-off glyph), syncing (refresh-cw turning on `ease-linear`).
+- **Sync pill** — `sunken` + `radius-pill` + `control-sm` + `meta` + `glyph-sm`. States: synced ("Synced 14:02"), offline (wifi-off glyph), syncing (refresh-cw turning once every `900ms` on `ease-linear`).
 - **Onboarding progress** — five `bar` 6 segments, `space-1` gaps, filled in `violet`, unfilled in `track`. Forward only.
 - **Circular icon button** — 36 or 52 square, `radius-pill`, `violet-tint` ground with a `violet` `glyph-lg` for actions, or `sunken` with an `ink-mute` glyph for neutral. Pressed goes one step darker.
 - **Avatar** — `control-lg` 52 circular. Fallback is a `sunken` ground with an `ink-mute` `glyph-xl` person glyph — **never initials on a hue** (a hue behind text is not allowed).
@@ -655,9 +667,11 @@ Dark theme: `ink` 18.0, `ink-mute` 10.3, `ink-dim` 5.4, `violet` 9.3 — every v
 | State | Pattern | Word / glyph |
 | --- | --- | --- |
 | healthy | solid fill | "Healthy" / check |
-| caution | 6px dash | "Caution" / triangle-alert |
-| warning | 3px dash | "Warning" / triangle-alert |
-| critical | 45° hatch | "Critical" / x, plus the "Over by …" line |
+| caution | 6px dash, 2px gap | "Caution" / triangle-alert |
+| warning | 3px dash, 1px gap | "Warning" / triangle-alert |
+| critical | 45° hatch, 2px stripes 2px apart | "Critical" / x, plus the "Over by …" line when over |
+
+**The tell must be visible.** A word or glyph that exists only in the screen-reader label does not meet this: someone who cannot tell the hues apart is not necessarily using a screen reader. Every pocket row therefore draws its state's glyph beside the meter, in the health colour. Caution and warning share a glyph; their patterns tell them apart. An unfunded row draws neither glyph nor meter — its sub-line says what it is.
 
 Desaturated, the four bars still rank by pattern alone, and the greyscale ladder descends cleanly in both themes. A destructive action always shows the word beside the icon. The spend override is distinguishable by **position** (last and lowest) as well as by colour.
 
@@ -669,9 +683,9 @@ Desaturated, the four bars still rank by pattern alone, and the greyscale ladder
 
 ## 9. Open questions
 
-1. **The signed overspent figure.** A pocket that is over draws `−R120,40` in `ink` with the overspend on the second line. That obeys "never coloured by sign" but introduces a minus glyph the money rules never mention. The alternative is `R0,00` with the overspend only on the second line. Needs a call.
-2. **Caution vs warning at 6px.** Olive 6/2 dashes against red 4/2 dashes is the weakest distinction in the set. It holds because no screen currently shows both at once — a stack that mixed them may not read. Wants an arm's-length test on a real device before more screens rely on it.
+1. ~~**The signed overspent figure.**~~ **Resolved 2026-09-11:** an overspent pocket shows `R0,00` in `ink`, and the overspend lives only on the `Over by …` line. No minus glyph enters the money rules. See §7.2.
+2. ~~**Caution vs warning at 6px.**~~ **Resolved 2026-09-11:** caution is a 6px dash with a 2px gap, warning a 3px dash with a 1px gap — the period halves, 8 → 4 — and the critical hatch is 2px stripes 2px apart. See §2.4. The arm's-length test on a real device is still owed before a screen shows caution and warning in the same stack.
 3. **Product images.** A 1:1 `radius-card` placeholder on `sunken` with a `glyph-xl` is specified, but whether photos ship at all is undecided: packshots arrive at unknown crops and colours that this palette cannot govern, and the Shop rows work without them.
 4. **Oversized figures.** Two steps above `display` (a 64px hero and a 72px entry figure) were explored for one-number screens. They are not in the scale. If they are wanted, they enter as `hero-64` and `entry-72`, used once per screen and nowhere else.
-5. **Empty-hero wording in dark mode.** The naked-hero composition has no card to re-label, so the empty Home shows an empty meter at `lifted` with no fill. Whether it also carries the "Unallocated" relabel is unspecified.
+5. ~~**Empty-hero wording in dark mode.**~~ **Resolved 2026-09-15:** the dark hero re-labels too. See §7.10.
 
