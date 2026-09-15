@@ -12,8 +12,8 @@ export function MotionSection() {
   return (
     <Section title="6 Motion">
       <Text variant="meta" color={theme.color.inkMute}>
-        Reduce motion is {reduced ? 'on' : 'off'} on this device. Every behaviour has a reduced variant — change the
-        system setting and come back to compare.
+        Reduced motion is {reduced ? 'on' : 'off'} on this page. Every behaviour has a reduced variant — switch Motion
+        at the top to Full or Reduced to compare them without changing a system setting.
       </Text>
 
       <Demo

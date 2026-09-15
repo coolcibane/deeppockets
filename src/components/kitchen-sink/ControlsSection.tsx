@@ -136,9 +136,14 @@ export function ControlsSection() {
             <Switch value={false} label="Low-balance alerts" subLine="Off — you will not be told" />
           </ControlRow>
         </Demo>
-        <Demo state="Disabled">
+        <Demo state="Disabled · off">
           <ControlRow>
             <Switch value={false} label="Low-balance alerts" subLine="Turn on notifications first" disabled />
+          </ControlRow>
+        </Demo>
+        <Demo state="Disabled · on" note="The knob stays where the setting is; only the track and label grey.">
+          <ControlRow>
+            <Switch value label="Payday reminder" subLine="Set by your bursary — you can't turn it off" disabled />
           </ControlRow>
         </Demo>
         <Demo state="Try it" note="Knob and track cross on the same 130ms tick. Reduced: instant.">
@@ -155,13 +160,14 @@ export function ControlsSection() {
 
       <Section title="7.16 Checkbox">
         <Demo
-          state="Unchecked · checked · disabled"
-          note="Circular. A checked row takes the selected treatment and keeps full ink — no strike-through."
+          state="Unchecked · checked · disabled unchecked · disabled checked"
+          note="Circular. A checked row takes the selected treatment and keeps full ink — no strike-through. Disabled rows keep their check but not the selected ground."
         >
           <View style={{ rowGap: theme.spacing.space2 }}>
             <CheckRow label="Bread" priceCents={1799} checked={false} />
             <CheckRow label="Milk" priceCents={3699} checked />
             <CheckRow label="Eggs" priceCents={5499} checked={false} disabled />
+            <CheckRow label="Butter" priceCents={4299} checked disabled />
           </View>
         </Demo>
         <Demo state="Try it">

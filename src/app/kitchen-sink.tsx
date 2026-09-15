@@ -1,7 +1,7 @@
 /**
  * The design-system kitchen sink: every component in docs/DESIGN_SYSTEM.md §7,
  * in every state, in both themes. A QA surface for Phase 2, not a product
- * screen — the scheme switch below exists only here.
+ * screen — the theme and motion switches below exist only here.
  */
 
 import { StatusBar } from 'expo-status-bar';
@@ -26,6 +26,7 @@ import { BottomTabInset } from '@/constants/theme';
 import { MIN_HIT_TARGET, SegmentedControl, Text, ThemeProvider, useTheme, type ColorScheme } from '@/theme';
 
 type SchemeChoice = 'system' | ColorScheme;
+type MotionChoice = 'system' | 'full' | 'reduced';
 
 const SECTIONS = [
   ['Foundations', FoundationsSection],
@@ -48,18 +49,58 @@ const SCHEMES = [
   { value: 'dark', label: 'Dark' },
 ] as const;
 
-// Fonts, gestures and the app-wide theme come from the root layout; this nested provider only lets the page force a scheme.
+const MOTIONS = [
+  { value: 'system', label: 'System' },
+  { value: 'full', label: 'Full' },
+  { value: 'reduced', label: 'Reduced' },
+] as const;
+
+interface Choices {
+  scheme: SchemeChoice;
+  motion: MotionChoice;
+  onSchemeChange: (scheme: SchemeChoice) => void;
+  onMotionChange: (motion: MotionChoice) => void;
+}
+
+// Fonts, gestures and the app-wide theme come from the root layout; this nested provider only lets the page force a
+// scheme, and force reduce-motion so every reduced variant can be seen without changing a system setting.
 export default function KitchenSinkScreen() {
   const [scheme, setScheme] = useState<SchemeChoice>('system');
+  const [motion, setMotion] = useState<MotionChoice>('system');
 
   return (
-    <ThemeProvider scheme={scheme === 'system' ? undefined : scheme}>
-      <KitchenSink scheme={scheme} onSchemeChange={setScheme} />
+    <ThemeProvider
+      scheme={scheme === 'system' ? undefined : scheme}
+      reducedMotion={motion === 'system' ? undefined : motion === 'reduced'}
+    >
+      <KitchenSink scheme={scheme} motion={motion} onSchemeChange={setScheme} onMotionChange={setMotion} />
     </ThemeProvider>
   );
 }
 
-function KitchenSink({ scheme, onSchemeChange }: { scheme: SchemeChoice; onSchemeChange: (scheme: SchemeChoice) => void }) {
+function Choice<T extends string>({
+  label,
+  segments,
+  value,
+  onChange,
+}: {
+  label: string;
+  segments: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={{ marginTop: theme.spacing.space4 }}>
+      <Text variant="label">{label}</Text>
+      <View style={{ minHeight: MIN_HIT_TARGET, justifyContent: 'center' }}>
+        <SegmentedControl segments={segments} value={value} onChange={onChange} />
+      </View>
+    </View>
+  );
+}
+
+function KitchenSink({ scheme, motion, onSchemeChange, onMotionChange }: Choices) {
   const theme = useTheme();
 
   return (
@@ -76,9 +117,8 @@ function KitchenSink({ scheme, onSchemeChange }: { scheme: SchemeChoice; onSchem
         <Text variant="meta" color={theme.color.inkMute}>
           Every component in docs/DESIGN_SYSTEM.md §7, in every state.
         </Text>
-        <View style={{ minHeight: MIN_HIT_TARGET, justifyContent: 'center', marginTop: theme.spacing.space4 }}>
-          <SegmentedControl segments={SCHEMES} value={scheme} onChange={onSchemeChange} />
-        </View>
+        <Choice label="Theme" segments={SCHEMES} value={scheme} onChange={onSchemeChange} />
+        <Choice label="Motion" segments={MOTIONS} value={motion} onChange={onMotionChange} />
 
         {SECTIONS.map(([name, Body]) => (
           <SectionBoundary key={name} name={name}>

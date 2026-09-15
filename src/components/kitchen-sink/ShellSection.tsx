@@ -6,6 +6,7 @@ import {
   AmountField,
   BottomSheetHost,
   Button,
+  Hero,
   PocketRow,
   ScreenHeader,
   ScreenShell,
@@ -108,6 +109,33 @@ export function ShellSection() {
         <Frame>
           <HomeShell offline />
         </Frame>
+      </Demo>
+
+      <Demo
+        state="Hero · critical"
+        note="Nothing left of the allowance: R0,00 over an empty track. In dark the hero's meter is violet (rule 1), so the empty track is what says it."
+      >
+        <Hero
+          overLabel="Remaining"
+          amountCents={0}
+          subLine={`of ${formatMoney(300000)} · 9 days to payday`}
+          level={0}
+          health="critical"
+        />
+      </Demo>
+
+      <Demo
+        state="Hero · over"
+        note="Past the allowance: R0,00 over a full-width critical hatch in light, a full violet meter in dark. §7.1 gives the hero no Over by line of its own, so it shows none."
+      >
+        <Hero
+          overLabel="Remaining"
+          amountCents={0}
+          subLine={`of ${formatMoney(300000)} · 9 days to payday`}
+          level={1}
+          health="critical"
+          over
+        />
       </Demo>
 
       <Demo state="Sheet open" note="Scrim plus the one cast shadow (light) or the brightest edge-light (dark). Tap + to reopen.">

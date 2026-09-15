@@ -16,19 +16,22 @@ export interface ThemeProviderProps {
   children: ReactNode;
   /** Forces a scheme instead of following the device — the kitchen sink uses it to show both. */
   scheme?: ColorScheme;
+  /** Forces reduce-motion on or off instead of following the device — the kitchen sink uses it to show the reduced variants. */
+  reducedMotion?: boolean;
 }
 
-export function ThemeProvider({ children, scheme }: ThemeProviderProps) {
+export function ThemeProvider({ children, scheme, reducedMotion: forcedReducedMotion }: ThemeProviderProps) {
   const systemScheme = useColorScheme();
   const resolved: ColorScheme = scheme ?? (systemScheme === 'dark' ? 'dark' : 'light');
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [systemReducedMotion, setSystemReducedMotion] = useState(false);
+  const reducedMotion = forcedReducedMotion ?? systemReducedMotion;
 
   useEffect(() => {
     let mounted = true;
     AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReducedMotion(enabled);
+      if (mounted) setSystemReducedMotion(enabled);
     });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystemReducedMotion);
     return () => {
       mounted = false;
       subscription.remove();

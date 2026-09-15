@@ -294,6 +294,7 @@ export interface ShopResultRowProps {
   reason: string;
   /** Over the cap: keeps full ink; the add button drops to secondary. */
   overCap?: boolean;
+  selected?: boolean;
   onAdd?: () => void;
   onPress?: () => void;
   forcePressed?: boolean;
@@ -306,6 +307,7 @@ export function ShopResultRow({
   detail,
   reason,
   overCap = false,
+  selected,
   onAdd,
   onPress,
   forcePressed,
@@ -315,6 +317,7 @@ export function ShopResultRow({
     <RowFrame
       accessibilityLabel={`${spokenMoney(unitPriceCents)} ${unit}, ${detail}, ${spokenMoney(shelfPriceCents)}. ${reason}`}
       onPress={onPress}
+      selected={selected}
       forcePressed={forcePressed}
     >
       {() => (

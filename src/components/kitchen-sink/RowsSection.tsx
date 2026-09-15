@@ -92,6 +92,19 @@ export function RowsSection() {
         </View>
       </Demo>
 
+      <Demo state="Transaction row · pressed / selected" note="The same frame as a pocket row: sunken when pressed, violet-tint when selected.">
+        <View style={list}>
+          <TransactionRow
+            merchant="Checkers Hatfield"
+            detail="13:42 · Groceries"
+            amountCents={18460}
+            {...pocketIdentity(0)}
+            forcePressed
+          />
+          <TransactionRow merchant="Gautrain" detail="07:15 · Transport" amountCents={4600} {...pocketIdentity(3)} selected />
+        </View>
+      </Demo>
+
       <Demo
         state="Shop result row · within cap / over cap"
         note="Unit price leads; the reason line explains in ink-mute, never in colour. Over cap keeps full ink and drops Add to secondary."
@@ -111,6 +124,27 @@ export function RowsSection() {
             detail="Fair Cape organic · 2 L · Woolworths Brooklyn"
             reason="Above your cap — sorted lower, not hidden"
             overCap
+          />
+        </View>
+      </Demo>
+
+      <Demo state="Shop result row · pressed / selected" note="Pressed and selected change the ground only; the reason line and prices keep their ink.">
+        <View style={list}>
+          <ShopResultRow
+            unitPriceCents={1850}
+            unit="/L"
+            shelfPriceCents={3699}
+            detail="Clover full cream · 2 L · Checkers Hatfield"
+            reason="Cheapest per litre within 2 km"
+            forcePressed
+          />
+          <ShopResultRow
+            unitPriceCents={1850}
+            unit="/L"
+            shelfPriceCents={3699}
+            detail="Clover full cream · 2 L · Checkers Hatfield"
+            reason="Cheapest per litre within 2 km"
+            selected
           />
         </View>
       </Demo>

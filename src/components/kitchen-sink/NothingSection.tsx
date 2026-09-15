@@ -96,7 +96,7 @@ export function NothingSection() {
       </Section>
 
       <Section title="7.11 Inline alert">
-        <Demo state="Informational">
+        <Demo state="Informational · no action" note="At most one action, so none is allowed: there is nothing to fix here.">
           <InlineAlert flavour="informational" title="Payday in 9 days" message={`${formatMoney(300000)} arrives on the 25th.`} />
         </Demo>
         <Demo state="Caution" note="The figure inside the sentence is never coloured; the action is the fix.">
@@ -105,6 +105,13 @@ export function NothingSection() {
             title="Groceries is running low"
             message={`${formatMoney(8420)} left for 9 days.`}
             action={{ label: `Move ${formatMoney(31000)}` }}
+          />
+        </Demo>
+        <Demo state="Caution · no action" note="The glyph still carries the flavour when there is no fix to offer.">
+          <InlineAlert
+            flavour="caution"
+            title="Prices are from Friday"
+            message="Shop hasn't refreshed in 3 days. Totals may be a few rand out."
           />
         </Demo>
         <Demo state="Critical">
