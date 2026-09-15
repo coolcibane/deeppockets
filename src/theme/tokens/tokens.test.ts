@@ -1,0 +1,132 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import { dark, light, pocketRamp } from './color';
+import { radius } from './radius';
+import { size } from './size';
+import { spacing } from './spacing';
+import { formatMoney, formatMoneyParts, spokenMoney, stepBelow, type } from './typography';
+
+const NNBSP = '\u202F';
+const NBSP = '\u00A0';
+const MINUS = '\u2212';
+
+const doc = readFileSync(resolve(__dirname, '../../../docs/DESIGN_SYSTEM.md'), 'utf8');
+const lightColourSection = doc.slice(doc.indexOf('### 2.1'), doc.indexOf('### 2.6'));
+const darkColourSection = doc.slice(doc.indexOf('### 2.6'), doc.indexOf('## 3.'));
+
+function camel(token: string): string {
+  return token.replace(/[-.]([a-z])/g, (_, letter: string) => letter.toUpperCase());
+}
+
+function rows(section: string, pattern: RegExp): RegExpMatchArray[] {
+  return [...section.matchAll(pattern)];
+}
+
+function strings(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (value && typeof value === 'object') return Object.values(value).flatMap(strings);
+  return [];
+}
+
+describe('colour tokens trace to the doc', () => {
+  it('invents no colour: every hex and rgba in the token files appears in the doc', () => {
+    const colours = [light, dark, pocketRamp].flatMap(strings).filter((v) => v.startsWith('#') || v.startsWith('rgba'));
+    expect(colours.length).toBeGreaterThan(60);
+    for (const colour of colours) {
+      // §5 writes the lifted edge-light as "`0.06` on surface → `0.11` on lifted", not as a full rgba.
+      const alpha = colour.match(/,([\d.]+)\)$/)?.[1];
+      expect(doc.includes(colour) || doc.includes(`\`${alpha}\` on \`lifted\``), colour).toBe(true);
+    }
+  });
+
+  it('pairs every light name with its §2.1–2.4 value', () => {
+    const table = rows(lightColourSection, /^\| `([a-z-]+)` \| `(#[0-9A-F]{6})`/gm);
+    expect(table.length).toBe(22);
+    for (const [, name, hex] of table) expect(light[camel(name) as keyof typeof light], name).toBe(hex);
+  });
+
+  it('pairs every dark name with its §2.6 value', () => {
+    const table = rows(darkColourSection, /^\| `([a-z-]+)` \| `(#[0-9A-F]{6})`/gm);
+    expect(table.length).toBe(15);
+    for (const [, name, hex] of table) expect(dark[camel(name) as keyof typeof dark], name).toBe(hex);
+  });
+
+  it('keeps the pocket ramp in doc order, both themes', () => {
+    const lightRamp = rows(lightColourSection, /^\| (\d) \| `([a-z]+)` \| `(#[0-9A-F]{6})` \|/gm);
+    const darkRamp = rows(darkColourSection, /^\| (\d) \| `([a-z]+)` \| `(#[0-9A-F]{6})` \| `(#[0-9A-F]{6})` \|/gm);
+    expect(lightRamp.length).toBe(10);
+    expect(darkRamp.length).toBe(10);
+    for (const [, index, token, hex] of lightRamp) expect(pocketRamp.light[Number(index)]).toEqual({ token, hex });
+    for (const [, index, token, ground, glyph] of darkRamp) {
+      expect(pocketRamp.dark[Number(index)]).toEqual({ token, ground, glyph });
+    }
+  });
+});
+
+describe('scale tokens trace to the doc', () => {
+  it('spacing (§4.1)', () => {
+    const table = rows(doc, /^\| `space-(\d)` \| (\d+) \|/gm);
+    expect(table.length).toBe(8);
+    for (const [, step, value] of table) expect(spacing[`space${step}` as keyof typeof spacing]).toBe(Number(value));
+  });
+
+  it('radius (§4.2)', () => {
+    const table = rows(doc, /^\| `radius-([a-z]+)` \| (\d+) \|/gm);
+    expect(table.length).toBe(5);
+    for (const [, name, value] of table) expect(radius[name as keyof typeof radius], name).toBe(Number(value));
+  });
+
+  it('size (§4.3)', () => {
+    const section = doc.slice(doc.indexOf('### 4.3'), doc.indexOf('## 5.'));
+    const table = rows(section, /^\| `([a-z-]+)` \| (\d+) \|/gm);
+    expect(table.length).toBe(20);
+    for (const [, name, value] of table) expect(size[camel(name) as keyof typeof size], name).toBe(Number(value));
+    expect(size.switch).toEqual({ width: 52, height: 32 });
+    expect(size.grabber).toEqual({ width: 36, height: 4 });
+  });
+
+  it('type scale (§3.1)', () => {
+    const table = rows(doc, /^\| `([a-z-]+)` \| (\d+) \/ (\d+) \| (\d{3})/gm);
+    expect(table.length).toBe(9);
+    for (const [, name, fontSize, lineHeight, weight] of table) {
+      expect(type[camel(name) as keyof typeof type], name).toMatchObject({
+        fontSize: Number(fontSize),
+        lineHeight: Number(lineHeight),
+        weight: Number(weight),
+      });
+    }
+  });
+});
+
+describe('money format (§3.3)', () => {
+  it('writes R, a non-breaking thin space, space-grouped rands and comma cents', () => {
+    expect(formatMoney(218460)).toBe(`R${NNBSP}2${NBSP}184,60`);
+    expect(formatMoney(2105)).toBe(`R${NNBSP}21,05`);
+    expect(formatMoney(0)).toBe(`R${NNBSP}0,00`);
+    expect(formatMoney(-5000)).toBe(`${MINUS}R${NNBSP}50,00`);
+  });
+
+  it('never uses a full stop as the decimal', () => {
+    expect(formatMoney(12040)).not.toContain('.');
+  });
+
+  it('splits so cents can be demoted without being dropped', () => {
+    expect(formatMoneyParts(200000)).toEqual({ sign: '', prefix: `R${NNBSP}`, rand: `2${NBSP}000`, cents: '00' });
+  });
+
+  it('reads as spoken rands and cents (§8)', () => {
+    expect(spokenMoney(218460)).toBe('2 184 rand 60');
+    expect(spokenMoney(-5000)).toBe('minus 50 rand 00');
+  });
+});
+
+describe('stepBelow (§3.4)', () => {
+  it('walks the scale one step down', () => {
+    expect(stepBelow('figure')).toBe('figureSm');
+    expect(stepBelow('figureSm')).toBe('title');
+    expect(stepBelow('body')).toBe('meta');
+    expect(stepBelow('caption')).toBe('caption');
+  });
+});

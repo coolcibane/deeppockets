@@ -1,0 +1,413 @@
+import { useRef, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+
+import { decided, layout } from '../derived';
+import { useTheme } from '../ThemeProvider';
+import type { PocketIconName } from '../tokens/pocketIdentity';
+import { formatMoney, spokenMoney } from '../tokens/typography';
+import { Button } from './Button';
+import { Icon, type IconName } from './Icon';
+import { HEALTH_WORD, Meter, type Health } from './Meter';
+import { Money } from './Money';
+import { PocketDisc } from './PocketDisc';
+import { Surface } from './Surface';
+import { Text } from './Text';
+
+export interface SwipeAction {
+  /** Destructive actions are never icon-only: the word always shows (§7.2). */
+  label: string;
+  icon: IconName;
+  onPress?: () => void;
+}
+
+export interface RowFrameProps {
+  accessibilityLabel: string;
+  onPress?: () => void;
+  /** violet-line border + violet-tint ground. Never a filled row. */
+  selected?: boolean;
+  /** Dashed hairline border (the single `rule` in dark); still tappable. */
+  unfunded?: boolean;
+  swipeAction?: SwipeAction;
+  forcePressed?: boolean;
+  forceSwipeOpen?: boolean;
+  /** Receives the meter track colour for the row's current state. */
+  children: (state: { trackColor: string }) => ReactNode;
+}
+
+/** §7.2 — the primitive every row variant shares: `row` 68 min-height, `radius-card`, raised + hairline. */
+export function RowFrame({
+  accessibilityLabel,
+  onPress,
+  selected = false,
+  unfunded = false,
+  swipeAction,
+  forcePressed = false,
+  forceSwipeOpen = false,
+  children,
+}: RowFrameProps) {
+  const theme = useTheme();
+  const { color } = theme;
+  const hairline = theme.elevation.hairlineWidth;
+  const unfundedBorder =
+    theme.rule !== undefined
+      ? { color: theme.rule, width: hairline }
+      : color.border !== undefined
+        ? { color: color.border, width: hairline, style: 'dashed' as const }
+        : undefined;
+
+  const row = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+    >
+      {({ pressed }) => {
+        // Pressed: surface → sunken, meter track → track-pressed. No scale, no shadow.
+        const down = pressed || forcePressed;
+        const border = unfunded
+          ? unfundedBorder
+          : selected && color.selectedBorder !== undefined
+            ? { color: color.selectedBorder, width: hairline }
+            : undefined;
+        return (
+          <Surface
+            radius={theme.radius.card}
+            background={down ? color.recessed : selected ? color.violetTint : undefined}
+            border={border}
+            style={{
+              minHeight: theme.size.row,
+              padding: theme.spacing.space3,
+              flexDirection: 'row',
+              alignItems: 'center',
+              columnGap: theme.spacing.space3,
+            }}
+          >
+            {children({ trackColor: down ? color.trackPressed : selected ? color.trackSelected : color.track })}
+          </Surface>
+        );
+      }}
+    </Pressable>
+  );
+
+  if (!swipeAction) return row;
+  return (
+    <SwipeReveal action={swipeAction} forceOpen={forceSwipeOpen}>
+      {row}
+    </SwipeReveal>
+  );
+}
+
+function SwipeReveal({ action, forceOpen, children }: { action: SwipeAction; forceOpen: boolean; children: ReactNode }) {
+  const theme = useTheme();
+  const swipeable = useRef<ComponentRef<typeof ReanimatedSwipeable>>(null);
+  const opened = useRef(false);
+
+  return (
+    <ReanimatedSwipeable
+      ref={swipeable}
+      overshootRight={false}
+      rightThreshold={theme.size.swipeReveal / 2}
+      renderRightActions={() => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={action.label}
+          onPress={action.onPress}
+          style={{
+            width: theme.size.swipeReveal,
+            borderRadius: layout.swipePanelRadius,
+            backgroundColor: theme.color.critical,
+            alignItems: 'center',
+            justifyContent: 'center',
+            rowGap: theme.spacing.space1,
+          }}
+        >
+          <Icon name={action.icon} size="lg" color={theme.color.onCritical} />
+          <Text variant={layout.swipeWord} weight={600} color={theme.color.onCritical}>
+            {action.label}
+          </Text>
+        </Pressable>
+      )}
+    >
+      <View
+        onLayout={() => {
+          if (!forceOpen || opened.current) return;
+          opened.current = true;
+          swipeable.current?.openRight();
+        }}
+      >
+        {children}
+      </View>
+    </ReanimatedSwipeable>
+  );
+}
+
+function NameAmount({ name, amountCents }: { name: string; amountCents: number }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', columnGap: layout.inlineGap }}>
+      <Text weight={600} numberOfLines={1} style={{ flex: 1 }}>
+        {name}
+      </Text>
+      <Money amountCents={amountCents} />
+    </View>
+  );
+}
+
+// §7.2's copy for the unfunded state.
+const UNFUNDED_SUB_LINE = 'Nothing budgeted yet · tap to fund';
+
+export interface PocketRowProps {
+  name: string;
+  hue: number;
+  icon: PocketIconName;
+  remainingCents: number;
+  /** Meter level, 0–1. */
+  level: number;
+  health: Health;
+  subLine?: string;
+  /** > 0 is the over state: "Over by …" line, full-width hatch. */
+  overByCents?: number;
+  /** Never funded: dashed border, muted disc, no bar — a 0% bar reads as broken. */
+  unfunded?: boolean;
+  selected?: boolean;
+  onPress?: () => void;
+  swipeAction?: SwipeAction;
+  forceSwipeOpen?: boolean;
+  forcePressed?: boolean;
+}
+
+/** §7.14, the signature component: a hue disc plus a meter, never a hue behind text. */
+export function PocketRow({
+  name,
+  hue,
+  icon,
+  remainingCents,
+  level,
+  health,
+  subLine,
+  overByCents = 0,
+  unfunded = false,
+  selected,
+  onPress,
+  swipeAction,
+  forceSwipeOpen,
+  forcePressed,
+}: PocketRowProps) {
+  const theme = useTheme();
+  const over = !unfunded && overByCents > 0;
+  const shownCents = over && decided.overspentAmount === 'zero' ? 0 : remainingCents;
+  const status = unfunded
+    ? UNFUNDED_SUB_LINE
+    : over
+      ? `${HEALTH_WORD.critical}, over by ${spokenMoney(overByCents)}`
+      : HEALTH_WORD[health];
+  const line = unfunded ? UNFUNDED_SUB_LINE : subLine;
+
+  return (
+    <RowFrame
+      accessibilityLabel={`${name}, ${spokenMoney(shownCents)}, ${status}`}
+      onPress={onPress}
+      selected={selected}
+      unfunded={unfunded}
+      swipeAction={swipeAction}
+      forceSwipeOpen={forceSwipeOpen}
+      forcePressed={forcePressed}
+    >
+      {({ trackColor }) => (
+        <>
+          <PocketDisc hue={hue} icon={icon} muted={unfunded} />
+          <View style={{ flex: 1 }}>
+            <NameAmount name={name} amountCents={shownCents} />
+            {over ? (
+              <Text variant="meta" color={theme.color.critical} numeric>
+                Over by {formatMoney(overByCents)}
+              </Text>
+            ) : null}
+            {line ? (
+              <Text variant="meta" color={theme.color.subLine}>
+                {line}
+              </Text>
+            ) : null}
+            {unfunded ? null : (
+              <View style={{ marginTop: layout.rowTextToMeterGap }}>
+                <Meter level={level} health={health} over={over} trackColor={trackColor} />
+              </View>
+            )}
+          </View>
+        </>
+      )}
+    </RowFrame>
+  );
+}
+
+export interface TransactionRowProps {
+  merchant: string;
+  /** Time + detail, e.g. "13:42 · Card". */
+  detail: string;
+  amountCents: number;
+  hue: number;
+  icon: PocketIconName;
+  selected?: boolean;
+  onPress?: () => void;
+  forcePressed?: boolean;
+}
+
+export function TransactionRow({ merchant, detail, amountCents, hue, icon, selected, onPress, forcePressed }: TransactionRowProps) {
+  const theme = useTheme();
+  return (
+    <RowFrame
+      accessibilityLabel={`${merchant}, ${spokenMoney(amountCents)}, ${detail}`}
+      onPress={onPress}
+      selected={selected}
+      forcePressed={forcePressed}
+    >
+      {() => (
+        <>
+          <PocketDisc hue={hue} icon={icon} />
+          <View style={{ flex: 1 }}>
+            <NameAmount name={merchant} amountCents={amountCents} />
+            <Text variant="meta" color={theme.color.subLine}>
+              {detail}
+            </Text>
+          </View>
+        </>
+      )}
+    </RowFrame>
+  );
+}
+
+export interface ShopResultRowProps {
+  unitPriceCents: number;
+  /** The unit qualifier, e.g. "/L". */
+  unit: string;
+  shelfPriceCents: number;
+  /** Name, size and shop on one line. */
+  detail: string;
+  /** Explains, never colours: e.g. "Cheapest per litre within 2 km". */
+  reason: string;
+  /** Over the cap: keeps full ink; the add button drops to secondary. */
+  overCap?: boolean;
+  onAdd?: () => void;
+  onPress?: () => void;
+  forcePressed?: boolean;
+}
+
+export function ShopResultRow({
+  unitPriceCents,
+  unit,
+  shelfPriceCents,
+  detail,
+  reason,
+  overCap = false,
+  onAdd,
+  onPress,
+  forcePressed,
+}: ShopResultRowProps) {
+  const theme = useTheme();
+  return (
+    <RowFrame
+      accessibilityLabel={`${spokenMoney(unitPriceCents)} ${unit}, ${detail}, ${spokenMoney(shelfPriceCents)}. ${reason}`}
+      onPress={onPress}
+      forcePressed={forcePressed}
+    >
+      {() => (
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', columnGap: layout.inlineGap }}>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline' }}>
+              <Money amountCents={unitPriceCents} />
+              <Text variant="meta" color={theme.color.inkDim}>
+                {unit}
+              </Text>
+            </View>
+            <Money amountCents={shelfPriceCents} />
+          </View>
+          <Text variant="meta" color={theme.color.subLine} numberOfLines={1}>
+            {detail}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: theme.spacing.space1 }}>
+            <Icon name={layout.shopReasonGlyph} size="sm" color={theme.color.inkMute} />
+            <Text variant="meta" color={theme.color.inkMute} style={{ flex: 1 }}>
+              {reason}
+            </Text>
+            <Button label="Add" size="sm" tier={overCap ? 'secondary' : 'primary'} onPress={onAdd} />
+          </View>
+        </View>
+      )}
+    </RowFrame>
+  );
+}
+
+export interface StatementEntry {
+  key: string;
+  title: string;
+  detail: string;
+  amountCents: number;
+}
+
+export interface StatementListProps {
+  entries: readonly StatementEntry[];
+  onPressEntry?: (key: string) => void;
+  forcePressedKey?: string;
+}
+
+/** §7.2 statement rows: `radius-none`, a hairline between (the one `rule` in dark), read down a column. */
+export function StatementList({ entries, onPressEntry, forcePressedKey }: StatementListProps) {
+  const theme = useTheme();
+  const separator = theme.rule ?? theme.color.border;
+
+  return (
+    <View>
+      {entries.map((entry, i) => (
+        <Pressable
+          key={entry.key}
+          accessibilityRole="button"
+          accessibilityLabel={`${entry.title}, ${spokenMoney(entry.amountCents)}, ${entry.detail}`}
+          onPress={() => onPressEntry?.(entry.key)}
+          style={({ pressed }) => ({
+            minHeight: theme.size.row,
+            padding: theme.spacing.space3,
+            justifyContent: 'center',
+            borderRadius: theme.radius.none,
+            backgroundColor: pressed || forcePressedKey === entry.key ? theme.color.recessed : theme.color.surface,
+            borderTopWidth: i === 0 ? 0 : theme.elevation.hairlineWidth,
+            borderTopColor: separator,
+          })}
+        >
+          <NameAmount name={entry.title} amountCents={entry.amountCents} />
+          <Text variant="meta" color={theme.color.subLine}>
+            {entry.detail}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export interface SettingRowProps {
+  label: string;
+  value?: string;
+  onPress?: () => void;
+  forcePressed?: boolean;
+}
+
+export function SettingRow({ label, value, onPress, forcePressed }: SettingRowProps) {
+  const theme = useTheme();
+  return (
+    <RowFrame accessibilityLabel={value ? `${label}, ${value}` : label} onPress={onPress} forcePressed={forcePressed}>
+      {() => (
+        <>
+          <Text weight={600} numberOfLines={1} style={{ flex: 1 }}>
+            {label}
+          </Text>
+          {value ? (
+            <Text variant="meta" color={theme.color.inkDim}>
+              {value}
+            </Text>
+          ) : null}
+          <Icon name="chevron-right" size="lg" color={theme.color.settingChevron} />
+        </>
+      )}
+    </RowFrame>
+  );
+}

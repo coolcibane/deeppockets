@@ -1,0 +1,119 @@
+/**
+ * Every value docs/DESIGN_SYSTEM.md does not state outright, in one table.
+ * `color` and `layout` are nearest-existing-token picks (§1 rule 7); `decided`
+ * holds calls made by the product owner. The kitchen sink renders this table.
+ */
+import { dark, light } from './tokens/color';
+import { elevation } from './tokens/elevation';
+import { component } from './tokens/motion';
+import { radius } from './tokens/radius';
+import { size } from './tokens/size';
+import { spacing } from './tokens/spacing';
+import { type } from './tokens/typography';
+
+export interface Entry<T> {
+  value: T;
+  why: string;
+}
+
+function note<const T>(value: T, why: string): Entry<T> {
+  return { value, why };
+}
+
+function byScheme(lightValue: string, darkValue: string | undefined, why: string) {
+  return note<{ light: string; dark: string | undefined }>({ light: lightValue, dark: darkValue }, why);
+}
+
+export const derived = {
+  color: {
+    surfaceElevated: byScheme(light.raised, dark.lifted, 'Dark: sheets and modals sit a step above cards in the ground stack; §5 gives lifted its own brighter edge-light.'),
+    recessed: byScheme(light.sunken, dark.void, 'Dark: §2.6 "pressed goes darker (to void) where light goes to sunken", applied to every sunken job (tracks, disabled fills, segmented ground).'),
+    recessedPressed: byScheme(light.track, dark.ground, '"Pressed goes one step darker" (§7.19) names no step for sunken. Light takes the next darker surface token; dark has nothing below void, so it takes the adjacent step.'),
+    track: byScheme(light.track, dark.lifted, 'Dark: Open Question 5 describes the empty dark meter "at lifted".'),
+    trackPressed: byScheme(light.trackPressed, dark.lifted, 'Dark: no counterpart; a row pressed to void still shows a lifted track.'),
+    trackSelected: byScheme(light.trackSelected, dark.void, 'Dark: must read against the violet-tint selected ground; void is the only step with contrast there.'),
+    violetPressed: byScheme(light.violetInk, dark.violetInk, 'Dark: same token name — dark violet-ink is the darker violet.'),
+    onViolet: byScheme(light.paper, dark.violetInk, 'Dark: paper does not exist; violet-ink is the dark ink that reads on the light violet fill.'),
+    onVioletPressed: byScheme(light.paper, dark.violet, 'Dark: on the near-black pressed fill the label flips to violet.'),
+    violetTintPressed: byScheme(light.violetLine, dark.violetInk, 'Light is §7.6 (held minus). Dark: no violet-line; one step darker than violet-tint.'),
+    onVioletTint: byScheme(light.violetInk, dark.violet, 'Light is §7.12. Dark: violet-ink is invisible on dark violet-tint.'),
+    selectedBorder: byScheme(light.violetLine, undefined, 'Dark: outlines nothing (rule 6) and only the primary button may emit (§2.6), so selected rows carry the tint alone.'),
+    ringTrack: byScheme(light.violetLine, dark.violetTint, 'Light is §7.3. Dark: needs a tone softer than the violet-ink arc on the violet fill.'),
+    onCritical: byScheme(light.paper, dark.void, 'Swipe-panel content on critical ground is unspecified; paper is light’s on-fill ink, void is dark’s darkest.'),
+    heroDim: byScheme(light.inkOnDarkDim, dark.inkDim, 'Hero cents and sub-line: §3.4 says ink-dim, which fails on surface-hero, so the hero’s own dim ink stands in. The dark hero sits naked on ground, so plain ink-dim.'),
+    mutedDiscGlyph: byScheme(light.inkDim, dark.inkDim, 'An unfunded or disabled disc drops to track-pressed (§7.2, §7.4); a paper glyph would vanish there.'),
+    switchOffTrack: byScheme(light.trackPressed, dark.void, 'Light is §7.15. Dark: track-pressed and raised land on near-identical steps, so the knob would vanish — the risk §7.15 names.'),
+    switchKnob: byScheme(light.raised, dark.lifted, 'Light is §7.15. Dark: see switchOffTrack.'),
+    quietLabel: byScheme(light.violet, dark.violet, '§7.3 gives the quiet tier no colour; §7.8 calls the toast’s Undo "a quiet violet control".'),
+    subLine: byScheme(light.inkMute, dark.inkMute, 'Row sub-lines, shop detail lines and the docked total’s label have no colour; every other secondary meta line (helpers, sheet sub-lines, alerts, nothing-states) is ink-mute.'),
+    settingChevron: byScheme(light.inkDim, dark.inkDim, 'Unspecified; matches the setting row’s current-value ink.'),
+    pillInk: byScheme(light.ink, dark.ink, 'Sync-pill label and glyph colour unspecified; plain ink.'),
+    idleGlyph: byScheme(light.ink, dark.ink, 'Unselected day-picker numerals and picker icons: unspecified; plain ink on no ground.'),
+  },
+
+  layout: {
+    buttonPaddingX: note({ lg: spacing.space4, md: spacing.space4, sm: spacing.space3 }, 'No button padding given: the gutter at full size, row padding in-row.'),
+    fieldPaddingX: note(spacing.space3, 'No field padding given; row padding. The focus border eats into it (§7.4).'),
+    fieldStackGap: note(spacing.space1, 'Label → box, box → helper, control → explanatory line: unspecified; the smallest step keeps each attached to its control.'),
+    controlLabelGap: note(spacing.space3, 'Switch label → track gap unspecified; "disc-to-text".'),
+    inlineGap: note(spacing.space3, 'Name → amount, toast message → action, and between header items (back, title, balance, sync pill): unspecified; row padding.'),
+    rowTextToMeterGap: note(spacing.space2, 'Unspecified.'),
+    stackGap: note(spacing.space2, 'Stacked sheet buttons; §4.1’s "rows in a list" step.'),
+    meterRadius: note(radius.none, 'Unspecified. Rule 4: "round where you touch, square where you read" — a meter is read.'),
+    skeletonRadius: note(radius.none, 'Text placeholders stand in for read text; same rule as meterRadius.'),
+    discSmGlyph: note('sm', 'Glyph inside disc-sm unspecified; glyph-sm keeps glyph-md’s proportion to disc-md (16/36 ≈ 13/28).'),
+    checkboxGlyph: note('sm', 'Same proportion inside the 24 knob.'),
+    ringGlyph: note('md', 'Loading ring sized as a glyph beside a body label (§4.3), drawn with the Lucide stroke rule.'),
+    ringArcDegrees: note(90, 'NEW NUMBER: "a paper arc" has no length; a quarter turn.'),
+    amountCaret: note({ width: elevation.focusBorderWidth, height: type.figureSm.fontSize }, 'Amount-field caret: focus-border weight wide, figure-sm size tall.'),
+    stepperGlyph: note('lg', '§7.19 circular icon buttons use glyph-lg at both 36 and 52.'),
+    stepperValuePaddingX: note(spacing.space3, 'Space either side of the stepper value; row padding.'),
+    chipPaddingX: note(spacing.space3, 'Filter chip padding unspecified; row padding.'),
+    pillPaddingX: note(spacing.space3, 'Sync and cap pill padding unspecified; row padding.'),
+    cardPadding: note(spacing.space3, 'Alert and error-card padding unspecified; row padding.'),
+    barPaddingX: note(spacing.space4, 'Toast and docked total bar: the screen gutter.'),
+    barPaddingY: note(spacing.space3, 'Docked total bar when it grows an "Over by" line and meter; row padding.'),
+    barActionSize: note('sm', 'The toast’s quiet action: control-sm, legal inside the 56 bar.'),
+    leadingGap: note(spacing.space3, 'Alert glyph → text: "disc-to-text".'),
+    sheetPadding: note(spacing.space4, 'Bottom-sheet padding: the gutter.'),
+    sheetGrabberInset: note(spacing.space2, 'Grabber inset above and below; the grabber is a pill because the whole header is dragged (rule 4).'),
+    headerHairlineDark: note('none', 'Dark outlines nothing (rule 6), so the header has no hairline to fade in on scroll.'),
+    compactBalancePlacement: note('trailing', 'Where the collapsed balance sits in the 56 header is unspecified; trailing, after the title.'),
+    heroRelabelDark: note('relabels', 'OPEN (Open Question 5): whether the naked dark hero also carries "Unallocated" is unresolved; the general §7.10 rule (the hero re-labels) applies until decided.'),
+    nothingGlyphGap: note(spacing.space3, 'Nothing-state glyph → title.'),
+    nothingActionGap: note(spacing.space4, 'Nothing-state sentence → action.'),
+    nothingActionTier: note({ empty: 'primary', error: 'secondary', fullScreen: 'primary' }, 'Tier of the one action unspecified; error cards stay calm so the surrounding UI stays in charge.'),
+    heroMeterGap: note(spacing.space3, 'Hero sub-line → meter.'),
+    dockedBarHeight: note(size.chrome, 'The toast "takes the tab island’s footprint"; the docked total bar shares the slot.'),
+    dockedBarRadius: note(radius.none, 'The island’s radius is never given; §7.13 describes a bar with a hairline top.'),
+    tabCentreDisc: note(size.controlMd, 'Centre-action disc size unspecified; the tap-target floor, so it needs no hitSlop. Pressed follows the primary button.'),
+    tabIcons: note({ home: 'house', shop: 'shopping-basket', lists: 'list-checks', profile: 'user' }, 'Placeholders: the doc names the slots, not their glyphs.'),
+    shopReasonGlyph: note('info', 'The shop reason line’s glyph-sm is unnamed.'),
+    swipeWord: note('meta', 'Type step for the word on the swipe panel (weight 600).'),
+    swipePanelRadius: note(radius.card, 'Matches the row it sits behind.'),
+    pickerSwatchGap: note(spacing.space2, 'Gap between the 56 hue swatches.'),
+    pickerCheckGlyph: note('lg', 'Check on the selected swatch.'),
+    pickerIconGlyph: note('md', 'Icon-grid glyphs: the pocket glyph size everywhere else (disc-md).'),
+    pickerIconsBeforeHue: note('disabled, ink-dim', '"Colour, then icon": a selected icon takes the hue fill, so there is nothing to take until a hue is chosen.'),
+    pickerDarkSwatch: note('glyph fill, ground check', 'Dark: the ten chip grounds are near-identical; the glyph colour is what identifies a hue.'),
+    skeletonWidths: note({ name: '40%', amount: '20%', subLine: '60%' }, 'ILLUSTRATIVE: the doc fixes placeholder height (cap height), not width.'),
+  },
+
+  decided: {
+    meterPattern: note(
+      { caution: { dash: 6, gap: 2 }, warning: { dash: 3, gap: 1 }, critical: { stripe: 2, gap: 2, angle: 45 } },
+      'Decided 2026-09-11: keeps §2.4’s dash lengths and "period halves" (8 → 4); caution’s 2px gap from Open Question 2; hatch 2px stripes, 2px apart.',
+    ),
+    overspentAmount: note('zero', 'Decided 2026-09-11 (Open Question 1): an overspent pocket shows R0,00 in ink; the overspend lives only on the "Over by" line.'),
+    spinPeriodMs: note(component.skeletonPulseMs * 2, 'Decided 2026-09-11: one turn of the loading ring / syncing glyph takes two skeleton pulses (900ms).'),
+  },
+};
+
+function values<T extends Record<string, Entry<unknown>>>(table: T) {
+  return Object.fromEntries(Object.entries(table).map(([key, entry]) => [key, entry.value])) as {
+    [K in keyof T]: T[K]['value'];
+  };
+}
+
+export const layout = values(derived.layout);
+export const decided = values(derived.decided);

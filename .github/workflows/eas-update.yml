@@ -1,0 +1,80 @@
+# Push to main, and every tester's phone has the new code next time they open
+# the app. That is the whole distribution mechanism for Phase 1 — there is no
+# binary to rebuild and nothing for anyone to reinstall, because the client is
+# Expo Go and the "build" is the publish itself.
+name: Publish update
+
+on:
+  push:
+    branches: [main]
+  # Kept manual as well: a publish that failed on a flaky runner should be
+  # retryable without an empty commit.
+  workflow_dispatch:
+
+concurrency:
+  # A second push while the first is still bundling would race to move the same
+  # branch pointer. Newer wins; the older run is cancelled rather than queued,
+  # since nobody wants the older bundle to land last.
+  group: eas-update-preview
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: EAS Update (preview)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for EXPO_TOKEN
+        run: |
+          if [ -z "${{ secrets.EXPO_TOKEN }}" ]; then
+            echo "EXPO_TOKEN is not set in this repository's secrets."
+            echo "Create one at https://expo.dev/settings/access-tokens and add"
+            echo "it under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # `npm ci` rather than `npm install`: the lockfile is the contract, and a
+      # publish should never quietly resolve a different dependency tree than
+      # the one that was tested.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Test
+        run: npx vitest run
+
+      # `--environment preview` is required on SDK 55 and above. It is also how
+      # the bundle gets its EXPO_PUBLIC_ variables: they are defined once as EAS
+      # environment variables and pulled at publish time, so the only secret
+      # this repository holds is EXPO_TOKEN.
+      - name: Publish to the preview branch
+        run: |
+          # Only the subject line. A commit body would put newlines into the
+          # update message, and `workflow_dispatch` carries no commit at all,
+          # so fall back to the git log rather than publishing a blank message.
+          subject="$(git log -1 --pretty=%s)"
+          eas update \
+            --branch preview \
+            --environment preview \
+            --message "${GITHUB_SHA:0:8} — ${subject}" \
+            --non-interactive
+        env:
+          # Set by Actions already; named here because `app.config.ts` reads it
+          # to stamp the commit into the build a tester sees in Settings.
+          GITHUB_SHA: ${{ github.sha }}

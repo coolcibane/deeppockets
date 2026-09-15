@@ -1,0 +1,115 @@
+import { Pressable, View } from 'react-native';
+
+import { layout } from '../derived';
+import { useTheme } from '../ThemeProvider';
+import { pocketRamp } from '../tokens/color';
+import { POCKET_IDENTITY, type PocketIconName } from '../tokens/pocketIdentity';
+import { Button } from './Button';
+import { Icon } from './Icon';
+import { TextField } from './TextField';
+
+// §7.14: swatches at 56, two rows of five; icons in 6 × 5 cells of 48.
+const SWATCH = 56;
+const SWATCHES_PER_ROW = 5;
+const ICON_CELL = 48;
+const ICON_COLUMNS = 6;
+
+export interface PocketPickerProps {
+  name: string;
+  onNameChange?: (name: string) => void;
+  hue?: number;
+  onHueChange?: (hue: number) => void;
+  icon?: PocketIconName;
+  onIconChange?: (icon: PocketIconName) => void;
+  submitLabel: string;
+  onSubmit?: () => void;
+}
+
+/** §7.14 — one step, two choices, no search and no scroll. Colour, then icon. */
+export function PocketPicker({
+  name,
+  onNameChange,
+  hue,
+  onHueChange,
+  icon,
+  onIconChange,
+  submitLabel,
+  onSubmit,
+}: PocketPickerProps) {
+  const theme = useTheme();
+  const { color } = theme;
+  const isDark = theme.scheme === 'dark';
+  const gap = layout.pickerSwatchGap;
+  const hueColors = hue === undefined ? undefined : theme.pocketColors(hue);
+  const complete = hue !== undefined && icon !== undefined && name.trim().length > 0;
+
+  return (
+    <View style={{ rowGap: theme.spacing.space6 }}>
+      <TextField
+        label="Name"
+        value={name}
+        onChangeText={onNameChange}
+        placeholder="Name this pocket"
+        helper="Colour, then icon"
+      />
+
+      <View style={{ width: SWATCHES_PER_ROW * SWATCH + (SWATCHES_PER_ROW - 1) * gap, flexDirection: 'row', flexWrap: 'wrap', gap }}>
+        {pocketRamp.light.map(({ token }, i) => {
+          const { fill, glyph } = theme.pocketColors(i);
+          const selected = hue === i;
+          return (
+            <Pressable
+              key={token}
+              accessibilityRole="button"
+              accessibilityLabel={token}
+              accessibilityState={{ selected }}
+              onPress={() => onHueChange?.(i)}
+              style={{
+                width: SWATCH,
+                height: SWATCH,
+                borderRadius: theme.radius.chip,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: isDark ? glyph : fill,
+              }}
+            >
+              {selected ? <Icon name="check" size={layout.pickerCheckGlyph} color={isDark ? fill : glyph} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={{ width: ICON_COLUMNS * ICON_CELL, flexDirection: 'row', flexWrap: 'wrap' }}>
+        {POCKET_IDENTITY.map((glyphName) => {
+          const selected = hueColors !== undefined && icon === glyphName;
+          return (
+            <Pressable
+              key={glyphName}
+              accessibilityRole="button"
+              accessibilityLabel={glyphName}
+              accessibilityState={{ selected, disabled: hueColors === undefined }}
+              disabled={hueColors === undefined}
+              onPress={() => onIconChange?.(glyphName)}
+              style={{
+                width: ICON_CELL,
+                height: ICON_CELL,
+                borderRadius: theme.radius.chip,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: selected ? hueColors.fill : undefined,
+              }}
+            >
+              <Icon
+                name={glyphName}
+                size={layout.pickerIconGlyph}
+                color={selected ? hueColors.glyph : hueColors === undefined ? color.inkDim : color.idleGlyph}
+              />
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Button label={submitLabel} size="lg" disabled={!complete} onPress={onSubmit} />
+    </View>
+  );
+}

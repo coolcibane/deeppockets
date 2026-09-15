@@ -1,0 +1,677 @@
+# Deep Pockets — Design System
+
+Implementation target: React Native + Expo Go. Reanimated, Moti, react-native-svg only — no Skia, no custom native modules.
+
+This document is the whole system. If a value is not here, it does not exist. Where an earlier note, screen or comment disagrees with this document, this document wins.
+
+App context: a student allowance app for South Africa, built to be read on an entry-level Android in daylight. Light theme is the default; dark theme is a parallel set of values, not a filter.
+
+---
+
+## 1. Principles
+
+Seven rules. They settle new decisions without a meeting.
+
+1. **Violet is action, and nothing else.** Violet means "you can press this". It never appears on a number, a status, a pocket, a badge or a bar. A violet pixel anywhere in the UI is always safe to press.
+2. **Red is acute status only.** Health colours live in 6px meters, inline messages and one glyph. There is no red filled button, ever; a destructive action is a quiet or secondary control with critical ink.
+3. **Money is never coloured by sign.** Amounts are `ink`. Status lives in the bar and its one-line label. The single exception is the `Over by …` line, which is not a balance.
+4. **Round where you touch, square where you read.** Controls are pills, cards and rows are `radius-card`, anything read down a column (statement rows, tables) is `radius-none`.
+5. **Pocket hues are identity, never meaning.** The ten-hue ramp excludes red, orange, amber and green because those wavelengths belong to health. A pocket hue never encodes status.
+6. **Borders, not shadows** (light theme). One 1px hairline separates everything; there is exactly one shadow token and it belongs to the bottom sheet. Dark theme inverts the rule: outline nothing, catch light.
+7. **Derive before inventing.** A new component reuses an existing value or names a role. It does not add a number.
+
+Two supporting rules that come up constantly:
+
+- **Status never depends on colour alone.** Every health state carries a hue, a fill pattern and a word or glyph.
+- **Nothing that will come back is allowed to disappear.** Chrome that returns (a total bar, a stepper at its cap) stays on screen, disabled, rather than unmounting and reflowing the layout.
+
+---
+
+## 2. Colour
+
+### 2.1 Ink (light)
+
+| Token | Value | Contrast on `paper` |
+| --- | --- | --- |
+| `ink` | `#171512` | 14.9:1 |
+| `ink-mute` | `#57524A` | 7.1:1 |
+| `ink-dim` | `#6E6759` | 5.2:1 |
+| `ink-on-dark-dim` | `#B3AA98` | 7.0:1 on `ink` |
+| `ink-on-hero` | `#FAF6EC` | 15.4:1 on `surface-hero` |
+
+`ink-dim` is the placeholder colour, the disabled-label colour, and the cents colour. Nothing in the system relies on alpha-muted or mixed ink.
+
+### 2.2 Surface (light)
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `paper` | `#FBF8F2` | app background |
+| `raised` | `#FFFDF7` | cards, rows, sheets, bars |
+| `sunken` | `#F0E9DB` | pressed rows, tracks, disabled fills, segmented ground |
+| `track` | `#E9E1D1` | meter grounds, skeleton fill |
+| `track-pressed` | `#E0D7C4` | the meter track inside a row being pressed; switch off-track; checkbox ring |
+| `track-selected` | `#DCC9EE` | the meter track inside a selected row |
+| `hairline` | `#E7E0D2` | the 1px rule that separates everything |
+| `surface-hero` | `#171512` | the one inverted surface in light mode |
+| `track-on-hero` | `#3A342B` | meter ground on the hero |
+
+`track-selected` and `violet-line` are the same value with different jobs. Keep both names.
+
+### 2.3 Action (light)
+
+| Token | Value | Notes |
+| --- | --- | --- |
+| `violet` | `#6B2CA8` | primary fill; 7.7:1 as text on paper, `paper` on it is 8.2:1 |
+| `violet-ink` | `#521F84` | pressed fill; label on `violet-tint` at 9.0:1 |
+| `violet-tint` | `#EDE3F6` | selected row/chip ground, tinted minus button |
+| `violet-line` | `#DCC9EE` | selected borders, loading ring track |
+
+### 2.4 Health (light)
+
+| Token | Value | Contrast | Pattern | Word |
+| --- | --- | --- | --- | --- |
+| `healthy` | `#1D7150` | 5.6:1 | solid fill | Healthy |
+| `caution` | `#7E6400` | 5.3:1 | 6px dash | Caution |
+| `warning` | `#B02E3A` | 5.9:1 | 3px dash | Warning |
+| `critical` | `#A8140E` | 7.1:1 | 45° hatch | Critical |
+
+The pattern is load-bearing: desaturate the four bars and they still rank. At `bar` 6 the dash period halves between caution and warning, because a height difference would not be legible at that size.
+
+**Two AA corrections are already folded into the values above.** `caution` was `#8F7200` (below AA) and is now `#7E6400`. Dim ink was `#8A8375` (3.5:1) and is now `#6E6759` — `#8A8375` is retired from text entirely and is legal only on non-text marks. Cents therefore take `ink-dim`, not a lighter value.
+
+### 2.5 Pocket ramp (light)
+
+Ten hues, index 0–9, identity only. Every hue clears 4.5:1 against `raised` for its glyph, and `paper`-on-hue holds in the other direction.
+
+| # | Token | Value | Contrast |
+| --- | --- | --- | --- |
+| 0 | `kelp` | `#0D7264` | 5.7:1 |
+| 1 | `lagoon` | `#0A6A78` | 6.2:1 |
+| 2 | `harbour` | `#0A5E97` | 6.7:1 |
+| 3 | `cobalt` | `#1264C9` | 5.6:1 |
+| 4 | `ultramarine` | `#1A3AC8` | 8.3:1 |
+| 5 | `denim` | `#4A6A94` | 5.5:1 |
+| 6 | `bark` | `#574B33` | 8.4:1 |
+| 7 | `cocoa` | `#7A5638` | 6.4:1 |
+| 8 | `clay` | `#96604F` | 5.1:1 |
+| 9 | `stone` | `#6A6154` | 6.0:1 |
+
+`stone` is the default for an unnamed pocket. Position 4 (`ultramarine`) is deliberately R−G = −32 — green leading red — so it cannot be mistaken for the action violet, which is R−G = +63. The warm end (bark, cocoa, clay) is spaced across 40° / 27° / 12° so those three separate by hue and not by lightness alone.
+
+**Light mode has no pocket tints.** A hue appears only as a filled disc with a `paper` glyph. Ten light tints are ruled out, not deferred: a hue behind text in light mode is not allowed.
+
+### 2.6 Dark theme
+
+Dark is a different material. The ground goes violet-black, elevation is expressed as a lit top edge instead of a hairline, and the primary button is the only element allowed to glow.
+
+**Ground stack (no borders)**
+
+| Token | Value |
+| --- | --- |
+| `void` | `#050409` |
+| `ground` | `#0B0810` |
+| `surface` | `#14101B` |
+| `lifted` | `#1D1826` |
+
+**Ink**
+
+| Token | Value | Contrast on `ground` |
+| --- | --- | --- |
+| `ink` | `#F6F2FA` | 18.0:1 |
+| `ink-mute` | `#BEB6C8` | 10.3:1 |
+| `ink-dim` | `#8B8398` | 5.4:1 |
+
+**Action**
+
+| Token | Value |
+| --- | --- |
+| `violet` | `#C6A0FF` (9.3:1) |
+| `violet-ink` | `#14061F` |
+| `violet-tint` | `#221733` |
+| `rule` | `#2A2335` — the one 1px rule in dark, between statement rows |
+
+**Health**
+
+| Token | Value | Contrast |
+| --- | --- | --- |
+| `healthy` | `#3FD9A0` | 11.1:1 |
+| `caution` | `#FFC94A` | 13.2:1 |
+| `warning` | `#FF8A5C` | 8.6:1 |
+| `critical` | `#FF4F5A` | 6.2:1 |
+
+Same four patterns as light. Greyscale descends cleanly 13.2 → 11.1 → 8.6 → 6.2.
+
+**Pocket ramp (dark)** — chip ground plus glyph colour. Chips stay dead: no glow, no edge-light, so pockets never compete with the one thing that emits. Dark mode keeps its tints; light mode does not.
+
+| # | Token | Chip ground | Glyph |
+| --- | --- | --- | --- |
+| 0 | `kelp` | `#0C2B2A` | `#2FD8C0` |
+| 1 | `lagoon` | `#0B2A31` | `#2FCBE0` |
+| 2 | `harbour` | `#0C2438` | `#45B0EE` |
+| 3 | `cobalt` | `#10203E` | `#5AA0FF` |
+| 4 | `ultramarine` | `#171B44` | `#7E92FF` |
+| 5 | `denim` | `#17222F` | `#8FB0DE` |
+| 6 | `bark` | `#231C13` | `#C4A77C` |
+| 7 | `cocoa` | `#2A1F16` | `#DFAF85` |
+| 8 | `clay` | `#2E211A` | `#F0A98E` |
+| 9 | `stone` | `#221F1B` | `#BDB2A0` |
+
+Dark-mode inversions to hold in mind: pressed goes **darker** (to `void`) where light goes to `sunken`; the hero has no card at all, the figure sits naked on the ground with a violet meter under it; an unfunded row swaps its dashed border for the single `rule`, because dashes disappear at this contrast.
+
+---
+
+## 3. Typography
+
+**Family: Archivo.** One family for the whole app, weights 400 / 500 / 600. Load via `expo-font`. IBM Plex Mono is a spec-board typeface and does not ship in the app.
+
+### 3.1 Scale — nine steps
+
+| Token | Size / line-height | Weight | Use |
+| --- | --- | --- | --- |
+| `display` | 38 / 42 | 600 | one figure that owns a whole screen |
+| `figure` | 32 / 36 | 600 | the screen hero balance |
+| `figure-sm` | 26 / 30 | 600 | sheet amount, pocket-scale hero, unit price on product detail |
+| `title` | 24 / 30 | 600 | screen-level titles inside content |
+| `heading` | 20 / 26 | 600 | section headings, keypad numerals |
+| `body` | 16 / 22 | 400 | sentences, row names (600 for names and screen headers) |
+| `meta` | 13 / 19 | 400 | sub-lines, reason lines, helpers |
+| `micro` | 11 / 14 | 500, tracking .14em | over-labels ("Remaining") |
+| `caption` | 10 / 13 | 500 | tab labels, and nothing else |
+
+**Role names that use existing steps — no new steps:**
+
+- `label` = `meta` 600 `ink-dim`, no letter-spacing. Date group headers, settings section headers, field labels.
+- **Screen headers are `body` 600.** There is no 17px step.
+
+### 3.2 Numeric variant
+
+Every money figure and every countable number:
+
+```js
+numeric: { fontVariant: ['tabular-nums', 'lining-nums'] }
+```
+
+Prose never carries it. Tabular figures are what let the hero animate without shifting the comma, and what keeps a column of amounts on one decimal axis.
+
+### 3.3 Money format (South Africa)
+
+- `R`, then a non-breaking thin space, then the figure: `R2 184,60`.
+- Space as thousands separator, comma as decimal.
+- Cents always shown on statements and rows.
+- No `.` decimal anywhere, in display or in input.
+
+### 3.4 Cents treatment
+
+Cents are always demoted, never dropped, and always `ink-dim`.
+
+- **Hero / figure:** cents sit **one step below** their rand figure (a `figure` hero takes `figure-sm` cents; the collapsed header takes `body` 600 rands with `meta` cents).
+- **Row:** cents keep the **same size** as the rands and demote by colour only, so the column keeps a shared decimal axis (`R2 000,00` and `R21,05` still stack).
+- During a value animation the rand digits are the animated node; cents ride along and keep their own weight and colour.
+
+---
+
+## 4. Spacing, radius, size
+
+### 4.1 Spacing — 4px base, eight steps
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `space-1` | 4 | icon-to-label, inside pills, grid gaps in the day picker |
+| `space-2` | 8 | rows in a list, keypad grid gap |
+| `space-3` | 12 | disc-to-text, row padding, PIN dot gap |
+| `space-4` | 16 | screen gutter, card gap |
+| `space-5` | 20 | hero card padding |
+| `space-6` | 24 | block-to-block |
+| `space-7` | 32 | section break |
+| `space-8` | 40 | clearance above the tab bar |
+
+### 4.2 Radius
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `radius-pill` | 999 | buttons, segmented control, chips, discs, day cells, icon buttons |
+| `radius-card` | 20 | pocket rows, list cards, the hero, product images |
+| `radius-chip` | 12 | inputs, swatches, small tiles, pressed keypad key |
+| `radius-none` | 0 | statement rows, tables, anything read down a column |
+| `radius-sheet` | 28 | bottom sheet top corners only; the bottom is square to the screen edge |
+
+### 4.3 Size — one value per role
+
+**Controls**
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `control-lg` | 52 | sheet primary, prominent primary, switch width, avatar |
+| `control-md` | 44 | standard button, the tap-target floor, day-picker cell |
+| `control-sm` | 36 | in-row and in-bar controls, chips, sync pill, cap pill, stepper buttons |
+
+`control-sm` is legal **only** inside a row or bar that is itself ≥ 44 tall. A standalone control is never below 44.
+
+**Structure**
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `field` | 52 | text field and amount field height, fixed |
+| `row` | 68 | list-row min height |
+| `chrome` | 56 | header height, tab bar height, keypad key |
+| `header-compact` | 56 | collapsed header height |
+| `collapse-distance` | 178 | scroll distance over which the hero collapses |
+| `disc-md` | 36 | pocket disc in rows and sheets |
+| `disc-sm` | 28 | pocket disc inside a field, chip or dense row |
+| `bar` | 6 | every health meter, everywhere |
+| `min-fill` | 12 | minimum drawn fill = 2 × `bar` |
+| `switch` | 52 × 32 | track |
+| `knob` | 24 | switch knob, checkbox box, radio circle |
+| `dot` | 12 | PIN dot |
+| `swipe-reveal` | 72 | destructive swipe panel width |
+| `grabber` | 36 × 4 | sheet grabber, decorative |
+| `timer-track` | 3 | undo drain height |
+
+**Glyphs** — a glyph matches the type step beside it; chrome gets its own step.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `glyph-sm` | 13 | beside a `meta` line — reason strips, sub-lines, sync pill |
+| `glyph-md` | 16 | beside a `body` line — alerts, field icons, inside `disc-md` |
+| `glyph-lg` | 20 | chrome — tab bar, back arrow, row chevrons, keypad delete |
+| `glyph-xl` | 24 | empty states, avatar fallback, image placeholder |
+
+Icon set is Lucide, stroke width 2.15 at ≤ 22px and 2.0 above, round caps and joins, rendered through `react-native-svg`.
+
+---
+
+## 5. Elevation
+
+**Light theme — outline everything, cast nothing.**
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `hairline` | 1px `#E7E0D2` | separates every surface; the only border weight except the checkbox ring (1.5px) and a focus border (2px) |
+| `shadow-sheet` | offset `0, 8` · radius `32` · `rgba(23,21,18,0.16)` | the system's one cast: bottom sheets and modals |
+| `scrim` | `rgba(23,21,18,0.44)` | behind a sheet, so the list stays legible as context |
+
+RN: `shadowColor: '#171512', shadowOffset: {width:0, height:8}, shadowOpacity: 0.16, shadowRadius: 32, elevation: 12`. Nothing else in the app carries a shadow — no toast, no card, no button, no tab bar.
+
+**Dark theme — outline nothing, catch light.**
+
+| Token | Value |
+| --- | --- |
+| `edge-light` | a 1px top-edge highlight, `rgba(246,242,250,0.06)` on `surface` → `0.11` on `lifted` |
+| `edge-light-sheet` | `rgba(246,242,250,0.14)` — the brightest edge in the system |
+| `scrim` | `rgba(0,0,0,0.60)` |
+| `glow` | violet only: radius `24`, `rgba(198,160,255,0.28)` |
+| `rule` | 1px `#2A2335`, statement rows only |
+
+RN: implement `edge-light` as a 1px absolutely-positioned `View` on the top edge, not a border — it must not affect layout. The sheet in dark mode gets scrim + `edge-light-sheet` instead of `shadow-sheet`, because the one shadow cannot land on a black ground.
+
+---
+
+## 6. Motion
+
+Reduce-motion is read from `AccessibilityInfo.isReduceMotionEnabled()` plus its change subscription, held in one context, and every behaviour below has a reduced variant. Under reduce-motion, translate and scale drop out; opacity and duration stay, so nothing becomes invisible or instant enough to miss.
+
+### 6.1 Tokens
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `duration.quick` | 130ms | shake, exits, tab colour, skeleton out |
+| `duration.standard` | 280ms | toast in, content in, page push |
+| `ease-standard` | `cubic-bezier(0.22, 0.61, 0.36, 1)` | every timed transition that is not one of the two below |
+| `ease-linear` | linear | error shake keyframes, undo drain, loading ring |
+| `ease-scroll` | linear on a 0→1 scroll progress, no duration | header collapse only |
+| `spring.value` | `withSpring({ damping: 18, stiffness: 220, mass: 1 })` | a money figure that has just changed — nothing else springs |
+| `push.parallax` | 0.30× screen width | how far the outgoing screen travels |
+| `push.dim` | opacity 0.72 | the outgoing screen's only depth cue |
+
+**Four component constants — durations, not transitions.** They belong to their components, not to this token set: skeleton pulse `450ms`, undo dwell `6 000ms`, stepper hold-delay `400ms`, stepper repeat `90ms`.
+
+### 6.2 Behaviours
+
+**1 · Error shake** — `duration.quick` · `ease-linear`.
+`translateX [0, −6, 5, −3, 2, 0]`. No rotation, no colour flash, no scale. 6px is the widest excursion — half a character. Used by the amount field over balance, a disabled submit, and a wrong PIN. The control never changes colour: violet still means "you can press this", and red belongs to the message.
+*Reduced:* no translate; the error line fades in over `duration.quick`.
+
+**2 · Value change** — `spring.value` for scale, `duration.quick` for opacity.
+The whole figure swaps at frame one, then `scale 0.94 → 1` with transform-origin left so the `R` stays anchored. One animated node, never per-digit — a per-digit reel breaks exactly when the digit count changes (R990 → R1 004), which is when the student is watching. Tabular figures keep the cell width fixed, so the row beside it cannot reflow.
+*Reduced:* opacity 0.5 → 1 over `duration.quick`, no scale.
+
+**3 · Toast** — in on `duration.standard`, out on `duration.quick`, drain on `ease-linear`.
+Rises into the tab island's place on `translateY`; no scale, no shadow, no second layer. 6s drain, pauses on touch. Asymmetric on purpose: arrivals announce, exits get out of the way. The two affected rows hold the violet selected treatment for as long as it shows.
+*Reduced:* opacity only, no rise. The drain still drains — it is information, not decoration.
+
+**4 · Skeleton reveal** — `duration.quick` out, `duration.standard` in, both `ease-standard`.
+0 → 900ms pulse (opacity 1 ⇄ 0.55, 450ms alternating). At 900ms the skeleton fades out (quick) while the content fades in with `scale 0.98 → 1` (standard). The two overlap deliberately, so the row gains detail instead of swapping. Nothing reflows: same `row`, same radius, same disc position.
+*Reduced:* no pulse, no scale — the skeleton holds still, then crossfades.
+
+**5 · Tab change** — `duration.quick` · `ease-standard`.
+A crossfade between a dim and a violet copy of the same tab: colour animated without repainting the bar. No pill, no travel, no filled shape. Label weight steps 500 → 600 with the hue.
+*Reduced:* instant swap — a tab that fades feels laggy, and there is no travel to soften.
+
+**6 · Page push** — `duration.standard` · `ease-standard` · `push.parallax` · `push.dim`.
+Incoming screen translates in from the right edge; the outgoing screen travels 30% of the width and dims to 0.72. That dim is the only depth cue — there is no second shadow to spend.
+*Reduced:* crossfade at `duration.standard`, no translate, dim still applies.
+
+**Header collapse** is not a timed animation. `ease-scroll`: one 0→1 progress value derived from scroll position over `collapse-distance` 178, driving three outputs — compact-balance opacity, its `translateY` (0 → 3px), and header hairline alpha. They can never disagree, and a fling cannot desync them. Reanimated `useAnimatedScrollHandler` + `interpolate`; touch opacity and transform only, never layout.
+*Reduced:* the compact balance cuts in at the 54% threshold instead of fading.
+
+---
+
+## 7. Components
+
+### 7.1 Screen shell
+
+**Anatomy** — header `chrome` 56 / scrolling content / tab bar `chrome` 56. Gutter `space-4` 16. Cards run full width inside the gutter; nothing bleeds except a hero image. `space-8` 40 of clearance keeps the last row off the bar.
+
+**Header:** back arrow at `glyph-lg` 20 in a 36px hit box, optically inset −8px so the glyph aligns to the 16px gutter. Title is `body` 600 `ink`. The hairline exists only when content sits under it — its alpha rides the scroll progress.
+
+**Hero:** `surface-hero` ground, `radius-card` 20, `micro` over-label in `ink-on-dark-dim`, `figure` balance in `ink-on-hero`, `meta` sub-line, meter on `track-on-hero`. It scrolls away over `collapse-distance`; the compact header keeps the balance at `body` 600 + `meta` cents.
+
+**Docked slot** — the band above the tab bar. One occupant, and confirm wins: the screen owns it (a live total on Allocate) until a write lands, then the toast takes it for its 6s and the screen's bar returns underneath. They never stack.
+
+**States:** at rest (no hairline, hero expanded) · scrolled (hairline at full alpha, compact balance) · offline (sync pill in the header: `sunken` + `control-sm` + `meta`, `glyph-sm` icon) · sheet open (scrim + `shadow-sheet`).
+
+### 7.2 List row
+
+**Anatomy** — `row` 68 min-height, `radius-card` 20, `raised`, `hairline`. `disc-md` 36 hue disc with a `glyph-md` 16 `paper` glyph · `space-3` · name (`body` 600 `ink`) and amount (`body` 600 `ink`, numeric) on one baseline · optional `meta` sub-line · `bar` 6 meter. The bar is the only thing that ever carries status.
+
+| State | What changes |
+| --- | --- |
+| default | as above |
+| pressed | surface → `sunken`, meter track → `track-pressed`. No scale, no shadow |
+| selected | `violet-line` border 1px + `violet-tint` ground, meter track → `track-selected`. Never a filled row |
+| unfunded | dashed `hairline` border, disc drops to `track-pressed`, **no bar** (a 0% bar reads as broken). Sub-line "Nothing budgeted yet · tap to fund". Still tappable |
+| over | amount stays `ink`; a `critical` `meta` line "Over by R120,40" sits beneath; meter is 45° hatch at full width |
+| swipe | `swipe-reveal` 72 panel, `critical` ground, `glyph-lg` icon **plus** the word. Destructive actions are never icon-only |
+| skeleton | see 7.9 |
+
+**Variants** (same primitive, different trailing content):
+
+- **Pocket row** — hue disc, amount, meter.
+- **Transaction row** — hue disc, merchant (`body` 600), time + detail (`meta`), amount with demoted cents. No meter.
+- **Shop result row** — unit price leads at `body` 600 `ink` with a `meta` `ink-dim` `/L` qualifier; shelf price at `body` 600 `ink` in the far-right amount column; name, size and shop on one `meta` line; one reason line (`meta` `ink-mute` + `glyph-sm`, no ground, never coloured text). Over-cap rows keep full ink and drop their add button to secondary.
+- **Statement row** — `radius-none`, hairline between, read down a column.
+- **Setting row** — label `body` 600, current value `meta` `ink-dim`, chevron `glyph-lg` 20.
+
+### 7.3 Button
+
+Three tiers and nothing else: **primary** (violet fill), **secondary** (`raised` + hairline + `ink` label), **quiet** (label only, no ground, no border).
+
+**Anatomy** — `control-lg` 52 or `control-md` 44, `radius-pill`, label `body` 600. In-row buttons may use `control-sm` 36 with `meta` 600.
+
+| State | Primary | Secondary / quiet |
+| --- | --- | --- |
+| default | `violet` fill, `paper` label | as above |
+| pressed | fill → `violet-ink`. No scale | ground → `sunken` |
+| disabled | `sunken` fill, `ink-dim` label (5.2:1). Stays in place, never removed | `ink-dim` label, hairline unchanged |
+| loading | fill unchanged, label swaps to the present tense ("Moving…"), plus a `violet-line` ring with a `paper` arc turning on `ease-linear` | quiet tier does not load |
+| error | **not a button state.** The button shakes (behaviour 1) and never changes colour | same |
+
+**Destructive / override** — the quiet tier in `critical` ink. It sits last and lowest in a stack, adds no token and no shape, and is the one treatment a colour-blind user still reads correctly by position. There is no filled red button.
+
+**Sheet buttons stack, never sit side by side.** The primary states the exact amount ("Move R120,40") so the confirm is readable without scrolling back up; cancel is quiet, not a bordered twin.
+
+### 7.4 Text field
+
+**Anatomy** — `field` 52, `radius-chip` 12, `raised`, `hairline`, label above at `label` (`meta` 600 `ink-dim`), value `body` `ink`, helper `meta` `ink-mute` below. Optional `disc-sm` 28 leading, optional counter (`meta` `ink-dim`) trailing.
+
+The height is fixed, so the 1px hairline can become a 2px `violet` focus border without moving anything — padding absorbs it horizontally, the fixed height vertically. No glow, no ring; the system has no shadow to spend here.
+
+| State | What changes |
+| --- | --- |
+| default | hairline, `ink-dim` placeholder (a placeholder is text, so it clears AA) |
+| focused | 2px `violet` border, violet caret |
+| filled | hairline, value `ink` |
+| error | border → `critical`, message replaces helper. **The value stays `ink`** |
+| disabled | ground → `sunken`, value and helper → `ink-dim`, no caret, leading disc → `track-pressed`. Height unchanged, so enabling it moves nothing |
+
+**The helper line is always present**, not only on error, so validation never moves the field.
+
+### 7.5 Amount field
+
+**Anatomy** — same box as 7.4. `R` prefix at `ink-dim`, rands at `figure-sm` 600 `ink`, cents one step down in `ink-dim`, optional `Max` as a `control-sm` quiet chip on the right edge.
+
+**Cents-first entry:** digits fill from the right and the comma is placed for you. The keypad is digits only — there is no decimal key and no way to type `R120.4` and mean `R120,40`.
+
+| State | What changes |
+| --- | --- |
+| rest | `R 0,00` in `ink-dim` |
+| typing | value `ink`, cents fill first, caret at the right edge |
+| filled | helper states the limit — "Savings has R2 000,00 available" |
+| error | border `critical`, figure still `ink`, message names the exact shortfall — "R400,00 more than Savings holds". Shake on submit |
+
+### 7.6 Stepper
+
+**Anatomy** — two `control-sm` 36 buttons in a `sunken` `radius-pill` track with the value between them at `body` 600 `ink`, numeric. Standalone steppers use `control-md` 44 buttons; `control-sm` is legal only inside a `row` 68 that carries the tap target itself.
+
+**Asymmetry is deliberate:** plus is filled `violet`, minus is `violet-tint` with a `violet` glyph. Adding is the intended act; removing is available but not advertised.
+
+| State | What changes |
+| --- | --- |
+| default | as above |
+| held | the held button darkens one step (`violet` → `violet-ink`; on the minus, tint → `violet-line`). Nothing scales, nothing grows. **The numeral stays `ink`** — violet on a figure would say the number is pressable |
+| at zero | minus disabled: `sunken` fill, `ink-dim` glyph. Greyed in place, never removed |
+| disabled | both greyed in place; a `meta` line explains why |
+| no stepper | a fixed row (a debit order) shows its figure and nothing to press |
+
+**Repeat:** `hold-delay` 400ms before the first repeat, then one step every 90ms, constant — no acceleration, because money must stay countable while it runs. Release stops on the current value; there is no settle animation.
+
+**Step size:** `step-money` = R50 per press when the stepper carries money, 1 per press when it carries a count. A hold crosses R1 000 in 1.8s.
+
+**Ceiling — report, not prevent.** The plus stays live past the total; the owning screen states the overshoot ("Left to allocate −R50,00" plus a `critical` "Over by R50,00" line). Consistent with the Shop cap and the spend override, both of which report rather than block.
+
+### 7.7 Bottom sheet
+
+**Anatomy** — `raised`, `radius-sheet` 28 top corners, square to the bottom screen edge. `grabber` 36 × 4 in `track`, decorative — drag-to-dismiss works on the whole header area. Title `heading`, sub-line `meta` `ink-mute`, content, then stacked buttons.
+
+**Tokens** — `shadow-sheet` (the system's one cast) + `scrim` `rgba(23,21,18,0.44)`. In dark: `scrim` 0.60 + `edge-light-sheet` 14%, no shadow.
+
+| State | What changes |
+| --- | --- |
+| entering | rises on `duration.standard` / `ease-standard`; scrim fades in on the same tick |
+| open | as above; the screen behind sits at `push.dim` |
+| dragging | follows the finger 1:1; releasing past 40% dismisses, below it springs back on `ease-standard` |
+| leaving | `duration.quick` down, scrim out on the same tick |
+
+*Reduced:* scrim and sheet crossfade at `duration.standard`, no travel.
+
+### 7.8 Toast (docked confirmation)
+
+**Anatomy** — takes the tab island's footprint, radius and hairline: `raised`, `hairline`, no shadow, above nothing and below nothing. Message `body` 600 `ink` ("Moved R120,40 to Kots"), action `Undo` as a quiet violet control, and a `timer-track` 3px `violet` drain across the bottom.
+
+**Tokens** — `duration.standard` in, `duration.quick` out, `ease-linear` drain, dwell 6 000ms.
+
+| State | What changes |
+| --- | --- |
+| success | 6s drain, pauses on touch, survives navigation between tabs. Both affected rows hold the **selected** treatment for the life of the bar — that pairing is the actual confirmation |
+| failure | same slot, no drain, no auto-dismiss. Says what did **not** happen first ("Nothing moved — you're offline") and offers `Try again` in the same slot. Success expires; failure waits |
+
+Nothing floats. There is no shadowed toast anywhere in the system.
+
+### 7.9 Skeleton
+
+**Anatomy** — the row minus its facts: same `row` 68, same `radius-card`, same `disc-md` position. Fill is `track` — no new colour. Text placeholders are drawn at the cap height of the step they stand in for (`body` → 14, `meta` → 12), derived from type rather than a size token.
+
+**Never more than three rows.** Past that it is a wall, not a promise.
+
+**States** — pulsing (opacity 1 ⇄ 0.55, 450ms alternating), handing off (behaviour 4), gone.
+
+### 7.10 Nothing-states
+
+One rule governs the set: **an empty state owns the content area and has no border; an error state is a bordered card that keeps the surrounding UI alive.** The single exception is Shop's cold start, which is full-screen because there is no catalogue to lay a card over.
+
+**Anatomy** — `glyph-xl` 24–30 Lucide glyph at `ink-mute`, title `body` 600 `ink`, one `meta` `ink-mute` sentence, one action named in the user's words. No illustrations, no mascots — a glyph is the whole graphic budget, and it is also what survives a cheap screen in daylight.
+
+| Variant | Behaviour |
+| --- | --- |
+| empty (owns area) | no border. Chrome that will return stays and greys out (a total bar holds at `R0,00` in `ink-dim`, `Clear` disables) rather than disappearing and reflowing |
+| error (inline card) | `raised` + `hairline` + `radius-card`; in dark, the one place a `rule` outline returns, because an edge-light would read as elevation and a failure should not look raised |
+| stale-but-cached | cached content renders at **full ink** underneath the error card; a sync pill states the age. Greying it would imply it is wrong |
+| hero-bearing empty | the hero stays and re-labels ("Unallocated") — the money exists, so hiding the balance would be the wrong reassurance |
+| full screen | earned once (Shop, no catalogue). The secondary action routes to a part of the app that does work, never a dead end |
+
+Every state names the next action concretely — "First pocket", "Browse Shop", "Clear filters" — never a generic "Retry", and no empty state is both borderless and actionless.
+
+### 7.11 Inline alert
+
+**Anatomy** — `raised` + `hairline` + `radius-chip` 12, always. A `glyph-md` 16 glyph, a title (`body` 600 `ink`), a `meta` `ink-mute` line, and at most one action. **No tinted grounds** — the glyph colour alone carries the flavour.
+
+| Flavour | Glyph colour | Glyph |
+| --- | --- | --- |
+| informational | `ink-mute` | info |
+| caution | `caution` | triangle-alert |
+| critical | `critical` | triangle-alert |
+
+The figure inside the sentence is never coloured. Every alert names a number the student can check and, where possible, offers the fix as its action ("Move R310").
+
+### 7.12 Filter chip
+
+`control-sm` 36 · `radius-pill` · `meta` 600.
+
+| State | What changes |
+| --- | --- |
+| unselected | `raised` + `hairline`, label `ink` |
+| selected | `violet-tint` ground, `violet` border, `violet-ink` label |
+| disabled | `sunken` ground, `ink-dim` label |
+
+One spec for every chip in the app. There is no ink-filled chip and no sunken unselected chip.
+
+### 7.13 Tab bar
+
+**Anatomy** — `chrome` 56, `raised`, `hairline` top, no shadow. Four fixed slots — **Home · Shop · Lists · Profile** — around one centre action: a `violet` filled disc with a `paper` plus glyph, which is Log spend and is reachable from every screen. The disc is a plain circle on the island: no shadow, no overhang.
+
+Each slot: `glyph-lg` 20 above `caption` 10/13. Active is `violet` glyph and label at weight 600; inactive is `ink-dim` at 500.
+
+**States** — active · inactive · pressed (`ink` glyph, no ground) · replaced (while a toast shows, the island's footprint is the toast's; the bar returns when it expires).
+
+No pill, no filled shape and no travel behind the selected tab. Colour crossfades on `duration.quick` (behaviour 5).
+
+### 7.14 Pocket (the signature component)
+
+A pocket is a **hue disc plus a meter**, never a hue behind text (light mode).
+
+**Anatomy** — `disc-md` 36 (or `disc-sm` 28 in dense contexts) filled with the pocket's ramp hue, carrying a `glyph-md` 16 `paper` Lucide glyph · name `body` 600 `ink` · amount `body` 600 `ink` with demoted cents · `bar` 6 meter on `track`, fill in the health colour and pattern for its level.
+
+**Fill rules**
+
+- Fill height **is** the level, and fill colour is derived from that level, so the two can never disagree.
+- **`min-fill` 12:** any non-zero value that would draw under 12px draws at exactly 12px (two bar-heights). The figure is always beside the bar, so the exaggeration cannot mislead — the number is the truth, the bar is the glance.
+- **Zero draws nothing.** "Almost gone" and "never funded" must stay visibly different.
+- Overspent draws a full-width 45° `critical` hatch, never a bar wider than its track.
+
+**Identity contract — frozen, append-only.** Index 0–27, indexed the same way as the hue ramp; a new pocket type takes index 28 and the next hue by modulo, so a returning student's pockets never change colour or glyph.
+
+```
+ 0 shopping-basket   7 spray-can        14 zap             21 dumbbell
+ 1 utensils          8 washing-machine  15 router          22 stethoscope
+ 2 coffee            9 book-open        16 piggy-bank      23 shirt
+ 3 bus              10 printer          17 landmark        24 scissors
+ 4 bike             11 pencil           18 beer            25 gift
+ 5 signal           12 graduation-cap   19 tv              26 heart-handshake
+ 6 phone-call       13 house            20 headphones      27 life-buoy
+```
+
+Three ambiguity rulings are baked into that list: mobile data is `signal` and res Wi-Fi is `router` (never `wifi`); airtime is `phone-call` and no device rectangle is in the set; textbooks are `book-open` and stationery is `pencil` (no upright rectangle remains).
+
+**Picker** — one step, two choices, no search and no scroll. Hue swatches at 56 wrapping to two rows of five (ten across 360dp would break the 44pt floor), then all 28 icons in 6 columns × 5 rows of 48px cells. Selected hue takes a `paper` check; selected icon takes the hue fill with a `paper` glyph. States: empty (`Name this pocket` / "Colour, then icon", primary disabled) · hue chosen · complete.
+
+### 7.15 Switch
+
+`switch` 52 × 32 track, `knob` 24 `raised` fill, travel 20px.
+
+| State | Track | Knob | Label |
+| --- | --- | --- | --- |
+| on | `violet` | `raised` | `ink` |
+| off | `track-pressed` | `raised` with `hairline`, so it cannot vanish into a pale track | `ink` |
+| disabled | `track` | `sunken` | `ink-dim` |
+
+Motion: knob travels on `duration.quick` / `ease-standard`; the track colour crosses on the same tick. *Reduced:* both change instantly.
+
+**Every off state carries its consequence in the sub-line** — "Off — you will not be told" — because the off track against `raised` is only 1.3:1 and will read as "empty" in daylight.
+
+### 7.16 Checkbox
+
+`knob` 24, **circular** — a square would need a radius the scale does not have.
+
+| State | What changes |
+| --- | --- |
+| unchecked | 1.5px `track-pressed` ring on `raised` (the only non-1px border in the system), so an empty box does not read as a stray dot |
+| checked | `violet` fill, `paper` check glyph, and the row takes the **selected** treatment |
+| disabled | `sunken` fill, `ink-dim` ring |
+
+A checked item keeps full ink — no strike-through. It is still in the trolley and still counts towards the total.
+
+**No radio component.** A single-select question is already answered by the selected-row treatment; a dot would say the same thing twice.
+
+### 7.17 PIN entry
+
+**Dots** — `dot` 12, gap `space-3`. Filled is `ink`, empty is `track`.
+**Keypad** — 3 × 4 grid of bare `chrome` 56 keys on `paper`, gap `space-2`, numeral at `heading`, delete at `glyph-lg` 20. Whole keypad = 248px tall. **No key borders** — twelve bordered boxes would out-shout a screen made of hairlines; the pressed state (`sunken` fill at `radius-chip`) does the work.
+**Wrong PIN** — the dot row shakes (behaviour 1) then clears. No red, no copy.
+The primary stays disabled until four digits are in.
+
+### 7.18 Day picker (payday)
+
+A 1–31 grid, not a calendar: no month navigation, no weekday headers, no year — a payday is a recurring day of the month.
+
+`cell` 44 (= `control-md`, the tap-target floor) · `radius-pill` · seven columns · `space-1` grid gap · `meta` 500 numerals. Selected takes `violet` fill with a `paper` numeral. The 29–31 edge is stated in copy — "Months with fewer days pay on the last one" — not disabled, because February still has a payday.
+
+### 7.19 Assembled from existing tokens — name them, don't redraw them
+
+These four are built entirely from values above and have no bespoke number. They are specified here so a second implementer cannot drift.
+
+- **Segmented control** — `sunken` track at `radius-pill`, selected pill `raised` + `hairline`, labels `meta` 600 (`ink` selected, `ink-dim` otherwise), height `control-sm` 36.
+- **Sync pill** — `sunken` + `radius-pill` + `control-sm` + `meta` + `glyph-sm`. States: synced ("Synced 14:02"), offline (wifi-off glyph), syncing (refresh-cw turning on `ease-linear`).
+- **Onboarding progress** — five `bar` 6 segments, `space-1` gaps, filled in `violet`, unfilled in `track`. Forward only.
+- **Circular icon button** — 36 or 52 square, `radius-pill`, `violet-tint` ground with a `violet` `glyph-lg` for actions, or `sunken` with an `ink-mute` glyph for neutral. Pressed goes one step darker.
+- **Avatar** — `control-lg` 52 circular. Fallback is a `sunken` ground with an `ink-mute` `glyph-xl` person glyph — **never initials on a hue** (a hue behind text is not allowed).
+- **Cap pill (Shop)** — `control-sm` on `sunken`, docked inside the search field's right edge, reading "Cap R35". Unset it reads "Set cap" on `violet-tint`. The cap sorts and explains; it never blocks or hides a result.
+- **Docked total bar** — `raised`, `hairline` top, no shadow, in the docked slot. Label `meta`, figure `body` 600 `ink`, updating on `spring.value`. Over-budget adds a `critical` `meta` line and a hatched meter at full width; the figure stays `ink`.
+
+---
+
+## 8. Accessibility
+
+**44pt floor.** Every tappable element is at least 44 × 44, measured on the hit box rather than the paint. Where the paint is smaller than 44 the target is expanded with `hitSlop`, and the cases to test are: header back arrow (20px glyph in a 36px box inside a 56px header), `control-sm` chips and stepper buttons (36px paint inside a `row` 68 or a 44+ bar), switch (32px track inside a `row` 68), checkbox and radio circle (24px paint), day-picker cell (44 exactly — no shrinking), tab slots (56 tall, width = screen ÷ 5), keypad keys (56), and the sheet grabber (drag works on the whole header area, not the 4px bar).
+
+**AA pairs — measured, light theme**
+
+| Pair | Ratio |
+| --- | --- |
+| `ink` / `paper` | 14.9 |
+| `ink-mute` / `paper` | 7.1 |
+| `ink-dim` / `paper` | 5.2 |
+| `violet` / `paper` | 7.7 |
+| `paper` / `violet` button | 8.2 |
+| `violet-ink` / `violet-tint` | 9.0 |
+| `caution` / `paper` | 5.3 |
+| `critical` / `paper` | 7.1 |
+| `ink-on-hero` / `surface-hero` | 15.4 |
+| `ink-on-dark-dim` / `surface-hero` | 7.0 |
+
+Dark theme: `ink` 18.0, `ink-mute` 10.3, `ink-dim` 5.4, `violet` 9.3 — every value legal in both modes, and every ramp hue ≥ 4.5:1 for its glyph. `#8A8375` (3.5:1) and `#8D8574` (3.6:1) are not text colours anywhere. Nothing relies on alpha-muted or mixed ink.
+
+**Health without colour.** Each state carries three independent tells — hue, fill pattern, and a word or glyph:
+
+| State | Pattern | Word / glyph |
+| --- | --- | --- |
+| healthy | solid fill | "Healthy" / check |
+| caution | 6px dash | "Caution" / triangle-alert |
+| warning | 3px dash | "Warning" / triangle-alert |
+| critical | 45° hatch | "Critical" / x, plus the "Over by …" line |
+
+Desaturated, the four bars still rank by pattern alone, and the greyscale ladder descends cleanly in both themes. A destructive action always shows the word beside the icon. The spend override is distinguishable by **position** (last and lowest) as well as by colour.
+
+**Reduce motion** is read from `AccessibilityInfo` and applies to all six behaviours (section 6.2). Nothing becomes invisible or instant enough to miss; information-bearing motion — the undo drain — keeps running.
+
+**Screen reader** — money reads as spoken rands and cents (`accessibilityLabel="2 184 rand 60"`), not as the glyph string. A row's label is name + amount + health word. The meter is not focusable; its state is in the row's label.
+
+---
+
+## 9. Open questions
+
+1. **The signed overspent figure.** A pocket that is over draws `−R120,40` in `ink` with the overspend on the second line. That obeys "never coloured by sign" but introduces a minus glyph the money rules never mention. The alternative is `R0,00` with the overspend only on the second line. Needs a call.
+2. **Caution vs warning at 6px.** Olive 6/2 dashes against red 4/2 dashes is the weakest distinction in the set. It holds because no screen currently shows both at once — a stack that mixed them may not read. Wants an arm's-length test on a real device before more screens rely on it.
+3. **Product images.** A 1:1 `radius-card` placeholder on `sunken` with a `glyph-xl` is specified, but whether photos ship at all is undecided: packshots arrive at unknown crops and colours that this palette cannot govern, and the Shop rows work without them.
+4. **Oversized figures.** Two steps above `display` (a 64px hero and a 72px entry figure) were explored for one-number screens. They are not in the scale. If they are wanted, they enter as `hero-64` and `entry-72`, used once per screen and nowhere else.
+5. **Empty-hero wording in dark mode.** The naked-hero composition has no card to re-label, so the empty Home shows an empty meter at `lifted` with no fill. Whether it also carries the "Unallocated" relabel is unspecified.
+

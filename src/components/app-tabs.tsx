@@ -27,6 +27,26 @@ export default function AppTabs() {
           renderingMode="template"
         />
       </NativeTabs.Trigger>
+
+      {/*
+        No bundled asset for this one, so it uses the platform's own icon set:
+        an SF Symbol on iOS, a Material glyph on Android. Nothing to draw and
+        nothing to ship.
+      */}
+      <NativeTabs.Trigger name="settings">
+        <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="gearshape.fill" md="settings" />
+      </NativeTabs.Trigger>
+
+      {/*
+        The design-system kitchen sink. A tab only in local development:
+        published bundles hide it, and a hidden native tab cannot be reached
+        at all, so testers never see it.
+      */}
+      <NativeTabs.Trigger name="kitchen-sink" hidden={!__DEV__}>
+        <NativeTabs.Trigger.Label>Kitchen sink</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="square.grid.2x2" md="widgets" />
+      </NativeTabs.Trigger>
     </NativeTabs>
   );
 }
