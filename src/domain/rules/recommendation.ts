@@ -82,13 +82,13 @@ export const RankingWeights = {
   budgetOvershootTolerance: 0.2,
 
   /**
-   * The penalty applied when buying this would push the pocket into ACUTE.
+   * The penalty applied when buying this would push the pocket into WARNING.
    *
    * Penalised, not hidden. The student may have a good reason, and the app's
    * job is to tell them what it costs, not to decide for them — the same
    * position the two-step override takes.
    */
-  acuteMultiplier: 0.7,
+  warningMultiplier: 0.7,
 } as const;
 
 /**
@@ -111,8 +111,8 @@ export class RankedOffer {
 
   readonly distanceKm: number;
 
-  /** True when buying this would take the pocket into the acute band. */
-  readonly pushesPocketAcute: boolean;
+  /** True when buying this would take the pocket into the warning band. */
+  readonly pushesPocketIntoWarning: boolean;
 
   /** True when the pocket cannot cover it at all. */
   readonly exceedsPocket: boolean;
@@ -125,7 +125,7 @@ export class RankedOffer {
     distanceScore: number;
     historyScore: number;
     distanceKm: number;
-    pushesPocketAcute: boolean;
+    pushesPocketIntoWarning: boolean;
     exceedsPocket: boolean;
   }) {
     this.offer = props.offer;
@@ -135,7 +135,7 @@ export class RankedOffer {
     this.distanceScore = props.distanceScore;
     this.historyScore = props.historyScore;
     this.distanceKm = props.distanceKm;
-    this.pushesPocketAcute = props.pushesPocketAcute;
+    this.pushesPocketIntoWarning = props.pushesPocketIntoWarning;
     this.exceedsPocket = props.exceedsPocket;
   }
 
@@ -222,7 +222,7 @@ export function rankOffers({
     const unitPriceScore = scoreUnitPrice(offer, cheapestByUnit);
     const {
       score: budgetScore,
-      pushesAcute,
+      pushesIntoWarning,
       exceeds,
     } = scoreBudget(offer, pocket, remaining);
     const distanceScore = scoreDistance(distanceKm);
@@ -248,7 +248,7 @@ export function rankOffers({
     const textScore = textScores[offer.productId];
     if (textScore !== undefined) score *= 0.55 + 0.45 * textScore;
 
-    if (pushesAcute) score *= RankingWeights.acuteMultiplier;
+    if (pushesIntoWarning) score *= RankingWeights.warningMultiplier;
 
     // FR-09, last and unconditional.
     if (offer.isSponsored) score *= RankingWeights.sponsoredMultiplier;
@@ -262,7 +262,7 @@ export function rankOffers({
         distanceScore,
         historyScore,
         distanceKm,
-        pushesPocketAcute: pushesAcute,
+        pushesPocketIntoWarning: pushesIntoWarning,
         exceedsPocket: exceeds,
       })
     );
@@ -311,7 +311,7 @@ function scoreUnitPrice(
 /**
  * How well the offer fits what is left in the pocket.
  *
- * Returns the score, whether buying it would push the pocket into the acute
+ * Returns the score, whether buying it would push the pocket into the warning
  * band, and whether it exceeds the pocket outright. Dart returned a record;
  * TypeScript gets the same three fields as an object.
  */
@@ -319,9 +319,9 @@ function scoreBudget(
   offer: ProductOffer,
   pocket: Pocket | null,
   remaining: Money | null
-): { score: number; pushesAcute: boolean; exceeds: boolean } {
+): { score: number; pushesIntoWarning: boolean; exceeds: boolean } {
   if (pocket === null || remaining === null) {
-    return { score: 0.5, pushesAcute: false, exceeds: false };
+    return { score: 0.5, pushesIntoWarning: false, exceeds: false };
   }
 
   const after = remaining.subtract(offer.price);
@@ -333,12 +333,12 @@ function scoreBudget(
     const afterPocket = pocket.copyWith({
       spent: pocket.spent.add(offer.price),
     });
-    const wouldBeAcute = healthOf(afterPocket) === PocketHealth.acute;
+    const wouldBeWarning = healthOf(afterPocket) === PocketHealth.warning;
     const share =
       remaining.cents === 0 ? 1 : offer.price.cents / remaining.cents;
     // Spending a tenth of what is left scores near 1; spending all of it
     // scores near 0.
-    return { score: clamp01(1 - share), pushesAcute: wouldBeAcute, exceeds: false };
+    return { score: clamp01(1 - share), pushesIntoWarning: wouldBeWarning, exceeds: false };
   }
 
   // Over the pocket. Not hidden — a near miss is worth seeing, because the
@@ -352,7 +352,7 @@ function scoreBudget(
     overshoot > RankingWeights.budgetOvershootTolerance
       ? 0
       : (1 - overshoot / RankingWeights.budgetOvershootTolerance) * 0.3;
-  return { score: clamp01(score), pushesAcute: true, exceeds: true };
+  return { score: clamp01(score), pushesIntoWarning: true, exceeds: true };
 }
 
 /**

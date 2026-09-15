@@ -2,13 +2,15 @@ import { useRef, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
+import type { Pocket } from '../../domain/models/pocket';
+import { calculatePocket } from '../../domain/rules/pocketCalculations';
 import { decided, layout } from '../derived';
 import { useTheme } from '../ThemeProvider';
 import type { PocketIconName } from '../tokens/pocketIdentity';
 import { formatMoney, spokenMoney } from '../tokens/typography';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
-import { HEALTH_WORD, Meter, type Health } from './Meter';
+import { HEALTH_GLYPH, HEALTH_WORD, Meter, type Health } from './Meter';
 import { Money } from './Money';
 import { PocketDisc } from './PocketDisc';
 import { Surface } from './Surface';
@@ -158,18 +160,15 @@ function NameAmount({ name, amountCents }: { name: string; amountCents: number }
 const UNFUNDED_SUB_LINE = 'Nothing budgeted yet · tap to fund';
 
 export interface PocketRowProps {
-  name: string;
-  hue: number;
+  /**
+   * The pocket as the rules see it. Its name, hue, figure, meter, health and
+   * the over and unfunded states all come from `calculatePocket` — a row
+   * cannot show a health the domain did not derive.
+   */
+  pocket: Pocket;
+  /** Its §7.14 glyph. Taken separately because no column stores a pocket's icon yet. */
   icon: PocketIconName;
-  remainingCents: number;
-  /** Meter level, 0–1. */
-  level: number;
-  health: Health;
   subLine?: string;
-  /** > 0 is the over state: "Over by …" line, full-width hatch. */
-  overByCents?: number;
-  /** Never funded: dashed border, muted disc, no bar — a 0% bar reads as broken. */
-  unfunded?: boolean;
   selected?: boolean;
   onPress?: () => void;
   swipeAction?: SwipeAction;
@@ -179,15 +178,9 @@ export interface PocketRowProps {
 
 /** §7.14, the signature component: a hue disc plus a meter, never a hue behind text. */
 export function PocketRow({
-  name,
-  hue,
+  pocket,
   icon,
-  remainingCents,
-  level,
-  health,
   subLine,
-  overByCents = 0,
-  unfunded = false,
   selected,
   onPress,
   swipeAction,
@@ -195,18 +188,20 @@ export function PocketRow({
   forcePressed,
 }: PocketRowProps) {
   const theme = useTheme();
-  const over = !unfunded && overByCents > 0;
-  const shownCents = over && decided.overspentAmount === 'zero' ? 0 : remainingCents;
+  const { health, level, over, unfunded, remaining, overspend } = calculatePocket(pocket);
+  const shownCents = over && decided.overspentAmount === 'zero' ? 0 : remaining.cents;
+  // An over pocket is always critical; the meter and the glyph read the same state.
+  const state: Health = over ? 'critical' : health;
   const status = unfunded
     ? UNFUNDED_SUB_LINE
     : over
-      ? `${HEALTH_WORD.critical}, over by ${spokenMoney(overByCents)}`
+      ? `${HEALTH_WORD.critical}, over by ${spokenMoney(overspend.cents)}`
       : HEALTH_WORD[health];
   const line = unfunded ? UNFUNDED_SUB_LINE : subLine;
 
   return (
     <RowFrame
-      accessibilityLabel={`${name}, ${spokenMoney(shownCents)}, ${status}`}
+      accessibilityLabel={`${pocket.name}, ${spokenMoney(shownCents)}, ${status}`}
       onPress={onPress}
       selected={selected}
       unfunded={unfunded}
@@ -216,12 +211,12 @@ export function PocketRow({
     >
       {({ trackColor }) => (
         <>
-          <PocketDisc hue={hue} icon={icon} muted={unfunded} />
+          <PocketDisc hue={pocket.colourIndex} icon={icon} muted={unfunded} />
           <View style={{ flex: 1 }}>
-            <NameAmount name={name} amountCents={shownCents} />
+            <NameAmount name={pocket.name} amountCents={shownCents} />
             {over ? (
               <Text variant="meta" color={theme.color.critical} numeric>
-                Over by {formatMoney(overByCents)}
+                Over by {formatMoney(overspend.cents)}
               </Text>
             ) : null}
             {line ? (
@@ -230,8 +225,19 @@ export function PocketRow({
               </Text>
             ) : null}
             {unfunded ? null : (
-              <View style={{ marginTop: layout.rowTextToMeterGap }}>
-                <Meter level={level} health={health} over={over} trackColor={trackColor} />
+              // §8: the state must be visible without colour, so the glyph sits beside the pattern.
+              <View
+                style={{
+                  marginTop: layout.rowTextToMeterGap,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  columnGap: layout.rowHealthGlyphGap,
+                }}
+              >
+                <Icon name={HEALTH_GLYPH[state]} size={layout.rowHealthGlyph} color={theme.color[state]} />
+                <View style={{ flex: 1 }}>
+                  <Meter level={level} health={health} over={over} trackColor={trackColor} />
+                </View>
               </View>
             )}
           </View>

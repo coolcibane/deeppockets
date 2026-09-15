@@ -190,7 +190,7 @@ describe('budget fit', () => {
     expect(unaffordable.exceedsPocket).toBe(true);
   });
 
-  it('T-265 a purchase that would push the pocket acute is penalised', () => {
+  it('T-265 a purchase that would push the pocket into warning is penalised', () => {
     const pocket = PocketBuilder.named('Groceries')
       .essential()
       .allocatedRands(500)
@@ -199,7 +199,7 @@ describe('budget fit', () => {
 
     const ranked = rankOffers({
       offers: [
-        // R95 leaves R5 of R500 — one percent, deep in the acute band.
+        // R95 leaves R5 of R500 — one percent, deep in the warning band.
         OfferBuilder.named('Rice 5kg', { productId: 'big' })
           .id('a')
           .rands(95)
@@ -208,7 +208,7 @@ describe('budget fit', () => {
       pocket,
     });
 
-    expect(ranked[0].pushesPocketAcute).toBe(true);
+    expect(ranked[0].pushesPocketIntoWarning).toBe(true);
     // Penalised, not hidden: the student may have a good reason, and the
     // app's job is to say what it costs.
     expect(ranked).toHaveLength(1);

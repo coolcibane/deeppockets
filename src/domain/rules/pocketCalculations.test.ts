@@ -8,6 +8,8 @@ import {
   fractionOf,
   healthOf,
   isLocked,
+  isOver,
+  isUnfunded,
   remainingIn,
 } from './pocketCalculations';
 
@@ -27,7 +29,7 @@ describe('remaining and fraction', () => {
 
   it('T-27 carried-in money counts towards the fraction', () => {
     // Without the carry-in this pocket would read as 10% left and lock; with
-    // it, it is comfortably normal. The base has to include both.
+    // it, it is comfortably healthy. The base has to include both.
     const pocket = PocketBuilder.named('Data')
       .essential()
       .allocatedRands(100)
@@ -36,12 +38,12 @@ describe('remaining and fraction', () => {
       .build();
 
     expect(fractionOf(pocket)).toBeCloseTo(0.775, 4);
-    expect(healthOf(pocket)).toBe(PocketHealth.normal);
+    expect(healthOf(pocket)).toBe(PocketHealth.healthy);
   });
 });
 
 describe('FR-05 thresholds', () => {
-  it('T-28 exactly 25% remaining is NORMAL, not MODERATE', () => {
+  it('T-28 exactly 25% remaining is HEALTHY, not CAUTION', () => {
     // The boundary is strictly less-than. This is the case a marker checks.
     const pocket = PocketBuilder.named('Transport')
       .allocatedRands(600)
@@ -49,58 +51,64 @@ describe('FR-05 thresholds', () => {
       .build();
 
     expect(fractionOf(pocket)).toBe(0.25);
-    expect(healthOf(pocket)).toBe(PocketHealth.normal);
+    expect(healthOf(pocket)).toBe(PocketHealth.healthy);
   });
 
-  it('T-29 a hair under 25% is MODERATE', () => {
+  it('T-29 a hair under 25% is CAUTION', () => {
     const pocket = PocketBuilder.named('Transport')
       .allocatedRands(600)
       .spent(Money.rands(600).subtract(new Money(14999))) // R149,99 left of R600
       .build();
 
     expect(fractionOf(pocket)).toBeLessThan(0.25);
-    expect(healthOf(pocket)).toBe(PocketHealth.moderate);
+    expect(healthOf(pocket)).toBe(PocketHealth.caution);
   });
 
-  it('T-30 exactly 10% remaining is MODERATE, not ACUTE', () => {
+  it('T-30 exactly 10% remaining is CAUTION, not WARNING', () => {
     const pocket = PocketBuilder.named('Data')
       .allocatedRands(350)
       .withFractionRemaining(0.1)
       .build();
 
     expect(fractionOf(pocket)).toBe(0.1);
-    expect(healthOf(pocket)).toBe(PocketHealth.moderate);
+    expect(healthOf(pocket)).toBe(PocketHealth.caution);
   });
 
-  it('T-31 a hair under 10% is ACUTE', () => {
+  it('T-31 a hair under 10% is WARNING', () => {
     const pocket = PocketBuilder.named('Data')
       .allocatedRands(350)
       .spent(Money.rands(350).subtract(new Money(3499))) // R34,99 left of R350
       .build();
 
     expect(fractionOf(pocket)).toBeLessThan(0.1);
-    expect(healthOf(pocket)).toBe(PocketHealth.acute);
+    expect(healthOf(pocket)).toBe(PocketHealth.warning);
   });
 
-  it('T-32 exactly nothing left is SETTLED', () => {
+  it('T-32 exactly nothing left is CRITICAL, and neither over nor unfunded', () => {
     const pocket = PocketBuilder.named('Rent')
       .allocatedRands(2800)
       .spentRands(2800)
       .build();
 
     expect(fractionOf(pocket)).toBe(0);
-    expect(healthOf(pocket)).toBe(PocketHealth.settled);
+    expect(healthOf(pocket)).toBe(PocketHealth.critical);
+    expect(isOver(pocket)).toBe(false);
+    expect(isUnfunded(pocket)).toBe(false);
   });
 });
 
 describe('guards', () => {
-  it('T-33 a zero-allocation pocket is SETTLED, not a division by zero', () => {
+  it('T-33 a zero-allocation pocket is UNFUNDED, not a division by zero', () => {
     const pocket = PocketBuilder.named('Social').build();
 
     expect(baseOf(pocket)).toEqual(Money.zero);
     expect(fractionOf(pocket)).toBe(0);
     expect(Number.isNaN(fractionOf(pocket))).toBe(false);
-    expect(healthOf(pocket)).toBe(PocketHealth.settled);
+    expect(isUnfunded(pocket)).toBe(true);
+    expect(isOver(pocket)).toBe(false);
+    // Critical by the bands, because it holds nothing; `unfunded` is what a
+    // screen reads first.
+    expect(healthOf(pocket)).toBe(PocketHealth.critical);
   });
 
   it('T-34 a zero-allocation essential pocket does not lock', () => {
@@ -111,7 +119,7 @@ describe('guards', () => {
     expect(isLocked(pocket)).toBe(false);
   });
 
-  it('T-35 an overspent pocket goes negative and is SETTLED', () => {
+  it('T-35 an overspent pocket goes negative, is CRITICAL and is OVER', () => {
     const pocket = PocketBuilder.named('Takeaways')
       .allocatedRands(500)
       .spentRands(640)
@@ -121,32 +129,73 @@ describe('guards', () => {
     expect(calculation.remaining).toEqual(Money.rands(-140));
     expect(calculation.remaining.isNegative).toBe(true);
     expect(calculation.fraction).toBeLessThan(0);
-    expect(calculation.health).toBe(PocketHealth.settled);
-    expect(calculation.isOverspent).toBe(true);
+    expect(calculation.health).toBe(PocketHealth.critical);
+    expect(calculation.over).toBe(true);
+    expect(calculation.unfunded).toBe(false);
+    expect(calculation.overspend).toEqual(Money.rands(140));
     // The bar fills rather than running off the end of the row.
     expect(calculation.spentFraction).toBe(1);
+  });
+
+  it('never funded, spent to zero and overspent are three different answers', () => {
+    const unfunded = calculatePocket(PocketBuilder.named('Coffee').build());
+    const spentOut = calculatePocket(
+      PocketBuilder.named('Rent').allocatedRands(2800).spentRands(2800).build()
+    );
+    const over = calculatePocket(
+      PocketBuilder.named('Takeaways').allocatedRands(500).spentRands(640).build()
+    );
+
+    expect([unfunded.unfunded, unfunded.over]).toEqual([true, false]);
+    expect([spentOut.unfunded, spentOut.over]).toEqual([false, false]);
+    expect([over.unfunded, over.over]).toEqual([false, true]);
+    for (const calculation of [unfunded, spentOut, over]) {
+      expect(calculation.level).toBe(0);
+    }
+  });
+
+  it('spending from a pocket that was never funded is over, not unfunded', () => {
+    // The overspend is the fact worth showing; "nothing budgeted yet" would
+    // hide it.
+    const calculation = calculatePocket(
+      PocketBuilder.named('Coffee').spentRands(35).build()
+    );
+
+    expect(calculation.over).toBe(true);
+    expect(calculation.unfunded).toBe(false);
+    expect(calculation.overspend).toEqual(Money.rands(35));
+  });
+
+  it('the meter level is the share left, clamped to 0..1', () => {
+    const calculation = calculatePocket(
+      PocketBuilder.named('Groceries').allocatedRands(1000).spentRands(250).build()
+    );
+
+    expect(calculation.level).toBe(0.75);
+    expect(calculation.overspend).toEqual(Money.zero);
   });
 });
 
 describe('the isolation rule', () => {
-  it('T-36 an essential pocket in the acute state is locked', () => {
+  it('T-36 an essential pocket in the warning state is locked', () => {
     const pocket = PocketBuilder.named('Data & airtime')
       .essential()
       .allocatedRands(350)
       .spentRands(350)
       .build();
 
-    // At its limit: settled, not acute — and settled essential pockets lock
-    // through the acute band on the way down. Check the acute band directly.
-    const acute = PocketBuilder.named('Data & airtime')
+    // At its limit: critical, not warning — an essential pocket locks in the
+    // warning band on the way down. Check the warning band directly.
+    const warning = PocketBuilder.named('Data & airtime')
       .essential()
       .allocatedRands(350)
       .spent(Money.rands(350).subtract(new Money(2000))) // R20 left of R350
       .build();
 
-    expect(healthOf(acute)).toBe(PocketHealth.acute);
-    expect(isLocked(acute)).toBe(true);
-    expect(healthOf(pocket)).toBe(PocketHealth.settled);
+    expect(healthOf(warning)).toBe(PocketHealth.warning);
+    expect(isLocked(warning)).toBe(true);
+    expect(healthOf(pocket)).toBe(PocketHealth.critical);
+    expect(isLocked(pocket)).toBe(false);
   });
 
   it('T-37 a non-essential pocket is never locked, however deep in the red', () => {
@@ -167,7 +216,7 @@ describe('the isolation rule', () => {
       .spent(Money.rands(400).subtract(new Money(1000)))
       .build();
 
-    expect(healthOf(invented)).toBe(PocketHealth.acute);
+    expect(healthOf(invented)).toBe(PocketHealth.warning);
     expect(isLocked(invented)).toBe(true);
   });
 });
@@ -176,12 +225,12 @@ describe('the mockup month', () => {
   it('T-39 reproduces the states shown in the approved design', () => {
     const pockets = new Map(mockupMonth().map((p) => [p.name, p]));
 
-    expect(healthOf(pockets.get('Rent & res')!)).toBe(PocketHealth.settled);
-    expect(healthOf(pockets.get('Groceries')!)).toBe(PocketHealth.normal);
-    expect(healthOf(pockets.get('Transport')!)).toBe(PocketHealth.moderate);
-    expect(healthOf(pockets.get('Data & airtime')!)).toBe(PocketHealth.settled);
-    expect(healthOf(pockets.get('Printing & books')!)).toBe(PocketHealth.normal);
-    expect(healthOf(pockets.get('Toiletries')!)).toBe(PocketHealth.normal);
-    expect(healthOf(pockets.get('Takeaways & fun')!)).toBe(PocketHealth.normal);
+    expect(healthOf(pockets.get('Rent & res')!)).toBe(PocketHealth.critical);
+    expect(healthOf(pockets.get('Groceries')!)).toBe(PocketHealth.healthy);
+    expect(healthOf(pockets.get('Transport')!)).toBe(PocketHealth.caution);
+    expect(healthOf(pockets.get('Data & airtime')!)).toBe(PocketHealth.critical);
+    expect(healthOf(pockets.get('Printing & books')!)).toBe(PocketHealth.healthy);
+    expect(healthOf(pockets.get('Toiletries')!)).toBe(PocketHealth.healthy);
+    expect(healthOf(pockets.get('Takeaways & fun')!)).toBe(PocketHealth.healthy);
   });
 });

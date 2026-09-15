@@ -24,7 +24,7 @@ export interface PocketProps {
 
   readonly name: string;
 
-  /** Drives the acute lock. User-settable per template, including on pockets
+  /** Drives the warning lock. User-settable per template, including on pockets
    * the student invented — there is no fixed list of essentials. */
   readonly isEssential: boolean;
 

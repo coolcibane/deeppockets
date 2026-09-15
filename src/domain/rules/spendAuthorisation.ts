@@ -203,7 +203,7 @@ export function surplusPocketsFrom(
   for (const pocket of pockets) {
     if (pocket.templateId === excludingTemplateId) continue;
     const calculation = calculatePocket(pocket);
-    if (calculation.health !== PocketHealth.normal) continue;
+    if (calculation.health !== PocketHealth.healthy) continue;
     if (!calculation.remaining.isPositive) continue;
     candidates.push(
       new SurplusPocket({

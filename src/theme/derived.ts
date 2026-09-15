@@ -49,6 +49,7 @@ export const derived = {
     settingChevron: byScheme(light.inkDim, dark.inkDim, 'Unspecified; matches the setting row’s current-value ink.'),
     pillInk: byScheme(light.ink, dark.ink, 'Sync-pill label and glyph colour unspecified; plain ink.'),
     idleGlyph: byScheme(light.ink, dark.ink, 'Unselected day-picker numerals and picker icons: unspecified; plain ink on no ground.'),
+    gridRule: byScheme(light.hairline, dark.rule, 'Day-picker cells are separated by a hairline (decided 2026-09-15). Dark has no hairline; rule is its one 1px line.'),
   },
 
   layout: {
@@ -79,7 +80,6 @@ export const derived = {
     sheetGrabberInset: note(spacing.space2, 'Grabber inset above and below; the grabber is a pill because the whole header is dragged (rule 4).'),
     headerHairlineDark: note('none', 'Dark outlines nothing (rule 6), so the header has no hairline to fade in on scroll.'),
     compactBalancePlacement: note('trailing', 'Where the collapsed balance sits in the 56 header is unspecified; trailing, after the title.'),
-    heroRelabelDark: note('relabels', 'OPEN (Open Question 5): whether the naked dark hero also carries "Unallocated" is unresolved; the general §7.10 rule (the hero re-labels) applies until decided.'),
     nothingGlyphGap: note(spacing.space3, 'Nothing-state glyph → title.'),
     nothingActionGap: note(spacing.space4, 'Nothing-state sentence → action.'),
     nothingActionTier: note({ empty: 'primary', error: 'secondary', fullScreen: 'primary' }, 'Tier of the one action unspecified; error cards stay calm so the surrounding UI stays in charge.'),
@@ -87,7 +87,12 @@ export const derived = {
     dockedBarHeight: note(size.chrome, 'The toast "takes the tab island’s footprint"; the docked total bar shares the slot.'),
     dockedBarRadius: note(radius.none, 'The island’s radius is never given; §7.13 describes a bar with a hairline top.'),
     tabCentreDisc: note(size.controlMd, 'Centre-action disc size unspecified; the tap-target floor, so it needs no hitSlop. Pressed follows the primary button.'),
-    tabIcons: note({ home: 'house', shop: 'shopping-basket', lists: 'list-checks', profile: 'user' }, 'Placeholders: the doc names the slots, not their glyphs.'),
+    tabIcons: note(
+      { home: 'house', shop: 'shopping-basket', lists: 'pencil', profile: 'graduation-cap' },
+      'The doc names the slots, not their glyphs; picked from the §7.14 identity set, as asked 2026-09-15. Lists is pencil ("write a list"); Profile is graduation-cap, because the person is a student. Each glyph is also a pocket identity — the label under it is what tells them apart.',
+    ),
+    rowHealthGlyph: note('sm', 'That a pocket row shows its health glyph beside the meter was decided 2026-09-15 (§8); its size was not. glyph-sm, the step beside a meta line — the meter is 6 tall, so nothing larger sits level with it.'),
+    rowHealthGlyphGap: note(spacing.space1, 'Health glyph → meter: "icon-to-label".'),
     shopReasonGlyph: note('info', 'The shop reason line’s glyph-sm is unnamed.'),
     swipeWord: note('meta', 'Type step for the word on the swipe panel (weight 600).'),
     swipePanelRadius: note(radius.card, 'Matches the row it sits behind.'),
@@ -106,6 +111,7 @@ export const derived = {
     ),
     overspentAmount: note('zero', 'Decided 2026-09-11 (Open Question 1): an overspent pocket shows R0,00 in ink; the overspend lives only on the "Over by" line.'),
     spinPeriodMs: note(component.skeletonPulseMs * 2, 'Decided 2026-09-11: one turn of the loading ring / syncing glyph takes two skeleton pulses (900ms).'),
+    heroRelabelDark: note('relabels', 'Decided 2026-09-15 (Open Question 5): the naked dark hero re-labels too — "Unallocated" — as §7.10 asks of every hero-bearing empty state.'),
   },
 };
 

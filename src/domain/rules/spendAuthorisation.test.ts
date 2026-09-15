@@ -11,7 +11,7 @@ import {
 
 /** T-65 .. T-77 — the isolation rule (Step 6). */
 
-/** An essential pocket in the acute band: R20 left of R350. */
+/** An essential pocket in the warning band: R20 left of R350. */
 const lockedPocket = PocketBuilder.named('Data & airtime', {
   templateId: 'tpl-data',
 })
@@ -101,7 +101,7 @@ it('T-70 a pocket that is itself struggling is not offered as a source', () => {
     allPockets: mockupMonth(),
   }) as RequiresOverride;
 
-  // Transport is moderate and Rent is settled; taking money from either just
+  // Transport is in caution and Rent is spent to zero; taking money from either just
   // moves the problem.
   expect(result.sources.map((s) => s.name)).not.toContain('Transport');
   expect(result.sources.map((s) => s.name)).not.toContain('Rent & res');

@@ -19,7 +19,6 @@ import {
   Info,
   Landmark,
   LifeBuoy,
-  ListChecks,
   Minus,
   PhoneCall,
   Pencil,
@@ -47,7 +46,7 @@ import {
 
 import { size, strokeWidthForGlyphSize } from '../tokens/size';
 
-// Every entry is a glyph the doc names, except list-checks/inbox/image/search, which stand in where the doc leaves the glyph generic.
+// Every entry is a glyph the doc names, except inbox/image/search, which stand in where the doc leaves the glyph generic.
 export const ICONS = {
   'shopping-basket': ShoppingBasket,
   utensils: Utensils,
@@ -91,7 +90,6 @@ export const ICONS = {
   'refresh-cw': RefreshCw,
   user: User,
 
-  'list-checks': ListChecks,
   search: Search,
   inbox: Inbox,
   image: ImageGlyph,

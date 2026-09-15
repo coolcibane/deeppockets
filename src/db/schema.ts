@@ -215,7 +215,7 @@ export const allowance = sqliteTable(
  * `domain/rules/allocation.ts`. SQLite cannot express a conditional row-count
  * constraint, and the rule needs to report *which* end was broken anyway.
  *
- * `is_essential` drives the acute lock and is user-settable, including on
+ * `is_essential` drives the warning lock and is user-settable, including on
  * pockets the student invented. There is no fixed list of essentials.
  *
  * A retired template is `is_active = 0`. There is no separate archive

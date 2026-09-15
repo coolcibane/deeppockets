@@ -62,7 +62,7 @@ export function SheetToastSection() {
                 style={{ flex: 1, padding: theme.spacing.space4, rowGap: theme.spacing.space2, backgroundColor: theme.color.background }}
               >
                 <PocketRow {...SAVINGS} />
-                <PocketRow {...KOTS} overByCents={12040} />
+                <PocketRow {...KOTS} />
                 <Button label="Open sheet" onPress={() => setSheetOpen(true)} />
               </View>
             </BottomSheetHost>

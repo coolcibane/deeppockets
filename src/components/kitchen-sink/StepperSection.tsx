@@ -40,7 +40,7 @@ export function StepperSection() {
         <RowFrame accessibilityLabel={`Groceries, ${spokenMoney(allocated)}`}>
           {() => (
             <>
-              <PocketDisc hue={GROCERIES.hue} icon={GROCERIES.icon} />
+              <PocketDisc hue={GROCERIES.pocket.colourIndex} icon={GROCERIES.icon} />
               <Text weight={600} style={{ flex: 1 }}>
                 Groceries
               </Text>

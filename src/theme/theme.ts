@@ -45,6 +45,8 @@ export interface ThemeColor {
   settingChevron: string;
   pillInk: string;
   idleGlyph: string;
+  /** Day-picker cell separation (§7.18): hairline in light, rule in dark. */
+  gridRule: string;
 }
 
 /** Light's hero is an inverted card; dark's sits naked on the ground over a violet meter (§2.6). */
@@ -125,6 +127,7 @@ function build(scheme: ColorScheme): Theme {
     settingChevron: need('settingChevron'),
     pillInk: need('pillInk'),
     idleGlyph: need('idleGlyph'),
+    gridRule: need('gridRule'),
   };
 
   return {

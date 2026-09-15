@@ -9,10 +9,10 @@ import { PocketHealth } from '../models/pocketHealth';
  * trouble. Every screen, badge and colour reads them from here.
  */
 export const PocketThresholds = {
-  /** Below a tenth remaining is acute. */
-  acute: 0.1,
-  /** Below a quarter remaining is moderate. */
-  moderate: 0.25,
+  /** Below a tenth remaining is warning. */
+  warning: 0.1,
+  /** Below a quarter remaining is caution. */
+  caution: 0.25,
 } as const;
 
 /**
@@ -26,18 +26,39 @@ export class PocketCalculation {
   readonly health: PocketHealth;
   readonly isLocked: boolean;
 
+  /**
+   * Spent past what the pocket had. Always `critical`; a screen adds the
+   * "Over by" line and draws the meter as a full-width hatch.
+   */
+  readonly over: boolean;
+
+  /**
+   * Never funded this period: nothing allocated, nothing carried in, nothing
+   * spent. Its health reads `critical` because it holds nothing, but a screen
+   * must check this first — a pocket the student has not set up is not a
+   * pocket in trouble, and draws no meter at all.
+   *
+   * A pocket with no base that has been spent from is `over`, not unfunded:
+   * the overspend is the thing to show.
+   */
+  readonly unfunded: boolean;
+
   constructor(props: {
     base: Money;
     remaining: Money;
     fraction: number;
     health: PocketHealth;
     isLocked: boolean;
+    over: boolean;
+    unfunded: boolean;
   }) {
     this.base = props.base;
     this.remaining = props.remaining;
     this.fraction = props.fraction;
     this.health = props.health;
     this.isLocked = props.isLocked;
+    this.over = props.over;
+    this.unfunded = props.unfunded;
   }
 
   /**
@@ -51,8 +72,18 @@ export class PocketCalculation {
     return Math.min(1, Math.max(0, spent));
   }
 
-  get isOverspent(): boolean {
-    return this.remaining.isNegative;
+  /**
+   * The meter's level (§7.14): the share still left, clamped to 0..1. Zero for
+   * a pocket that is spent out, over or unfunded — the meter draws `over` from
+   * its own flag, not from this.
+   */
+  get level(): number {
+    return Math.min(1, Math.max(0, this.fraction));
+  }
+
+  /** How far past zero an `over` pocket is. Zero otherwise. */
+  get overspend(): Money {
+    return this.over ? this.remaining.negate() : Money.zero;
   }
 }
 
@@ -74,8 +105,7 @@ export function baseOf(pocket: Pocket): Money {
  * `remaining / (allocated + carriedIn)`.
  *
  * Zero when the pocket was never funded — dividing by nothing is undefined,
- * and the schema's guard says to treat that pocket as settled rather than to
- * invent a fraction for it.
+ * and a pocket with nothing in it has nothing left.
  */
 export function fractionOf(pocket: Pocket): number {
   const base = baseOf(pocket);
@@ -86,31 +116,42 @@ export function fractionOf(pocket: Pocket): number {
 /**
  * FR-05.
  *
- * Boundaries are explicit: exactly 0.25 remaining is `PocketHealth.normal`,
- * exactly 0.10 is `PocketHealth.moderate`, exactly 0 is
- * `PocketHealth.settled`. The comparisons below are strictly less-than for
+ * Boundaries are explicit: exactly 0.25 remaining is `PocketHealth.healthy`,
+ * exactly 0.10 is `PocketHealth.caution`, exactly 0 is
+ * `PocketHealth.critical`. The comparisons below are strictly less-than for
  * that reason, and there are tests for both boundaries.
+ *
+ * Never-funded and overspent pockets are also `critical` here. What sets them
+ * apart is `isUnfunded` and `isOver`, which a screen reads alongside this.
  */
 export function healthOf(pocket: Pocket): PocketHealth {
-  const base = baseOf(pocket);
-  // Unfunded pocket: settled rather than a division by zero.
-  if (base.isZero) return PocketHealth.settled;
-
   const fraction = fractionOf(pocket);
-  if (fraction <= 0) return PocketHealth.settled;
-  if (fraction < PocketThresholds.acute) return PocketHealth.acute;
-  if (fraction < PocketThresholds.moderate) return PocketHealth.moderate;
-  return PocketHealth.normal;
+  if (fraction <= 0) return PocketHealth.critical;
+  if (fraction < PocketThresholds.warning) return PocketHealth.warning;
+  if (fraction < PocketThresholds.caution) return PocketHealth.caution;
+  return PocketHealth.healthy;
+}
+
+/** Spent past what the pocket had. */
+export function isOver(pocket: Pocket): boolean {
+  return remainingIn(pocket).isNegative;
+}
+
+/** Never funded this period, and never spent from. */
+export function isUnfunded(pocket: Pocket): boolean {
+  return baseOf(pocket).isZero && pocket.spent.isZero;
 }
 
 /**
- * The isolation rule. An essential pocket in the acute state refuses spend
+ * The isolation rule. An essential pocket in the warning state refuses spend
  * until the student has been through the two-step override.
  *
- * A non-essential pocket is never locked, however deep in the red it is.
+ * Only `warning`, not `critical`: a pocket at zero or below has no money to
+ * protect, and a spend from it is reported as an overspend instead. A
+ * non-essential pocket is never locked, however deep in the red it is.
  */
 export function isLocked(pocket: Pocket): boolean {
-  return pocket.isEssential && healthOf(pocket) === PocketHealth.acute;
+  return pocket.isEssential && healthOf(pocket) === PocketHealth.warning;
 }
 
 /** All of the above in one pass. */
@@ -124,6 +165,8 @@ export function calculatePocket(pocket: Pocket): PocketCalculation {
     remaining,
     fraction,
     health,
-    isLocked: pocket.isEssential && health === PocketHealth.acute,
+    isLocked: pocket.isEssential && health === PocketHealth.warning,
+    over: remaining.isNegative,
+    unfunded: base.isZero && pocket.spent.isZero,
   });
 }

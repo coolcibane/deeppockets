@@ -65,7 +65,7 @@ export function NothingSection() {
 
         <Demo
           state="Hero-bearing empty"
-          note="The hero stays and re-labels — the money exists. Whether dark's naked hero re-labels is still Open Question 5."
+          note="The hero stays and re-labels — the money exists. Dark's naked hero re-labels too."
         >
           <Hero
             overLabel="Unallocated"

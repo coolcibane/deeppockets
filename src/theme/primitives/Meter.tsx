@@ -2,11 +2,13 @@ import { useId, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
 
+import type { PocketHealth } from '../../domain/models/pocketHealth';
 import { decided, layout } from '../derived';
 import { useTheme } from '../ThemeProvider';
 import type { IconName } from './Icon';
 
-export type Health = 'healthy' | 'caution' | 'warning' | 'critical';
+/** The domain's four states (§2.4). The theme draws them; it does not define them. */
+export type Health = PocketHealth;
 
 // §8: every health state carries a hue, a fill pattern, and a word or glyph.
 export const HEALTH_WORD: Record<Health, string> = {

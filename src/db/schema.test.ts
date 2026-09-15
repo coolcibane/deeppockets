@@ -417,8 +417,8 @@ describe('spent_amount integrity', () => {
 
     expect(groceries.spent).toEqual(Money.rands(1300));
     expect(remainingIn(groceries)).toEqual(Money.rands(100));
-    // R100 of R1 400 is 7,1% — acute, and the pocket is essential, so locked.
-    expect(healthOf(groceries)).toBe(PocketHealth.acute);
+    // R100 of R1 400 is 7,1% — warning, and the pocket is essential, so locked.
+    expect(healthOf(groceries)).toBe(PocketHealth.warning);
     expect(isLocked(groceries)).toBe(true);
   });
 
