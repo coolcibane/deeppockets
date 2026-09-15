@@ -20,6 +20,14 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
+ * Two design-system colours, copied from `src/theme/tokens/color.ts` because
+ * the Expo CLI evaluates this file without resolving TypeScript imports from
+ * `src`. Change them there first.
+ */
+const PAPER = '#FBF8F2'; // light.paper
+const GROUND = '#0B0810'; // dark.ground
+
+/**
  * Read at evaluation time on a developer's machine and in CI. Anything the
  * running app needs must be `EXPO_PUBLIC_`-prefixed and is inlined into the
  * bundle; anything else is build-time only and never reaches a handset.
@@ -120,10 +128,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
   android: {
     package: 'com.coolcibane.deeppockets',
+    /**
+     * The design system's app ground behind the icon. The foreground and
+     * monochrome images are still the Expo template's until real artwork
+     * exists.
+     */
     adaptiveIcon: {
-      backgroundColor: '#E6F4FE',
+      backgroundColor: PAPER,
       foregroundImage: './assets/images/android-icon-foreground.png',
-      backgroundImage: './assets/images/android-icon-background.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
@@ -162,11 +174,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     'expo-router',
     [
+      /**
+       * The app's ground in each theme, and no image: the template's was the
+       * Expo logo, and there is no Deep Pockets mark to put in its place yet.
+       *
+       * Expo Go ignores all of this and shows the app icon instead, so testers
+       * in Phase 1 never see it. It takes effect with the first native build.
+       */
       'expo-splash-screen',
       {
-        backgroundColor: '#208AEF',
-        image: './assets/images/splash-icon.png',
-        imageWidth: 76,
+        backgroundColor: PAPER,
+        dark: { backgroundColor: GROUND },
       },
     ],
     'expo-sqlite',

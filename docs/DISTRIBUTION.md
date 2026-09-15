@@ -187,9 +187,8 @@ So `platforms: ['ios', 'android']` in `app.config.ts` states the real
 constraint. `eas update` accepts only `android`, `ios` or `all` anyway, so no
 publishable target is lost.
 
-Two things are now orphaned rather than deleted, because restoring web is a
-Phase 2 decision and not a config toggle: the `.web.tsx` component variants
-(`app-tabs.web.tsx`, `animated-icon.web.tsx`, `web-badge.tsx`) and the
-`npm run web` script, which will no longer start. Bringing web back means
-giving `secureSessionStorage` a browser branch backed by something that exists
-there — and accepting that it is not a keychain.
+The `.web.tsx` component variants the template shipped have since been deleted.
+The `npm run web` script is still there and will not start. Bringing web back
+is a decision, not a config toggle: it means giving `secureSessionStorage` a
+browser branch backed by something that exists there — and accepting that it
+is not a keychain.

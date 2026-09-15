@@ -1,10 +1,9 @@
 import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import { LoginScreen } from '@/components/login-screen';
 import { AuthProvider, useAuth } from '@/lib/auth';
@@ -65,15 +64,21 @@ function NavigationTheme({ children }: { children: ReactNode }) {
 
 function RootLayout() {
   const [fontsLoaded, fontError] = useArchivoFonts();
+  // A failed font load falls back to the system face rather than blocking the app.
+  const isReady = fontsLoaded || fontError !== null;
+
+  // Held until the fonts are in, so no frame is drawn in a fallback face. What
+  // shows next is the design system's own ground, not a second splash.
+  useEffect(() => {
+    if (isReady) SplashScreen.hide();
+  }, [isReady]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider>
         <NavigationTheme>
           <AuthProvider>
-            <AnimatedSplashOverlay />
-            {/* A failed font load falls back to the system face rather than blocking the app. */}
-            {fontsLoaded || fontError ? <RootNavigator /> : <Ground />}
+            {isReady ? <RootNavigator /> : <Ground />}
           </AuthProvider>
         </NavigationTheme>
       </ThemeProvider>

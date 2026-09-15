@@ -65,6 +65,15 @@ describe('colour tokens trace to the doc', () => {
   });
 });
 
+describe('app.config.ts', () => {
+  // The Expo CLI cannot import the tokens there, so the splash and icon grounds are copies.
+  it('copies the splash and adaptive-icon grounds from the tokens', () => {
+    const config = readFileSync(resolve(__dirname, '../../../app.config.ts'), 'utf8');
+    expect(config).toContain(`const PAPER = '${light.paper}';`);
+    expect(config).toContain(`const GROUND = '${dark.ground}';`);
+  });
+});
+
 describe('scale tokens trace to the doc', () => {
   it('spacing (§4.1)', () => {
     const table = rows(doc, /^\| `space-(\d)` \| (\d+) \|/gm);
