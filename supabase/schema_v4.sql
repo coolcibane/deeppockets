@@ -19,6 +19,12 @@
 --   * shared_ledger / shared_ledger_member / shared_expense  (FR11)
 --   * search_query_log                            (FR7 evidence)
 --
+-- Amended since:
+--   * pocket_rollover UNIQUE (from_pocket_id)     — see
+--     supabase/migrations/20260908120000_rollover_one_per_pocket.sql
+--   * savings_goal.is_system                      — see
+--     supabase/migrations/20260908130000_savings_goal_is_system.sql
+--
 -- Conventions:
 --   * All money is BIGINT cents. Never float, never numeric.
 --   * All enum-ish columns use CHECK (x IN (...)) with the exact
@@ -186,6 +192,20 @@ create table savings_goal (
   -- unique index below enforces at most one per user.
   is_default_sweep  boolean not null default false,
 
+  -- A holding pot the app created on the student's behalf, not a goal
+  -- they set. Period close writes one of these when a retired pocket
+  -- still holds money and there is no goal to sweep it into.
+  --
+  -- CONSUMERS MUST NOT render progress or completion state for a row
+  -- with is_system = true: no progress bar, no percentage, no "goal
+  -- reached". target_amount is CHECK (> 0) so a system goal still has
+  -- to state a target, and the only figure available when one is
+  -- created is the amount swept in — which makes saved_amount equal
+  -- target_amount on day one. That is an artefact of the constraint,
+  -- not an achievement, and showing it as one would be a lie about
+  -- money the student never chose to save. Show the balance alone.
+  is_system         boolean not null default false,
+
   target_date       date,
   achieved_at       timestamptz,
   created_at        timestamptz not null default now()
@@ -222,10 +242,16 @@ create table pocket_rollover (
   ),
   constraint rollover_distinct_pockets check (
     to_pocket_id is null or from_pocket_id <> to_pocket_id
-  )
+  ),
+
+  -- The second half of the idempotency guarantee. allowance.is_closed is the
+  -- first half and is set in the same transaction as these rows; this is what
+  -- holds if a close somehow runs past it. A pocket's surplus is moved once.
+  constraint rollover_one_per_pocket unique (from_pocket_id)
 );
 
-create index rollover_from_idx on pocket_rollover (from_pocket_id);
+-- No separate index on from_pocket_id: the unique constraint above already
+-- creates one, and it serves the same lookups.
 
 -- ============================================================
 -- SECTION 4 — RETAIL CATALOGUE

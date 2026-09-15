@@ -189,6 +189,7 @@ export function goal(
     targetRands?: number;
     savedRands?: number;
     isDefaultSweep?: boolean;
+    isSystem?: boolean;
   } = {}
 ): SavingsGoal {
   return new SavingsGoal({
@@ -197,5 +198,6 @@ export function goal(
     target: Money.rands(opts.targetRands ?? 2000),
     saved: Money.rands(opts.savedRands ?? 0),
     isDefaultSweep: opts.isDefaultSweep ?? false,
+    isSystem: opts.isSystem ?? false,
   });
 }

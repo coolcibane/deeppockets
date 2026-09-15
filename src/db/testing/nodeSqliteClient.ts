@@ -41,15 +41,16 @@ function prepared(statement: ReturnType<DatabaseSync['prepare']>) {
   // every row the tests write.
   const isQuery = statement.columns().length > 0;
 
-  const execute = (params: readonly unknown[]) => {
+  const execute = <T>(params: readonly unknown[], asArrays: boolean) => {
     const bound = bindable(params);
     if (isQuery) {
-      const rows = statement.all(...bound) as Record<string, unknown>[];
+      statement.setReturnArrays(asArrays);
+      const rows = statement.all(...bound) as T[];
       return { rows, changes: 0, lastInsertRowid: 0 };
     }
     const info = statement.run(...bound);
     return {
-      rows: [] as Record<string, unknown>[],
+      rows: [] as T[],
       changes: Number(info.changes),
       lastInsertRowid: Number(info.lastInsertRowid),
     };
@@ -57,7 +58,7 @@ function prepared(statement: ReturnType<DatabaseSync['prepare']>) {
 
   return {
     executeSync(params: readonly unknown[] = []) {
-      const result = execute(params);
+      const result = execute<Record<string, unknown>>(params, false);
       return {
         changes: result.changes,
         lastInsertRowId: result.lastInsertRowid,
@@ -66,10 +67,14 @@ function prepared(statement: ReturnType<DatabaseSync['prepare']>) {
       };
     },
     executeForRawResultSync(params: readonly unknown[] = []) {
-      const result = execute(params);
-      // Values mode: Drizzle maps positionally, and node:sqlite returns row
-      // objects whose key order is the result column order.
-      return { getAllSync: () => result.rows.map((row) => Object.values(row)) };
+      // Values mode: Drizzle maps positionally, so the row has to arrive as an
+      // array. Reading it as an object and taking `Object.values` looks
+      // equivalent and is not — a join whose two tables share a column name
+      // (`allowance.amount_cents` and `transaction_record.amount_cents`, say)
+      // collapses to one key, and every value after the collision is then read
+      // into the wrong column. `setReturnArrays` keeps all of them.
+      const result = execute<unknown[]>(params, true);
+      return { getAllSync: () => result.rows };
     },
   };
 }

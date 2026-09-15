@@ -22,7 +22,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { Money } from '../domain/money';
 import { EntryMethod, SyncStatus } from '../domain/models/enums';
-import { budgetPocket, transactionRecord } from './schema';
+import { allowance, budgetPocket, transactionRecord } from './schema';
 import { epochMs } from './conversions';
 import type { Database, Readable, Transactor } from './types';
 
@@ -40,7 +40,7 @@ export function recomputeSpentAmount(tx: Transactor, pocketId: string): Money {
   tx.update(budgetPocket)
     .set({
       spentAmount: sql`(
-        SELECT COALESCE(SUM(${transactionRecord.amount}), 0)
+        SELECT COALESCE(SUM(${transactionRecord.amountCents}), 0)
         FROM ${transactionRecord}
         WHERE ${transactionRecord.pocketId} = ${pocketId}
           AND ${transactionRecord.voidedAt} IS NULL
@@ -67,7 +67,7 @@ export function storedSpendFor(tx: Readable, pocketId: string): Money {
 /** What the live ledger lines actually add up to. */
 export function ledgerSpendFor(tx: Readable, pocketId: string): Money {
   const rows = tx
-    .select({ amount: transactionRecord.amount })
+    .select({ amountCents: transactionRecord.amountCents })
     .from(transactionRecord)
     .where(
       and(
@@ -76,7 +76,7 @@ export function ledgerSpendFor(tx: Readable, pocketId: string): Money {
       )
     )
     .all();
-  return Money.sum(rows.map((row) => new Money(row.amount)));
+  return Money.sum(rows.map((row) => new Money(row.amountCents)));
 }
 
 /** One line of a receipt that spans several pockets. */
@@ -84,6 +84,8 @@ export interface ReceiptLine {
   pocketId: string;
   amount: Money;
   description?: string | null;
+  productId?: string | null;
+  retailerId?: string | null;
 }
 
 /**
@@ -92,12 +94,16 @@ export interface ReceiptLine {
  * The amount must be strictly positive. A refund or a correction is a void
  * plus a new row, never a negative line — the ledger is a record of things
  * that happened, and "minus R50 of bread" did not happen.
+ *
+ * There is no `userId` parameter: the pocket determines the owner. An OCR line
+ * must carry the confidence it was read at, and an override must carry the
+ * reason the student gave — both are server-side constraints, checked here so
+ * they fail on the handset rather than on the next sync.
  */
 export function recordSpend(
   db: Database,
   {
     transactionId,
-    userId,
     pocketId,
     amount,
     description = null,
@@ -105,9 +111,11 @@ export function recordSpend(
     entryMethod = EntryMethod.manual,
     ocrConfidence = null,
     wasOverride = false,
+    overrideReason = null,
+    productId = null,
+    retailerId = null,
   }: {
     transactionId: string;
-    userId: string;
     pocketId: string;
     amount: Money;
     description?: string | null;
@@ -115,10 +123,21 @@ export function recordSpend(
     entryMethod?: EntryMethod;
     ocrConfidence?: number | null;
     wasOverride?: boolean;
+    overrideReason?: string | null;
+    productId?: string | null;
+    retailerId?: string | null;
   }
 ): string {
   if (!amount.isPositive) {
     throw new RangeError('a ledger line must be a positive amount');
+  }
+  if (wasOverride && overrideReason === null) {
+    throw new RangeError('an override spend must record why it was made');
+  }
+  if (entryMethod === EntryMethod.ocr && ocrConfidence === null) {
+    throw new RangeError(
+      'an OCR line must record the confidence it was read at'
+    );
   }
 
   const now = Date.now();
@@ -126,14 +145,16 @@ export function recordSpend(
     tx.insert(transactionRecord)
       .values({
         transactionId,
-        userId,
         pocketId,
-        amount: amount.cents,
+        productId,
+        retailerId,
+        amountCents: amount.cents,
         description,
         occurredAt: epochMs(occurredAt),
         entryMethod,
         ocrConfidence,
         wasOverride,
+        overrideReason,
         voidedAt: null,
         syncStatus: SyncStatus.pending,
         updatedAt: now,
@@ -152,21 +173,23 @@ export function recordSpend(
  *
  * All or nothing: a receipt that half-lands leaves the student reconciling by
  * hand, which is the thing the OCR path exists to avoid.
+ *
+ * `ocrConfidence` is required rather than optional. Every line written here is
+ * an `OCR` line, and the server will not accept one that cannot say how well
+ * it was read (FR-04).
  */
 export function recordReceipt(
   db: Database,
   {
     transactionIds,
-    userId,
     occurredAt,
     lines,
-    ocrConfidence = null,
+    ocrConfidence,
   }: {
     transactionIds: readonly string[];
-    userId: string;
     occurredAt: Date;
     lines: readonly ReceiptLine[];
-    ocrConfidence?: number | null;
+    ocrConfidence: number;
   }
 ): string[] {
   if (lines.length === 0) {
@@ -174,6 +197,9 @@ export function recordReceipt(
   }
   if (transactionIds.length !== lines.length) {
     throw new RangeError('every receipt line needs its own transaction id');
+  }
+  if (!(ocrConfidence >= 0 && ocrConfidence <= 1)) {
+    throw new RangeError('OCR confidence must be between 0 and 1');
   }
   for (const line of lines) {
     if (!line.amount.isPositive) {
@@ -187,14 +213,16 @@ export function recordReceipt(
       .values(
         lines.map((line, i) => ({
           transactionId: transactionIds[i],
-          userId,
           pocketId: line.pocketId,
-          amount: line.amount.cents,
+          productId: line.productId ?? null,
+          retailerId: line.retailerId ?? null,
+          amountCents: line.amount.cents,
           description: line.description ?? null,
           occurredAt: epochMs(occurredAt),
           entryMethod: EntryMethod.ocr,
           ocrConfidence,
           wasOverride: false,
+          overrideReason: null,
           voidedAt: null,
           syncStatus: SyncStatus.pending,
           updatedAt: now,
@@ -289,7 +317,7 @@ export function editTransaction(
 
     tx.update(transactionRecord)
       .set({
-        ...(amount === undefined ? {} : { amount: amount.cents }),
+        ...(amount === undefined ? {} : { amountCents: amount.cents }),
         ...(description === undefined ? {} : { description }),
         ...(pocketId === undefined ? {} : { pocketId }),
         syncStatus: SyncStatus.pending,
@@ -327,17 +355,29 @@ export function allLinesFor(tx: Readable, pocketId: string) {
     .all();
 }
 
-/** The override spends, for the monthly review. */
+/**
+ * The override spends, for the monthly review.
+ *
+ * `transaction_record` has no `user_id`. Ownership derives through
+ * pocket -> allowance -> user, which is exactly how the server's RLS policy
+ * reads it, so this join and that policy select the same rows.
+ */
 export function overridesFor(tx: Readable, userId: string) {
   return tx
     .select()
     .from(transactionRecord)
+    .innerJoin(
+      budgetPocket,
+      eq(budgetPocket.pocketId, transactionRecord.pocketId)
+    )
+    .innerJoin(allowance, eq(allowance.allowanceId, budgetPocket.allowanceId))
     .where(
       and(
-        eq(transactionRecord.userId, userId),
+        eq(allowance.userId, userId),
         eq(transactionRecord.wasOverride, true),
         isNull(transactionRecord.voidedAt)
       )
     )
-    .all();
+    .all()
+    .map((row) => row.transaction_record);
 }

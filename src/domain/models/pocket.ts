@@ -107,18 +107,34 @@ export class SavingsGoal {
    * result is still deterministic. */
   readonly isDefaultSweep: boolean;
 
+  /**
+   * A holding pot the app made on the student's behalf rather than a goal
+   * they set — see `closePeriod`, which nominates one when a retired pocket
+   * still holds money and there is nowhere to sweep it.
+   *
+   * Do not render progress or completion state for a system goal: no progress
+   * bar, no percentage, no "goal reached". `target` is the amount that was
+   * swept in, because `savings_goal.target_amount` is `CHECK (> 0)` and that
+   * is the only figure available when the row is written — so `saved` equals
+   * `target` from the start. Treating that as completion would congratulate a
+   * student for money they never chose to save. Show `saved` on its own.
+   */
+  readonly isSystem: boolean;
+
   constructor(props: {
     goalId: string;
     name: string;
     target: Money;
     saved?: Money;
     isDefaultSweep?: boolean;
+    isSystem?: boolean;
   }) {
     this.goalId = props.goalId;
     this.name = props.name;
     this.target = props.target;
     this.saved = props.saved ?? Money.zero;
     this.isDefaultSweep = props.isDefaultSweep ?? false;
+    this.isSystem = props.isSystem ?? false;
   }
 
   copyWith(changes: { saved?: Money }): SavingsGoal {
@@ -128,6 +144,7 @@ export class SavingsGoal {
       target: this.target,
       saved: changes.saved ?? this.saved,
       isDefaultSweep: this.isDefaultSweep,
+      isSystem: this.isSystem,
     });
   }
 }

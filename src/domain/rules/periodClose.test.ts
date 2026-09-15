@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { Money } from '../money';
 import { RolloverAction, RolloverPolicy } from '../models/enums';
 import { PocketBuilder, goal } from '../testing/pocketFixtures';
-import { PocketCloseDecision, closePeriod } from './periodClose';
+import {
+  CARRIED_OVER_GOAL_NAME,
+  PocketCloseDecision,
+  closePeriod,
+} from './periodClose';
 
 /** T-78 .. T-93 — the period close (Step 6). */
 
@@ -136,7 +140,7 @@ describe('policies', () => {
 });
 
 describe('the record', () => {
-  it('T-84 a rollover row is written for every pocket, surplus or not', () => {
+  it('T-84 a pocket with nothing left gets no rollover row', () => {
     const empty = PocketBuilder.named('Rent', { templateId: 'tpl-rent' })
       .id('pocket-rent')
       .order(3)
@@ -159,10 +163,67 @@ describe('the record', () => {
       goals: [],
     });
 
-    expect(result.rollovers).toHaveLength(4);
-    const rent = result.rollovers.find((r) => r.fromPocketId === 'pocket-rent')!;
-    expect(rent.surplus).toEqual(Money.zero);
-    expect(rent.action).toBe(RolloverAction.carryOver);
+    // `pocket_rollover` is CHECK (amount_cents > 0) server-side. A row saying
+    // that zero rand went nowhere is not a fact the server accepts, and not
+    // one worth storing.
+    expect(result.rollovers).toHaveLength(3);
+    expect(
+      result.rollovers.find((r) => r.fromPocketId === 'pocket-rent')
+    ).toBeUndefined();
+
+    // The pocket itself is not forgotten: it still opens next period, it just
+    // carries nothing into it.
+    expect(
+      result.nextPeriodPockets.find((p) => p.templateId === 'tpl-rent')!
+        .carriedIn
+    ).toEqual(Money.zero);
+  });
+
+  it('every rollover row carries a positive amount and a matching destination', () => {
+    // The two constraints `pocket_rollover` enforces, checked together: the
+    // close must not be able to produce a row Postgres would reject.
+    const result = closePeriod({
+      pockets: [carryOver.build(), sweeper.build(), resetter.build()],
+      activeTemplates: [carryOver.build(), sweeper.build(), resetter.build()],
+      goals: [goal('Laptop', { id: 'goal-laptop', isDefaultSweep: true })],
+    });
+
+    expect(result.rollovers.length).toBeGreaterThan(0);
+    for (const row of result.rollovers) {
+      expect(row.surplus.isPositive).toBe(true);
+      switch (row.action) {
+        case RolloverAction.carryOver:
+          expect(row.toTemplateId).not.toBeNull();
+          expect(row.goalId).toBeNull();
+          break;
+        case RolloverAction.sweepToSavings:
+          expect(row.goalId).not.toBeNull();
+          expect(row.toTemplateId).toBeNull();
+          break;
+        case RolloverAction.reset:
+          expect(row.toTemplateId).toBeNull();
+          expect(row.goalId).toBeNull();
+          break;
+      }
+    }
+  });
+
+  it('refuses to close a period holding a pocket that was never written', () => {
+    // A rollover row is a foreign key onto budget_pocket.pocket_id. Falling
+    // back to the template id would write one that resolves to nothing.
+    const unwritten = PocketBuilder.named('Groceries', {
+      templateId: 'tpl-groc',
+    })
+      .allocatedRands(1400)
+      .spentRands(880);
+
+    expect(() =>
+      closePeriod({
+        pockets: [unwritten.build()],
+        activeTemplates: [unwritten.build()],
+        goals: [],
+      })
+    ).toThrow(TypeError);
   });
 
   it('T-85 an overspent pocket carries nothing, and never a debt', () => {
@@ -178,9 +239,9 @@ describe('the record', () => {
       goals: [],
     });
 
-    // surplus_amount has a CHECK (>= 0) on it; a debt is not carried into
-    // next month's pocket.
-    expect(single(result.rollovers).surplus).toEqual(Money.zero);
+    // `remainingIn` is clamped at zero, so there is no surplus to record and
+    // no debt to carry: no rollover row, and nothing carried in next period.
+    expect(result.rollovers).toEqual([]);
     expect(single(result.nextPeriodPockets).carriedIn).toEqual(Money.zero);
   });
 
@@ -253,18 +314,156 @@ describe('the next period', () => {
     expect(next.rolloverPolicy).toBe(RolloverPolicy.carryOver);
   });
 
-  it('T-90 an archived template carries nothing forward', () => {
-    // The pocket still gets a rollover row so the history stays whole, but
-    // there is no next-period pocket for it to land in.
+  it('T-90 a retired template sweeps its balance to the default goal', () => {
+    // The pocket still gets a rollover row so the history stays whole, and
+    // there is no next-period pocket for it to land in — so the money goes to
+    // savings rather than nowhere.
     const result = closePeriod({
       pockets: [carryOver.build(), resetter.build()],
       activeTemplates: [resetter.build()],
-      goals: [],
+      goals: [goal('Laptop', { id: 'goal-laptop', isDefaultSweep: true })],
     });
 
     expect(result.rollovers).toHaveLength(2);
     expect(result.nextPeriodPockets).toHaveLength(1);
     expect(single(result.nextPeriodPockets).templateId).toBe('tpl-fun');
+
+    const retired = result.rollovers.find(
+      (r) => r.fromPocketId === 'pocket-groc'
+    )!;
+    expect(retired.action).toBe(RolloverAction.sweepToSavings);
+    expect(retired.goalId).toBe('goal-laptop');
+    expect(retired.toTemplateId).toBeNull();
+
+    expect(single(result.goalCredits).goalId).toBe('goal-laptop');
+    expect(single(result.goalCredits).amount).toEqual(Money.rands(520));
+    // The student already had a goal, so none had to be invented.
+    expect(result.newGoal).toBeNull();
+  });
+
+  it('a retired template with no default goal gets one nominated for it', () => {
+    const result = closePeriod({
+      pockets: [carryOver.build(), resetter.build()],
+      activeTemplates: [resetter.build()],
+      goals: [],
+      fallbackGoalId: 'goal-invented',
+    });
+
+    expect(result.newGoal).not.toBeNull();
+    expect(result.newGoal!.goalId).toBe('goal-invented');
+    expect(result.newGoal!.name).toBe(CARRIED_OVER_GOAL_NAME);
+    expect(result.newGoal!.isDefaultSweep).toBe(true);
+    // The app made this goal, the student did not ask for it. The flag is what
+    // stops a screen rendering it as a goal the student is 100% of the way
+    // through — saved equals target by construction, not by achievement.
+    expect(result.newGoal!.isSystem).toBe(true);
+    // savings_goal.target_amount is CHECK (> 0), and what went in is the only
+    // figure the close honestly knows.
+    expect(result.newGoal!.target).toEqual(Money.rands(520));
+
+    const retired = result.rollovers.find(
+      (r) => r.fromPocketId === 'pocket-groc'
+    )!;
+    expect(retired.action).toBe(RolloverAction.sweepToSavings);
+    expect(retired.goalId).toBe('goal-invented');
+    expect(single(result.goalCredits).amount).toEqual(Money.rands(520));
+  });
+
+  it('a retired template on RESET still sweeps, never discards', () => {
+    // RESET is the student saying "do not carry this into next month". It is
+    // not them saying "delete it" — and a retired pocket has no next month to
+    // be kept out of anyway.
+    const retiredResetter = PocketBuilder.named('Takeaways', {
+      templateId: 'tpl-fun',
+    })
+      .id('pocket-fun')
+      .policy(RolloverPolicy.reset)
+      .allocatedRands(500)
+      .spentRands(327); // R173 surplus
+
+    const result = closePeriod({
+      pockets: [retiredResetter.build()],
+      activeTemplates: [],
+      goals: [goal('Laptop', { id: 'goal-laptop', isDefaultSweep: true })],
+    });
+
+    expect(single(result.rollovers).action).toBe(
+      RolloverAction.sweepToSavings
+    );
+    expect(single(result.goalCredits).amount).toEqual(Money.rands(173));
+    expect(result.totalDiscarded).toEqual(Money.zero);
+  });
+
+  it('invents at most one goal per close, holding everything retired', () => {
+    const retiredSweeper = PocketBuilder.named('Toiletries', {
+      templateId: 'tpl-toil',
+    })
+      .id('pocket-toil')
+      .policy(RolloverPolicy.sweepToSavings)
+      .allocatedRands(300)
+      .spentRands(208); // R92
+
+    const result = closePeriod({
+      pockets: [carryOver.build(), retiredSweeper.build()],
+      activeTemplates: [], // both retired
+      goals: [],
+      fallbackGoalId: 'goal-invented',
+    });
+
+    // One goal, not one per pocket, and it holds both balances.
+    expect(result.goalCredits).toHaveLength(1);
+    expect(single(result.goalCredits).amount).toEqual(Money.rands(612));
+    expect(result.newGoal!.target).toEqual(Money.rands(612));
+    expect(result.totalDiscarded).toEqual(Money.zero);
+  });
+
+  it('refuses to close when a retired template has money and nowhere to put it', () => {
+    // No default goal and no id to invent one with. Raising is the only option
+    // left that does not lose the money.
+    expect(() =>
+      closePeriod({
+        pockets: [carryOver.build()],
+        activeTemplates: [],
+        goals: [],
+      })
+    ).toThrow(TypeError);
+  });
+
+  it('conserves every rand when the only surplus is on a retired template', () => {
+    // The regression this guards: a retired template used to accumulate into
+    // carryByTemplate, which was then read per *active* template — so the
+    // money was silently dropped on the floor.
+    const retired = PocketBuilder.named('Groceries', { templateId: 'tpl-groc' })
+      .id('pocket-groc')
+      .order(0)
+      .policy(RolloverPolicy.carryOver)
+      .allocatedRands(1400)
+      .spentRands(880); // R520 surplus, and the only one
+
+    const spentOut = PocketBuilder.named('Takeaways', { templateId: 'tpl-fun' })
+      .id('pocket-fun')
+      .order(1)
+      .policy(RolloverPolicy.carryOver)
+      .allocatedRands(500)
+      .spentRands(500); // nothing left
+
+    const result = closePeriod({
+      pockets: [retired.build(), spentOut.build()],
+      activeTemplates: [spentOut.build()], // tpl-groc has been retired
+      goals: [],
+      fallbackGoalId: 'goal-invented',
+    });
+
+    // Every rand of surplus is accounted for: carried, swept, or nothing.
+    expect(result.totalSurplus).toEqual(Money.rands(520));
+    expect(result.totalCarriedForward).toEqual(Money.zero);
+    expect(result.totalSwept).toEqual(Money.rands(520));
+    expect(result.totalDiscarded).toEqual(Money.zero);
+
+    // And it is really in the goal the close nominated, not merely balanced.
+    expect(result.newGoal!.goalId).toBe('goal-invented');
+    expect(single(result.goalCredits).goalId).toBe('goal-invented');
+    expect(single(result.goalCredits).amount).toEqual(Money.rands(520));
   });
 });
 
@@ -299,7 +498,7 @@ describe('idempotency', () => {
     expect(second.totalSwept).toEqual(Money.zero);
   });
 
-  it('T-92 a close of an untouched period produces zero-surplus rows only', () => {
+  it('T-92 a close of an untouched period writes no rollover rows', () => {
     const untouched = PocketBuilder.named('Groceries', {
       templateId: 'tpl-groc',
     })
@@ -312,8 +511,12 @@ describe('idempotency', () => {
       goals: [],
     });
 
-    expect(single(result.rollovers).surplus).toEqual(Money.zero);
+    // Nothing was allocated and nothing was spent, so nothing happened. The
+    // period still closes; it just has nothing to record.
+    expect(result.rollovers).toEqual([]);
     expect(result.totalCarriedForward).toEqual(Money.zero);
+    // The pocket still opens next period.
+    expect(result.nextPeriodPockets).toHaveLength(1);
   });
 });
 

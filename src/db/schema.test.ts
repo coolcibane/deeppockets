@@ -69,7 +69,7 @@ function seed(): void {
       userId: USER_ID,
       periodStart: isoDate(PERIOD_START),
       periodEnd: isoDate(PERIOD_END),
-      totalAmount: Money.rands(6400).cents,
+      amountCents: Money.rands(6400).cents,
       payoutStatus: PayoutStatus.active,
       createdAt: NOW,
       updatedAt: NOW,
@@ -108,6 +108,7 @@ function seed(): void {
         allowanceId: ALLOWANCE_ID,
         templateId: GROCERIES_TEMPLATE,
         allocatedAmount: Money.rands(1400).cents,
+        createdAt: NOW,
         updatedAt: NOW,
       },
       {
@@ -115,6 +116,7 @@ function seed(): void {
         allowanceId: ALLOWANCE_ID,
         templateId: TRANSPORT_TEMPLATE,
         allocatedAmount: Money.rands(600).cents,
+        createdAt: NOW,
         updatedAt: NOW,
       },
     ])
@@ -144,7 +146,6 @@ describe('the smoke test', () => {
   it('writes an allowance, a template, a pocket and a transaction, and reads them back', () => {
     recordSpend(db, {
       transactionId: 'txn-1',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.fromRands(36.99),
       description: 'Tastic parboiled rice 2 kg',
@@ -153,13 +154,13 @@ describe('the smoke test', () => {
 
     const user = db.select().from(appUser).all()[0];
     expect(user.displayName).toBe('Naledi');
-    // Booleans round-trip as booleans, stored as 0/1.
-    expect(user.onboardingComplete).toBe(false);
+    // Onboarding is a timestamp, not a flag: null until it finishes.
+    expect(user.onboardedAt).toBeNull();
     // Every local row starts life owing the server a write.
     expect(user.syncStatus).toBe(SyncStatus.pending);
 
     const period = db.select().from(allowance).all()[0];
-    expect(period.totalAmount).toBe(640000);
+    expect(period.amountCents).toBe(640000);
     // A date column is an ISO string and comes back as the same local day.
     expect(period.periodStart).toBe('2025-09-05');
     expect(fromIsoDate(period.periodStart)).toEqual(PERIOD_START);
@@ -174,7 +175,7 @@ describe('the smoke test', () => {
     expect(template.isEssential).toBe(true);
 
     const line = db.select().from(transactionRecord).all()[0];
-    expect(line.amount).toBe(3699);
+    expect(line.amountCents).toBe(3699);
     expect(line.entryMethod).toBe(EntryMethod.manual);
     // An instant column is Unix milliseconds.
     expect(line.occurredAt).toBe(new Date(2025, 8, 8).getTime());
@@ -199,7 +200,6 @@ describe('spent_amount integrity', () => {
   it('T-95 an insert updates spent_amount in the same transaction', () => {
     recordSpend(db, {
       transactionId: 'txn-1',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.fromRands(36.99),
       description: 'Tastic parboiled rice 2 kg',
@@ -216,7 +216,6 @@ describe('spent_amount integrity', () => {
     amounts.forEach((amount, i) => {
       recordSpend(db, {
         transactionId: `txn-${i}`,
-        userId: USER_ID,
         pocketId: POCKET_ID,
         amount: Money.fromRands(amount),
         occurredAt: new Date(2025, 8, 8),
@@ -230,14 +229,12 @@ describe('spent_amount integrity', () => {
   it('T-97 a void is a soft delete that recomputes the pocket', () => {
     const first = recordSpend(db, {
       transactionId: 'txn-first',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.rands(200),
       occurredAt: new Date(2025, 8, 8),
     });
     recordSpend(db, {
       transactionId: 'txn-second',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.rands(150),
       occurredAt: new Date(2025, 8, 9),
@@ -262,7 +259,6 @@ describe('spent_amount integrity', () => {
   it('T-98 voiding the last line leaves zero, not null', () => {
     const id = recordSpend(db, {
       transactionId: 'txn-only',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.rands(200),
       occurredAt: new Date(2025, 8, 8),
@@ -276,7 +272,6 @@ describe('spent_amount integrity', () => {
   it('T-99 voiding twice is harmless', () => {
     const id = recordSpend(db, {
       transactionId: 'txn-only',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.rands(200),
       occurredAt: new Date(2025, 8, 8),
@@ -295,7 +290,6 @@ describe('spent_amount integrity', () => {
     // The receipt line printed as "ND 4113 PROMO" and the student fixes it.
     const id = recordSpend(db, {
       transactionId: 'txn-1',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.fromRands(64.5),
       description: 'ND 4113 PROMO',
@@ -315,7 +309,6 @@ describe('spent_amount integrity', () => {
   it('T-101 moving a line to another pocket recomputes both', () => {
     const id = recordSpend(db, {
       transactionId: 'txn-1',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.rands(120),
       occurredAt: new Date(2025, 8, 8),
@@ -333,7 +326,6 @@ describe('spent_amount integrity', () => {
   it('T-102 a receipt across several pockets lands whole', () => {
     recordReceipt(db, {
       transactionIds: ['txn-a', 'txn-b', 'txn-c'],
-      userId: USER_ID,
       occurredAt: new Date(2025, 8, 8, 17, 42),
       ocrConfidence: 0.91,
       lines: [
@@ -363,7 +355,6 @@ describe('spent_amount integrity', () => {
   it('T-103 the full insert, void and edit sequence never diverges', () => {
     const a = recordSpend(db, {
       transactionId: 'txn-a',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.fromRands(36.99),
       occurredAt: new Date(2025, 8, 8),
@@ -372,7 +363,6 @@ describe('spent_amount integrity', () => {
 
     const b = recordSpend(db, {
       transactionId: 'txn-b',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.fromRands(64.5),
       occurredAt: new Date(2025, 8, 9),
@@ -397,7 +387,6 @@ describe('spent_amount integrity', () => {
     // shown is computed from it.
     recordSpend(db, {
       transactionId: 'txn-1',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.rands(1300),
       occurredAt: new Date(2025, 8, 8),
@@ -437,7 +426,6 @@ describe('spent_amount integrity', () => {
     expect(() =>
       recordSpend(db, {
         transactionId: 'txn-negative',
-        userId: USER_ID,
         pocketId: POCKET_ID,
         amount: Money.rands(-50),
         occurredAt: new Date(2025, 8, 8),
@@ -446,7 +434,6 @@ describe('spent_amount integrity', () => {
     expect(() =>
       recordSpend(db, {
         transactionId: 'txn-zero',
-        userId: USER_ID,
         pocketId: POCKET_ID,
         amount: Money.zero,
         occurredAt: new Date(2025, 8, 8),
@@ -457,15 +444,14 @@ describe('spent_amount integrity', () => {
   it('T-106 an override spend is flagged and retrievable', () => {
     recordSpend(db, {
       transactionId: 'txn-override',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.rands(80),
       occurredAt: new Date(2025, 8, 8),
       wasOverride: true,
+      overrideReason: 'Taxi fare home after a late practical',
     });
     recordSpend(db, {
       transactionId: 'txn-plain',
-      userId: USER_ID,
       pocketId: POCKET_ID,
       amount: Money.rands(40),
       occurredAt: new Date(2025, 8, 9),
@@ -473,7 +459,7 @@ describe('spent_amount integrity', () => {
 
     const overrides = overridesFor(db, USER_ID);
     expect(overrides).toHaveLength(1);
-    expect(overrides[0].amount).toBe(8000);
+    expect(overrides[0].amountCents).toBe(8000);
     expectLedgerAndStoredAgree([POCKET_ID]);
   });
 });
@@ -488,7 +474,7 @@ describe('the constraints the schema carries', () => {
           userId: USER_ID,
           periodStart: '2025-11-07',
           periodEnd: '2025-12-04',
-          totalAmount: -1,
+          amountCents: -1,
           payoutStatus: PayoutStatus.active,
           createdAt: NOW,
           updatedAt: NOW,
@@ -504,7 +490,7 @@ describe('the constraints the schema carries', () => {
           userId: USER_ID,
           periodStart: '2025-11-07',
           periodEnd: '2025-12-04',
-          totalAmount: 100,
+          amountCents: 100,
           payoutStatus: 'MAYBE',
           createdAt: NOW,
           updatedAt: NOW,
@@ -537,7 +523,7 @@ describe('the constraints the schema carries', () => {
           userId: USER_ID,
           periodStart: isoDate(PERIOD_START),
           periodEnd: isoDate(PERIOD_END),
-          totalAmount: 100,
+          amountCents: 100,
           payoutStatus: PayoutStatus.active,
           createdAt: NOW,
           updatedAt: NOW,
