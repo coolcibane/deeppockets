@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { Money } from '../money';
 import { calculatePocket } from '../rules/pocketCalculations';
 import { PocketBuilder } from '../testing/pocketFixtures';
-import { DEFAULT_POCKET_ICON_KEY, PocketTemplate } from './pocketTemplate';
+import {
+  DEFAULT_POCKET_ICON_KEY,
+  MAX_POCKET_NAME,
+  PocketTemplate,
+  pocketNameRefusalMessage,
+  refusePocketName,
+} from './pocketTemplate';
 
 describe('PocketTemplate', () => {
   it('is a pocket with no figures to invent', () => {
@@ -72,5 +78,52 @@ describe('PocketTemplate', () => {
       'iconKey',
       'colourIndex',
     ]);
+  });
+});
+
+describe('refusePocketName', () => {
+  const existing = ['Groceries', 'Data & airtime', 'Savings'];
+
+  it('accepts a name nobody is using', () => {
+    expect(refusePocketName('Braai fund', existing)).toBeNull();
+  });
+
+  it('trims before deciding, so spaces are not a name', () => {
+    expect(refusePocketName('   ', existing)).toEqual({ reason: 'empty' });
+    expect(refusePocketName('  Braai fund  ', existing)).toBeNull();
+  });
+
+  it('holds the column to its 40 characters', () => {
+    expect(refusePocketName('x'.repeat(MAX_POCKET_NAME), existing)).toBeNull();
+    expect(refusePocketName('x'.repeat(MAX_POCKET_NAME + 1), existing)).toEqual({
+      reason: 'tooLong',
+      max: MAX_POCKET_NAME,
+    });
+  });
+
+  it('refuses a duplicate, and names the one already there', () => {
+    expect(refusePocketName('Groceries', existing)).toEqual({
+      reason: 'duplicate',
+      existing: 'Groceries',
+    });
+  });
+
+  it('refuses a duplicate that differs only in case or spacing', () => {
+    // Stricter than the unique index, which is binary-collated: two pockets
+    // called `savings` and `Savings` cannot be told apart in a list.
+    for (const attempt of ['savings', 'SAVINGS', '  Savings ']) {
+      expect(refusePocketName(attempt, existing), attempt).toEqual({
+        reason: 'duplicate',
+        existing: 'Savings',
+      });
+    }
+  });
+
+  it('writes each refusal in the student\'s words', () => {
+    expect(pocketNameRefusalMessage({ reason: 'empty' })).toMatch(/name/i);
+    expect(pocketNameRefusalMessage({ reason: 'tooLong', max: 40 })).toContain('40');
+    expect(
+      pocketNameRefusalMessage({ reason: 'duplicate', existing: 'Savings' })
+    ).toContain('Savings');
   });
 });

@@ -41,14 +41,13 @@ import {
   QUESTIONNAIRE,
   defaultSelection,
   suggestionsFor,
-  type PocketSuggestion,
 } from '@/domain/models/pocketCatalogue';
 import { MAXIMUM_POCKETS, MINIMUM_POCKETS } from '@/domain/rules/allocation';
 import { hashPin } from '@/lib/pin';
 import { AllowanceStep } from './AllowanceStep';
 import { PinStep } from './PinStep';
 import { QuestionnaireStep } from './QuestionnaireStep';
-import { SuggestedPocketsStep } from './SuggestedPocketsStep';
+import { SuggestedPocketsStep, type AddedPocket } from './SuggestedPocketsStep';
 import { WelcomeStep } from './WelcomeStep';
 
 /** The five, in order. The index is also §7.19's progress. */
@@ -74,6 +73,7 @@ export function OnboardingFlow({
   const [name, setName] = useState(suggestedName);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
+  const [added, setAdded] = useState<readonly AddedPocket[]>([]);
   const [amountCents, setAmountCents] = useState(0);
   const [biometric, setBiometric] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -108,13 +108,52 @@ export function OnboardingFlow({
       minimum: MINIMUM_POCKETS,
       maximum: MAXIMUM_POCKETS,
     });
+    // A pocket the student typed out starts ticked. `defaultSelection` only
+    // ever ticks essentials and tops up to the floor, and a custom pocket is
+    // neither — but nobody invents one they did not want.
+    for (const entry of added) base.add(entry.id);
     for (const id of dropped) base.delete(id);
     return base;
-  }, [suggestions, dropped]);
+  }, [suggestions, added, dropped]);
 
-  const chosenPockets: PocketSuggestion[] = suggestions.filter((entry) =>
-    chosen.has(entry.id)
-  );
+  /**
+   * Everything the write will create, in the order the rows are drawn.
+   *
+   * Suggestions first, then what the student added, which is the order step 3
+   * lists them in — and `writeOnboarding` turns the index into `display_order`,
+   * so it is also the order they appear on Home.
+   */
+  const chosenPockets: ChosenPocket[] = [
+    ...suggestions
+      .filter((entry) => chosen.has(entry.id))
+      .map((entry) => ({
+        name: entry.name,
+        iconKey: entry.iconKey,
+        colourIndex: entry.colourIndex,
+        essential: entry.essential,
+      })),
+    ...added
+      .filter((entry) => chosen.has(entry.id))
+      .map((entry) => ({
+        name: entry.name,
+        iconKey: entry.iconKey,
+        colourIndex: entry.colourIndex,
+        // Nothing on step 3 asks, and `is_essential` drives §7.2's warning
+        // lock — it is the student's to set once the pocket exists.
+        essential: false,
+      })),
+  ];
+
+  /**
+   * Ids are generated here rather than in the step, so that re-entering step 3
+   * cannot renumber a pocket the student already added and lose its tick.
+   */
+  const addPocket = (pocket: { name: string; iconKey: string; colourIndex: number }) => {
+    setAdded((current) => [
+      ...current,
+      { id: `added-${current.length + 1}-${pocket.name}`, ...pocket },
+    ]);
+  };
 
   const toggle = (id: string) => {
     setDropped((current) => {
@@ -143,19 +182,12 @@ export function OnboardingFlow({
       // `createStudent` takes a hash and must never be handed a PIN).
       const pinHash = await hashPin(pin);
 
-      const pockets: ChosenPocket[] = chosenPockets.map((entry) => ({
-        name: entry.name,
-        iconKey: entry.iconKey,
-        colourIndex: entry.colourIndex,
-        essential: entry.essential,
-      }));
-
       writeOnboarding(database, {
         userId,
         displayName: name.trim(),
         pinHash,
         biometricEnabled: biometric,
-        pockets,
+        pockets: chosenPockets,
         amount: new Money(amountCents),
       });
 
@@ -200,8 +232,10 @@ export function OnboardingFlow({
         <SuggestedPocketsStep
           {...common}
           suggestions={suggestions}
+          added={added}
           chosen={chosen}
           onToggle={toggle}
+          onAdd={addPocket}
           onContinue={forward}
         />
       );

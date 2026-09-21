@@ -86,3 +86,61 @@ export class PocketTemplate {
     return `PocketTemplate(${this.name}, ${this.iconKey}, hue ${this.colourIndex})`;
   }
 }
+
+/**
+ * `template_name_length`, restated so a screen can refuse before the write.
+ *
+ * The column is `CHECK (length(name) BETWEEN 1 AND 40)`.
+ */
+export const MAX_POCKET_NAME = 40;
+
+/** Why a name cannot be used, or null when it can. */
+export type PocketNameRefusal =
+  | { reason: 'empty' }
+  | { reason: 'tooLong'; max: number }
+  | { reason: 'duplicate'; existing: string };
+
+/**
+ * Checks a name a student typed against the ones they already have.
+ *
+ * Both rules are the database's, checked early on purpose. `idx_template_user_name`
+ * is `UNIQUE (user_id, name)` and `template_name_length` bounds the length, so a
+ * name that breaks either is not rejected until the write — and onboarding's
+ * write is one transaction at the very end, after the allowance and the PIN.
+ * A student would type a duplicate on step 3 and hear about it three screens
+ * later as a rolled-back "UNIQUE constraint failed", with the whole budget
+ * gone. The same reasoning puts BR-09 on the suggested-pockets step.
+ *
+ * Duplicates are matched case-insensitively, which is stricter than the index:
+ * SQLite's default collation is binary, so `savings` and `Savings` would both
+ * be accepted. Two pockets whose names differ only in case cannot be told
+ * apart in a list, and the student gains nothing by being allowed both.
+ */
+export function refusePocketName(
+  name: string,
+  existingNames: readonly string[]
+): PocketNameRefusal | null {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) return { reason: 'empty' };
+  if (trimmed.length > MAX_POCKET_NAME) {
+    return { reason: 'tooLong', max: MAX_POCKET_NAME };
+  }
+
+  const folded = trimmed.toLocaleLowerCase();
+  const clash = existingNames.find(
+    (existing) => existing.trim().toLocaleLowerCase() === folded
+  );
+  return clash === undefined ? null : { reason: 'duplicate', existing: clash };
+}
+
+/** The refusal in the student's words. Kept beside the reason so the two cannot drift. */
+export function pocketNameRefusalMessage(refusal: PocketNameRefusal): string {
+  switch (refusal.reason) {
+    case 'empty':
+      return 'Give the pocket a name.';
+    case 'tooLong':
+      return `Keep it to ${refusal.max} characters.`;
+    case 'duplicate':
+      return `You already have a pocket called ${refusal.existing}.`;
+  }
+}

@@ -181,6 +181,52 @@ describe('writeOnboarding', () => {
     expect(currentAllowanceFor(db, DRAFT.userId, NOW)).toBeNull();
   });
 
+  it('writes a pocket the student invented exactly like a suggested one', () => {
+    // "Custom pockets are PocketTemplates like any other" — this is what that
+    // has to mean downstream: nothing about the row says where it came from.
+    writeOnboarding(db, {
+      ...DRAFT,
+      pockets: [
+        ...DRAFT.pockets.slice(0, 3),
+        { name: 'Braai fund', iconKey: 'beer', colourIndex: 8, essential: false },
+      ],
+    });
+
+    const allowance = currentAllowanceFor(db, DRAFT.userId, NOW)!;
+    const pockets = pocketsIn(db, allowance.allowanceId);
+    const braai = pockets.find((pocket) => pocket.name === 'Braai fund')!;
+
+    expect(braai).toBeDefined();
+    expect(braai.iconKey).toBe('beer');
+    expect(braai.colourIndex).toBe(8);
+    expect(braai.isEssential).toBe(false);
+    // Funded like the rest: it took its share of the even split.
+    expect(braai.allocated).toEqual(Money.rands(750));
+    expect(calculatePocket(braai).unfunded).toBe(false);
+    // And it is last, because it was added last.
+    expect(braai.displayOrder).toBe(3);
+  });
+
+  it('keeps a custom pocket in the order step 3 listed it', () => {
+    writeOnboarding(db, {
+      ...DRAFT,
+      pockets: [
+        DRAFT.pockets[0],
+        DRAFT.pockets[1],
+        { name: 'Stokvel', iconKey: 'heart-handshake', colourIndex: 6, essential: false },
+        { name: 'Braai fund', iconKey: 'beer', colourIndex: 8, essential: false },
+      ],
+    });
+
+    const allowance = currentAllowanceFor(db, DRAFT.userId, NOW)!;
+    expect(pocketsIn(db, allowance.allowanceId).map((p) => p.name)).toEqual([
+      'Groceries',
+      'Transport',
+      'Stokvel',
+      'Braai fund',
+    ]);
+  });
+
   it('refuses a draft with no pockets', () => {
     expect(() => writeOnboarding(db, { ...DRAFT, pockets: [] })).toThrow(
       /at least one pocket/

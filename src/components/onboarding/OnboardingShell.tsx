@@ -145,7 +145,8 @@ export function SuggestionRow({
   onToggle,
 }: {
   name: string;
-  description: string;
+  /** Absent for a pocket the student invented — the app has nothing to say about it. */
+  description?: string;
   icon: PocketIconName;
   hue: number;
   essential: boolean;
@@ -156,7 +157,7 @@ export function SuggestionRow({
 
   return (
     <RowFrame
-      accessibilityLabel={`${name}. ${description}${chosen ? '. Chosen' : ''}`}
+      accessibilityLabel={`${name}.${description ? ` ${description}` : ''}${chosen ? ' Chosen' : ''}`}
       selected={chosen}
       onPress={onToggle}
     >
@@ -180,9 +181,11 @@ export function SuggestionRow({
                 </Text>
               ) : null}
             </View>
-            <Text variant="meta" color={theme.color.subLine}>
-              {description}
-            </Text>
+            {description ? (
+              <Text variant="meta" color={theme.color.subLine}>
+                {description}
+              </Text>
+            ) : null}
           </View>
           <Checkbox
             checked={chosen}

@@ -23,6 +23,16 @@ export interface PocketPickerProps {
   onIconChange?: (icon: PocketIconName) => void;
   submitLabel: string;
   onSubmit?: () => void;
+  /**
+   * Why the name cannot be used — a duplicate, or too long for the column.
+   *
+   * The picker cannot work this out for itself: it does not know what other
+   * pockets the student has. The screen does, so it decides, and this puts the
+   * answer on the field the student is typing in rather than somewhere else on
+   * the page. Submit is blocked while it is set, so the picker cannot hand
+   * back a name the caller has already refused.
+   */
+  nameError?: string;
 }
 
 /** §7.14 — one step, two choices, no search and no scroll. Colour, then icon. */
@@ -35,13 +45,18 @@ export function PocketPicker({
   onIconChange,
   submitLabel,
   onSubmit,
+  nameError,
 }: PocketPickerProps) {
   const theme = useTheme();
   const { color } = theme;
   const isDark = theme.scheme === 'dark';
   const gap = layout.pickerSwatchGap;
   const hueColors = hue === undefined ? undefined : theme.pocketColors(hue);
-  const complete = hue !== undefined && icon !== undefined && name.trim().length > 0;
+  const complete =
+    hue !== undefined &&
+    icon !== undefined &&
+    name.trim().length > 0 &&
+    nameError === undefined;
 
   return (
     <View style={{ rowGap: theme.spacing.space6 }}>
@@ -51,6 +66,7 @@ export function PocketPicker({
         onChangeText={onNameChange}
         placeholder="Name this pocket"
         helper="Colour, then icon"
+        error={nameError}
       />
 
       <View style={{ width: SWATCHES_PER_ROW * SWATCH + (SWATCHES_PER_ROW - 1) * gap, flexDirection: 'row', flexWrap: 'wrap', gap }}>

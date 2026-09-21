@@ -608,7 +608,9 @@ A pocket is a **hue disc plus a meter**, never a hue behind text (light mode).
 
 Three ambiguity rulings are baked into that list: mobile data is `signal` and res Wi-Fi is `router` (never `wifi`); airtime is `phone-call` and no device rectangle is in the set; textbooks are `book-open` and stationery is `pencil` (no upright rectangle remains).
 
-**Picker** — one step, two choices, no search and no scroll. Hue swatches at 56 wrapping to two rows of five (ten across 360dp would break the 44pt floor), then all 28 icons in 6 columns × 5 rows of 48px cells. Selected hue takes a `paper` check; selected icon takes the hue fill with a `paper` glyph. States: empty (`Name this pocket` / "Colour, then icon", primary disabled) · hue chosen · complete.
+**Picker** — one step, two choices, no search and no scroll. Hue swatches at 56 wrapping to two rows of five (ten across 360dp would break the 44pt floor), then all 28 icons in 6 columns × 5 rows of 48px cells. Selected hue takes a `paper` check; selected icon takes the hue fill with a `paper` glyph. States: empty (`Name this pocket` / "Colour, then icon", primary disabled) · hue chosen · complete · **name refused**.
+
+**Name refused** *(added 2026-09-21)* is the §7.4 field error on the name field, and it blocks the primary. The picker cannot detect it alone — it does not know what other pockets exist — so the screen decides and passes the reason in. Two rules, both the column's: `UNIQUE (user_id, name)` and 1–40 characters. Duplicates are matched **case-insensitively**, which is stricter than the binary-collated index, because two pockets reading `savings` and `Savings` cannot be told apart in a list. Checked here rather than at the write, which in onboarding is one transaction three screens later — a duplicate would come back as a rolled-back constraint error with the whole budget gone.
 
 ### 7.15 Switch
 
