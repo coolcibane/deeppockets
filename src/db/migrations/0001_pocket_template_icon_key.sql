@@ -1,0 +1,27 @@
+-- Hand-written. Replaces what `drizzle-kit generate` emitted, which destroyed
+-- data on a handset.
+--
+-- drizzle-kit assumes SQLite cannot add a column to a table carrying CHECK
+-- constraints, so it rebuilt `user_pocket_template`: create a `__new_` table,
+-- INSERT ... SELECT into it, DROP the old one, rename. Two separate faults in
+-- that plan, and the second is the dangerous one.
+--
+-- 1. Its INSERT ... SELECT copied `icon_key` from the old table, which is the
+--    table that does not have the column yet, so the statement could not run.
+--
+-- 2. `DROP TABLE user_pocket_template` cascades. `budget_pocket.template_id`
+--    references it ON DELETE CASCADE, and `transaction_record.pocket_id`
+--    references `budget_pocket` the same way, so the drop deletes every pocket
+--    and every ledger line the student has. The generated file guarded this
+--    with `PRAGMA foreign_keys=OFF`, which does nothing here: the migrator
+--    runs each migration inside a transaction, and that pragma is a documented
+--    no-op inside one. The migration then commits, reporting success, with the
+--    ledger gone.
+--
+-- The assumption behind the rebuild is also wrong. ALTER TABLE ADD COLUMN is
+-- refused only for a PRIMARY KEY or UNIQUE column, a NOT NULL column with no
+-- default, a non-constant default, or a generated stored column. A NOT NULL
+-- column with a constant default and its own CHECK is none of those, so the
+-- column can be added in place -- no rebuild, no drop, nothing to cascade, and
+-- existing rows take the default. `migrations.test.ts` holds this to it.
+ALTER TABLE `user_pocket_template` ADD `icon_key` text DEFAULT 'shopping-basket' NOT NULL CONSTRAINT "template_icon_key_length" CHECK(length(icon_key) BETWEEN 1 AND 40);

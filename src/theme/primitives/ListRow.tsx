@@ -6,7 +6,7 @@ import type { Pocket } from '../../domain/models/pocket';
 import { calculatePocket } from '../../domain/rules/pocketCalculations';
 import { decided, layout } from '../derived';
 import { useTheme } from '../ThemeProvider';
-import type { PocketIconName } from '../tokens/pocketIdentity';
+import { pocketIconName, type PocketIconName } from '../tokens/pocketIdentity';
 import { formatMoney, spokenMoney } from '../tokens/typography';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
@@ -166,8 +166,13 @@ export interface PocketRowProps {
    * cannot show a health the domain did not derive.
    */
   pocket: Pocket;
-  /** Its §7.14 glyph. Taken separately because no column stores a pocket's icon yet. */
-  icon: PocketIconName;
+  /**
+   * Its §7.14 glyph. Defaults to the pocket's own `iconKey`, narrowed from the
+   * domain's plain string to the contract (§4.3: identity glyphs are Lucide
+   * outline on a hue disc, and only ever that). Passed explicitly only to draw
+   * a pocket as something other than itself — the kitchen sink does.
+   */
+  icon?: PocketIconName;
   subLine?: string;
   selected?: boolean;
   onPress?: () => void;
@@ -179,7 +184,7 @@ export interface PocketRowProps {
 /** §7.14, the signature component: a hue disc plus a meter, never a hue behind text. */
 export function PocketRow({
   pocket,
-  icon,
+  icon = pocketIconName(pocket.iconKey),
   subLine,
   selected,
   onPress,

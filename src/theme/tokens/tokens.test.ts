@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { DEFAULT_POCKET_ICON_KEY } from '../../domain/models/pocketTemplate';
 import { dark, light, pocketRamp } from './color';
+import { POCKET_IDENTITY } from './pocketIdentity';
 import { radius } from './radius';
 import { size } from './size';
 import { spacing } from './spacing';
@@ -62,6 +64,14 @@ describe('colour tokens trace to the doc', () => {
     for (const [, index, token, ground, glyph] of darkRamp) {
       expect(pocketRamp.dark[Number(index)]).toEqual({ token, ground, glyph });
     }
+  });
+});
+
+describe('the pocket identity contract (§7.14)', () => {
+  // The domain stores a glyph key and must not know the theme's token list;
+  // this is what keeps the default it writes inside that list.
+  it('contains the default the domain gives a pocket with no glyph', () => {
+    expect(POCKET_IDENTITY).toContain(DEFAULT_POCKET_ICON_KEY);
   });
 });
 

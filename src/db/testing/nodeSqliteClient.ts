@@ -18,7 +18,7 @@ import { DatabaseSync } from 'node:sqlite';
 // `expo-sqlite` at runtime; the driver subpath does not. Importing the driver
 // directly is what keeps this file loadable under Node.
 import { drizzle } from 'drizzle-orm/expo-sqlite/driver';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { schema } from '../schema';
 import type { Database } from '../types';
@@ -98,8 +98,100 @@ export function createNodeSQLiteClient(path = ':memory:') {
 
 export type NodeSQLiteClient = ReturnType<typeof createNodeSQLiteClient>;
 
+/** One migration, as the journal orders them. */
+export interface Migration {
+  /** The journal's `tag`, e.g. `0001_pocket_template_icon_key`. */
+  readonly tag: string;
+  /** Split on `--> statement-breakpoint`, exactly as the migrator splits it. */
+  readonly statements: readonly string[];
+}
+
 /**
- * An in-memory database with the generated migration applied.
+ * Every migration, in the order the device will apply them.
+ *
+ * Read from `meta/_journal.json` rather than by sorting the directory, because
+ * the journal is what `drizzle-orm/expo-sqlite/migrator` itself walks. A file
+ * that is present but unjournalled never runs on a handset, and must not run
+ * here either.
+ */
+export function migrationsInJournalOrder(): Migration[] {
+  const directory = join(process.cwd(), 'src', 'db', 'migrations');
+  const journal = JSON.parse(
+    readFileSync(join(directory, 'meta', '_journal.json'), 'utf8')
+  ) as { entries: { idx: number; tag: string }[] };
+
+  if (journal.entries.length === 0) {
+    throw new Error(
+      'no migrations journalled — run `npx drizzle-kit generate` before testing'
+    );
+  }
+
+  return [...journal.entries]
+    .sort((a, b) => a.idx - b.idx)
+    .map((entry) => ({
+      tag: entry.tag,
+      statements: readFileSync(join(directory, `${entry.tag}.sql`), 'utf8')
+        .split('--> statement-breakpoint')
+        .map((statement) => statement.trim())
+        .filter((statement) => statement !== ''),
+    }));
+}
+
+/**
+ * The migrations exactly as the device sees them.
+ *
+ * `migrations.js` is an ES module whose `.sql` imports only become strings
+ * after `babel-plugin-inline-import` has run, so it cannot be imported under
+ * Node. This rebuilds the object that file evaluates to — same journal, same
+ * `m0000`/`m0001` keys, same untouched file contents — so a test can hand it
+ * to `drizzle-orm/expo-sqlite/migrator` and run the migrator the handset runs,
+ * rather than a stand-in that splits the statements differently.
+ */
+export function inlinedMigrations(): {
+  journal: { entries: { idx: number; tag: string; when: number }[] };
+  migrations: Record<string, string>;
+} {
+  const directory = join(process.cwd(), 'src', 'db', 'migrations');
+  const journal = JSON.parse(
+    readFileSync(join(directory, 'meta', '_journal.json'), 'utf8')
+  ) as { entries: { idx: number; tag: string; when: number }[] };
+
+  const migrations: Record<string, string> = {};
+  for (const entry of journal.entries) {
+    migrations[`m${entry.idx.toString().padStart(4, '0')}`] = readFileSync(
+      join(directory, `${entry.tag}.sql`),
+      'utf8'
+    );
+  }
+
+  return { journal, migrations };
+}
+
+/**
+ * Applies one migration the way the device does: inside a transaction.
+ *
+ * The transaction is not incidental. Drizzle's SQLite dialect wraps each
+ * migration in `BEGIN`/`COMMIT`, and that is what makes `PRAGMA foreign_keys`
+ * a no-op inside a migration file — so a migration tested outside one can pass
+ * here and still destroy a student's ledger on their phone. See
+ * `migrations.test.ts`.
+ */
+export function applyMigration(
+  client: NodeSQLiteClient,
+  migration: Migration
+): void {
+  client.execSync('BEGIN');
+  try {
+    for (const statement of migration.statements) client.execSync(statement);
+    client.execSync('COMMIT');
+  } catch (error) {
+    client.execSync('ROLLBACK');
+    throw error;
+  }
+}
+
+/**
+ * An in-memory database with the generated migrations applied.
  *
  * Runs the real `drizzle-kit generate` output rather than a hand-written
  * `CREATE TABLE`, so a schema change that does not survive migration fails
@@ -113,21 +205,8 @@ export function createTestDatabase(): {
   const client = createNodeSQLiteClient();
   client.execSync('PRAGMA foreign_keys = ON;');
 
-  const directory = join(process.cwd(), 'src', 'db', 'migrations');
-  const files = readdirSync(directory)
-    .filter((name) => name.endsWith('.sql'))
-    .sort();
-  if (files.length === 0) {
-    throw new Error(
-      'no migrations found — run `npx drizzle-kit generate` before testing'
-    );
-  }
-  for (const file of files) {
-    const sql = readFileSync(join(directory, file), 'utf8');
-    for (const statement of sql.split('--> statement-breakpoint')) {
-      const trimmed = statement.trim();
-      if (trimmed !== '') client.execSync(trimmed);
-    }
+  for (const migration of migrationsInJournalOrder()) {
+    applyMigration(client, migration);
   }
 
   // The cast is the whole point of the shim: Drizzle only ever calls the

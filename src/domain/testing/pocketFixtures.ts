@@ -1,6 +1,7 @@
 import { Money, roundHalfAwayFromZero } from '../money';
 import { RolloverPolicy } from '../models/enums';
 import { Pocket, SavingsGoal } from '../models/pocket';
+import { DEFAULT_POCKET_ICON_KEY } from '../models/pocketTemplate';
 
 /**
  * Builders for test data.
@@ -15,6 +16,7 @@ export class PocketBuilder {
   private _name: string;
   private _isEssential = false;
   private _colourIndex = 0;
+  private _iconKey = DEFAULT_POCKET_ICON_KEY;
   private _displayOrder = 0;
   private _policy: RolloverPolicy = RolloverPolicy.carryOver;
   private _allocated: Money = Money.zero;
@@ -51,6 +53,12 @@ export class PocketBuilder {
 
   colour(index: number): this {
     this._colourIndex = index;
+    return this;
+  }
+
+  /** A key from the identity contract (docs/DESIGN_SYSTEM.md §7.14). */
+  icon(key: string): this {
+    this._iconKey = key;
     return this;
   }
 
@@ -114,6 +122,7 @@ export class PocketBuilder {
       name: this._name,
       isEssential: this._isEssential,
       colourIndex: this._colourIndex,
+      iconKey: this._iconKey,
       displayOrder: this._displayOrder,
       rolloverPolicy: this._policy,
       allocated: this._allocated,
@@ -133,6 +142,7 @@ export class PocketBuilder {
 export function mockupMonth(): Pocket[] {
   return [
     PocketBuilder.named('Rent & res', { templateId: 'tpl-rent' })
+      .icon('house')
       .essential()
       .colour(0)
       .order(0)
@@ -140,6 +150,7 @@ export function mockupMonth(): Pocket[] {
       .spentRands(2800)
       .build(),
     PocketBuilder.named('Groceries', { templateId: 'tpl-groc' })
+      .icon('shopping-basket')
       .essential()
       .colour(1)
       .order(1)
@@ -147,6 +158,7 @@ export function mockupMonth(): Pocket[] {
       .spentRands(880)
       .build(),
     PocketBuilder.named('Transport', { templateId: 'tpl-trans' })
+      .icon('bus')
       .essential()
       .colour(2)
       .order(2)
@@ -154,6 +166,7 @@ export function mockupMonth(): Pocket[] {
       .spentRands(465)
       .build(),
     PocketBuilder.named('Data & airtime', { templateId: 'tpl-data' })
+      .icon('signal')
       .essential()
       .colour(3)
       .order(3)
@@ -161,18 +174,21 @@ export function mockupMonth(): Pocket[] {
       .spentRands(350)
       .build(),
     PocketBuilder.named('Printing & books', { templateId: 'tpl-print' })
+      .icon('printer')
       .colour(4)
       .order(4)
       .allocatedRands(450)
       .spentRands(150)
       .build(),
     PocketBuilder.named('Toiletries', { templateId: 'tpl-toil' })
+      .icon('spray-can')
       .colour(5)
       .order(5)
       .allocatedRands(300)
       .spentRands(208)
       .build(),
     PocketBuilder.named('Takeaways & fun', { templateId: 'tpl-fun' })
+      .icon('utensils')
       .colour(6)
       .order(6)
       .allocatedRands(500)

@@ -1,5 +1,6 @@
 import { Money } from '../money';
 import { EntryMethod, RolloverPolicy } from './enums';
+import { DEFAULT_POCKET_ICON_KEY, PocketTemplate } from './pocketTemplate';
 
 /**
  * A pocket as the rules see it: the student's configuration for it joined to
@@ -31,6 +32,17 @@ export interface PocketProps {
   /** Index into the ten-hue category ramp. */
   readonly colourIndex: number;
 
+  /**
+   * The pocket's glyph, as a key from the frozen identity contract
+   * (docs/DESIGN_SYSTEM.md §7.14) — `shopping-basket`, `bus`, `piggy-bank`.
+   *
+   * A key rather than the contract's index, so a renumbering cannot repoint a
+   * student's pockets at different glyphs. Typed as a string because the
+   * contract itself is a design-system token and the rules must not depend on
+   * the theme; the theme narrows it when it draws one.
+   */
+  readonly iconKey?: string;
+
   readonly displayOrder: number;
 
   readonly rolloverPolicy?: RolloverPolicy;
@@ -53,6 +65,7 @@ export class Pocket {
   readonly name: string;
   readonly isEssential: boolean;
   readonly colourIndex: number;
+  readonly iconKey: string;
   readonly displayOrder: number;
   readonly rolloverPolicy: RolloverPolicy;
   readonly allocated: Money;
@@ -65,6 +78,7 @@ export class Pocket {
     this.name = props.name;
     this.isEssential = props.isEssential;
     this.colourIndex = props.colourIndex;
+    this.iconKey = props.iconKey ?? DEFAULT_POCKET_ICON_KEY;
     this.displayOrder = props.displayOrder;
     this.rolloverPolicy = props.rolloverPolicy ?? RolloverPolicy.carryOver;
     this.allocated = props.allocated ?? Money.zero;
@@ -79,11 +93,28 @@ export class Pocket {
       name: changes.name ?? this.name,
       isEssential: changes.isEssential ?? this.isEssential,
       colourIndex: changes.colourIndex ?? this.colourIndex,
+      iconKey: changes.iconKey ?? this.iconKey,
       displayOrder: changes.displayOrder ?? this.displayOrder,
       rolloverPolicy: changes.rolloverPolicy ?? this.rolloverPolicy,
       allocated: changes.allocated ?? this.allocated,
       carriedIn: changes.carriedIn ?? this.carriedIn,
       spent: changes.spent ?? this.spent,
+    });
+  }
+
+  /**
+   * The identity half of this pocket, without its figures.
+   *
+   * What a row's disc and a picker actually draw. Having it here means a screen
+   * that needs both never takes the name from one object and the hue from
+   * another.
+   */
+  get template(): PocketTemplate {
+    return new PocketTemplate({
+      templateId: this.templateId,
+      name: this.name,
+      iconKey: this.iconKey,
+      colourIndex: this.colourIndex,
     });
   }
 

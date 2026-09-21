@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { Money } from '../domain/money';
 import { PocketHealth } from '../domain/models/pocketHealth';
 import { Pocket } from '../domain/models/pocket';
+import { DEFAULT_POCKET_ICON_KEY } from '../domain/models/pocketTemplate';
 import { healthOf, isLocked, remainingIn } from '../domain/rules/pocketCalculations';
 import { EntryMethod, PayoutStatus, SyncStatus } from '../domain/models/enums';
 import { createTestDatabase } from './testing/nodeSqliteClient';
@@ -84,6 +85,7 @@ function seed(): void {
         name: 'Groceries',
         isEssential: true,
         colourIndex: 1,
+        iconKey: 'shopping-basket',
         displayOrder: 0,
         createdAt: NOW,
         updatedAt: NOW,
@@ -461,6 +463,51 @@ describe('spent_amount integrity', () => {
     expect(overrides).toHaveLength(1);
     expect(overrides[0].amountCents).toBe(8000);
     expectLedgerAndStoredAgree([POCKET_ID]);
+  });
+});
+
+describe('user_pocket_template.icon_key', () => {
+  it('defaults to the identity contract\'s first glyph, and keeps one that is set', () => {
+    // Transport was seeded without a glyph; Groceries was given one.
+    const rows = db.select().from(userPocketTemplate).all();
+    const byName = new Map(rows.map((row) => [row.name, row.iconKey]));
+
+    expect(byName.get('Transport')).toBe(DEFAULT_POCKET_ICON_KEY);
+    expect(byName.get('Groceries')).toBe('shopping-basket');
+  });
+
+  it('survives a round trip through the domain model', () => {
+    db.update(userPocketTemplate)
+      .set({ iconKey: 'bus' })
+      .where(eq(userPocketTemplate.templateId, TRANSPORT_TEMPLATE))
+      .run();
+
+    const row = db
+      .select()
+      .from(userPocketTemplate)
+      .where(eq(userPocketTemplate.templateId, TRANSPORT_TEMPLATE))
+      .get()!;
+
+    const pocket = new Pocket({
+      templateId: row.templateId,
+      name: row.name,
+      isEssential: row.isEssential,
+      colourIndex: row.colourIndex,
+      iconKey: row.iconKey,
+      displayOrder: row.displayOrder,
+    });
+
+    expect(pocket.iconKey).toBe('bus');
+  });
+
+  it('refuses an empty glyph key', () => {
+    expect(() =>
+      db
+        .update(userPocketTemplate)
+        .set({ iconKey: '' })
+        .where(eq(userPocketTemplate.templateId, TRANSPORT_TEMPLATE))
+        .run()
+    ).toThrow();
   });
 });
 

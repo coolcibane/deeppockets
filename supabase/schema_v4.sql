@@ -111,6 +111,17 @@ create table user_pocket_template (
   colour_index     smallint not null default 0
                    check (colour_index between 0 and 9),
 
+  -- The pocket's glyph, as a key from the frozen identity contract
+  -- (docs/DESIGN_SYSTEM.md 7.14). The key is stored rather than the
+  -- contract's index, so that a renumbering cannot silently repoint every
+  -- pocket at a different glyph.
+  --
+  -- Not constrained to the 28 names: the contract is append-only, and a check
+  -- listing them would need a migration every time one is added. The default
+  -- is the contract's first entry, matching colour_index defaulting to 0.
+  icon_key         text not null default 'shopping-basket'
+                   check (length(icon_key) between 1 and 40),
+
   display_order    smallint not null default 0,
 
   rollover_policy  text not null default 'CARRY_OVER'

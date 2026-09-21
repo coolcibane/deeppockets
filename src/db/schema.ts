@@ -83,6 +83,7 @@ import {
   RolloverPolicy,
   SyncStatus,
 } from '../domain/models/enums';
+import { DEFAULT_POCKET_ICON_KEY } from '../domain/models/pocketTemplate';
 
 /**
  * A `CHECK (col IN (...))` built from the enum rather than from a hand-typed
@@ -236,6 +237,16 @@ export const userPocketTemplate = sqliteTable(
 
     /** Index into the ten-hue category ramp. */
     colourIndex: integer('colour_index').notNull().default(0),
+
+    /**
+     * The pocket's glyph, as a key from the frozen identity contract
+     * (docs/DESIGN_SYSTEM.md §7.14) rather than that contract's index, so a
+     * renumbering cannot repoint a student's pockets. Not constrained to the
+     * 28 names: the contract is append-only, and a check listing them would
+     * need a migration every time one is added.
+     */
+    iconKey: text('icon_key').notNull().default(DEFAULT_POCKET_ICON_KEY),
+
     displayOrder: integer('display_order').notNull().default(0),
 
     /**
@@ -259,6 +270,7 @@ export const userPocketTemplate = sqliteTable(
       table.displayOrder
     ),
     check('template_name_length', sql`length(name) BETWEEN 1 AND 40`),
+    check('template_icon_key_length', sql`length(icon_key) BETWEEN 1 AND 40`),
     check('template_colour_index_range', sql`colour_index BETWEEN 0 AND 9`),
     check(
       'template_rollover_policy',

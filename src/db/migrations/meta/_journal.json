@@ -8,6 +8,13 @@
       "when": 1788872594271,
       "tag": "0000_align_to_schema_v4",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1789573072865,
+      "tag": "0001_pocket_template_icon_key",
+      "breakpoints": true
     }
   ]
 }
