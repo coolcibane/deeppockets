@@ -188,45 +188,21 @@ export function completeOnboardingIn(
 }
 
 /**
- * The calendar date a payday lands on, within a period's opening month.
- *
- * The student picks a day of the month (§7.18's 1–31 grid), and
- * `allowance.disbursed_on` stores a date. This is the conversion, and it is
- * the whole of what the picked day does today: periods stay on the first
- * Friday that `dates.ts` computes, and this records when the money actually
- * arrived, which is exactly what the column is for — the schema note calls out
- * a late disbursement being correctable without the period arithmetic being
- * re-run.
- *
- * The day is taken in the calendar month the period opens in, clamped to that
- * month's length. February with a payday of the 31st pays on the 28th or 29th,
- * which is what §7.18's own helper line promises the student: "Months with
- * fewer days pay on the last one."
- *
- * It may therefore fall before `period_start`, and that is not an error: a
- * student paid on the 2nd and a period opening on the first Friday, the 5th,
- * is an ordinary arrangement. The two dates answer different questions.
- */
-export function disbursementDateFor(periodStart: Date, payday: number): Date {
-  if (!Number.isInteger(payday) || payday < 1 || payday > 31) {
-    throw new RangeError(`a payday is a day of the month, not ${payday}`);
-  }
-
-  const year = periodStart.getFullYear();
-  const month = periodStart.getMonth();
-  // Day 0 of the next month is the last day of this one.
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  return new Date(year, month, Math.min(payday, daysInMonth));
-}
-
-/**
  * Writes the allowance for the period containing `asOf`.
  *
- * The period comes from `dates.ts` rather than from the payday. That split is
- * the point: `period_start`/`period_end` are the grid every figure in the app
- * is measured against, and `disbursed_on` is when the money turned up. A
- * student whose money arrives on the 25th still has a period, and
- * `currentAllowanceFor` finds it by the stored dates either way.
+ * There is no payday parameter, because a payday is not a choice. NSFAS
+ * disburses on the first Friday of each academic month, which is the rule
+ * `dates.ts` already implements and the rule the whole period grid is built
+ * on — `currentPeriodFor` returns a period running from one first Friday to
+ * the day before the next.
+ *
+ * `disbursed_on` is therefore the period's own start. The column is not
+ * redundant for being equal to it today: `period_start` is the boundary every
+ * figure is measured against and cannot move once money has been spent against
+ * it, while `disbursed_on` records when the money actually turned up and is
+ * the one that gets corrected when a disbursement is late. Writing it here
+ * asserts the ordinary case — the money arrived on the day the rule says —
+ * rather than leaving it null and unanswered.
  *
  * `idx_allowance_one_per_period` means a second call for the same period
  * throws rather than quietly creating a second allowance the reads would have
@@ -237,7 +213,6 @@ export function createAllowance(
   options: {
     userId: string;
     amount: Money;
-    payday: number;
     asOf?: Date;
     payoutStatus?: PayoutStatus;
     source?: AllowanceSource;
@@ -252,15 +227,12 @@ export function createAllowanceIn(
   {
     userId,
     amount,
-    payday,
     asOf = new Date(),
     payoutStatus = PayoutStatus.active,
     source = AllowanceSource.manual,
   }: {
     userId: string;
     amount: Money;
-    /** Day of the month, 1–31, from §7.18's picker. */
-    payday: number;
     asOf?: Date;
     payoutStatus?: PayoutStatus;
     source?: AllowanceSource;
@@ -271,7 +243,6 @@ export function createAllowanceIn(
   }
 
   const period = currentPeriodFor(asOf);
-  const disbursedOn = disbursementDateFor(period.start, payday);
   const allowanceId = newId();
   const at = asOf.getTime();
 
@@ -286,7 +257,8 @@ export function createAllowanceIn(
       source,
       isClosed: false,
       closedAt: null,
-      disbursedOn: isoDate(disbursedOn),
+      // The first Friday: the day the rule says the money lands.
+      disbursedOn: isoDate(period.start),
       createdAt: at,
       syncStatus: SyncStatus.pending,
       updatedAt: at,

@@ -52,8 +52,6 @@ export interface OnboardingDraft {
   readonly biometricEnabled: boolean;
   readonly pockets: readonly ChosenPocket[];
   readonly amount: Money;
-  /** Day of the month, from §7.18's picker. */
-  readonly payday: number;
   readonly asOf?: Date;
 }
 
@@ -86,7 +84,6 @@ export function writeOnboarding(
     biometricEnabled,
     pockets,
     amount,
-    payday,
     asOf = new Date(),
   }: OnboardingDraft
 ): OnboardingResult {
@@ -117,12 +114,7 @@ export function writeOnboarding(
       })
     );
 
-    const allowanceId = createAllowanceIn(tx, {
-      userId,
-      amount,
-      payday,
-      asOf,
-    });
+    const allowanceId = createAllowanceIn(tx, { userId, amount, asOf });
 
     const shares = splitEvenly(amount, pockets.length);
     saveAllocationIn(tx, {

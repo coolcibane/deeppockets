@@ -33,7 +33,6 @@ const {
   createAllowance,
   createStudent,
   createTemplate,
-  disbursementDateFor,
   saveAllocation,
 } = await import('./budget');
 
@@ -120,7 +119,6 @@ describe('clearLocalData', () => {
     const allowanceId = createAllowance(db, {
       userId: USER_ID,
       amount: Money.rands(3000),
-      payday: 25,
       asOf: NOW,
     });
     saveAllocation(db, {
@@ -157,48 +155,11 @@ describe('clearLocalData', () => {
   });
 });
 
-describe('disbursementDateFor', () => {
-  it('takes the day in the month the period opens in', () => {
-    // September 2025 opens on Friday the 5th; a payday of the 25th is 25 Sep.
-    expect(disbursementDateFor(new Date(2025, 8, 5), 25)).toEqual(
-      new Date(2025, 8, 25)
-    );
-  });
-
-  it('pays on the last day of a month that is too short (§7.18)', () => {
-    // February 2026 has 28 days, so the 31st is the 28th.
-    expect(disbursementDateFor(new Date(2026, 1, 6), 31)).toEqual(
-      new Date(2026, 1, 28)
-    );
-    // And a leap February has 29.
-    expect(disbursementDateFor(new Date(2028, 1, 4), 31)).toEqual(
-      new Date(2028, 1, 29)
-    );
-  });
-
-  it('allows a payday before the period opens', () => {
-    // Paid on the 2nd, period opens on the first Friday, the 5th. Two
-    // different questions, and both answers are correct.
-    const disbursed = disbursementDateFor(new Date(2025, 8, 5), 2);
-    expect(disbursed).toEqual(new Date(2025, 8, 2));
-    expect(disbursed < new Date(2025, 8, 5)).toBe(true);
-  });
-
-  it('refuses anything that is not a day of the month', () => {
-    for (const bad of [0, 32, -1, 1.5, Number.NaN]) {
-      expect(() => disbursementDateFor(new Date(2025, 8, 5), bad)).toThrow(
-        /day of the month/
-      );
-    }
-  });
-});
-
 describe('createAllowance', () => {
   it('is readable through the screens straight away', () => {
     createAllowance(db, {
       userId: USER_ID,
       amount: Money.rands(3000),
-      payday: 25,
       asOf: NOW,
     });
 
@@ -210,24 +171,26 @@ describe('createAllowance', () => {
     expect(current!.payoutStatus).toBe(PayoutStatus.active);
   });
 
-  it('puts the period on the first Friday and the payday in disbursed_on', () => {
+  it('puts the period and the disbursement on the first Friday', () => {
     const id = createAllowance(db, {
       userId: USER_ID,
       amount: Money.rands(3000),
-      payday: 25,
       asOf: NOW,
     });
 
     const row = db.select().from(allowance).all().find((r) => r.allowanceId === id)!;
     expect(row.periodStart).toBe(isoDate(PERIOD.start));
     expect(row.periodEnd).toBe(isoDate(PERIOD.end));
-    expect(row.disbursedOn).toBe(isoDate(new Date(2025, 8, 25)));
+    // September 2025's first Friday is the 5th, and that is both the period's
+    // start and the day NSFAS pays. They are equal by the rule, not by accident.
+    expect(row.disbursedOn).toBe(isoDate(PERIOD.start));
+    expect(row.disbursedOn).toBe(isoDate(new Date(2025, 8, 5)));
   });
 
   it('refuses a zero or negative allowance', () => {
     for (const amount of [Money.zero, Money.rands(-100)]) {
       expect(() =>
-        createAllowance(db, { userId: USER_ID, amount, payday: 5, asOf: NOW })
+        createAllowance(db, { userId: USER_ID, amount, asOf: NOW })
       ).toThrow(/positive/);
     }
   });
@@ -237,7 +200,6 @@ describe('createAllowance', () => {
       createAllowance(db, {
         userId: USER_ID,
         amount: Money.rands(3000),
-        payday: 5,
         asOf: NOW,
       });
     write();
@@ -322,7 +284,6 @@ describe('saveAllocation', () => {
     const allowanceId = createAllowance(db, {
       userId: USER_ID,
       amount: total,
-      payday: 25,
       asOf: NOW,
     });
     return { allowanceId, templateIds };
@@ -428,7 +389,6 @@ describe('saveAllocation', () => {
     const allowanceId = createAllowance(db, {
       userId: USER_ID,
       amount: Money.rands(3000),
-      payday: 25,
       asOf: NOW,
     });
 

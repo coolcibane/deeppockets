@@ -218,7 +218,6 @@ describe('a handset upgrading to the current schema', () => {
         essential: entry.essential,
       })),
       amount: Money.rands(3000),
-      payday: 25,
     });
 
     const allowance = currentAllowanceFor(db, 'user-under-test', new Date());

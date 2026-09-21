@@ -43,10 +43,11 @@ export interface CurrentAllowance {
  * The allowance whose period contains `asOf`, or null when there is none.
  *
  * Matched on the stored `period_start`/`period_end` rather than by recomputing
- * the period from `dates.ts`. The stored dates are what the rest of the data
- * was written against, and a student whose payday is not the first Friday —
- * or whose period was created before a fix to that maths — still has to see
- * their own money.
+ * the period from `dates.ts`. The two agree today — both are the first-Friday
+ * rule — and the stored dates are still the ones to read: they are what the
+ * rest of the data was written against, so a student whose period was created
+ * before a fix to that maths, or corrected by hand after a late disbursement,
+ * still sees their own money.
  *
  * Null is a real answer and the common one before onboarding has run. It is
  * not an error, and the caller renders the §7.10 empty state for it.

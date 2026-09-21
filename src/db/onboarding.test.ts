@@ -49,7 +49,6 @@ const DRAFT = {
     { name: 'Savings', iconKey: 'piggy-bank', colourIndex: 6, essential: false },
   ],
   amount: Money.rands(3000),
-  payday: 25,
   asOf: NOW,
 };
 

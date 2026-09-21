@@ -647,7 +647,9 @@ The primary stays disabled until four digits are in.
 
 ### 7.18 Day picker (payday)
 
-A 1–31 grid, not a calendar: no month navigation, no weekday headers, no year — a payday is a recurring day of the month.
+A 1–31 grid, not a calendar: no month navigation, no weekday headers, no year — the thing it picks is a recurring day of the month.
+
+**Not onboarding's.** *Revised 2026-09-21.* Step 4 asked “Which day does it land?” with this grid, and it was the wrong question: NSFAS disburses on the **first Friday** of the academic month, which is the rule `domain/dates.ts` implements and the rule every period boundary is derived from. Asking invited an answer that could only be wrong and then stored it. Onboarding's allowance step now takes the amount and nothing else. The picker stays specified and stays in the kitchen sink — a screen that genuinely needs a recurring day of the month can use it; there is not one yet.
 
 `cell` 44 (= `control-md`, the tap-target floor) · `radius-pill` · seven columns · **no gap** · `meta` 500 numerals. Selected takes `violet` fill with a `paper` numeral.
 

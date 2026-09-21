@@ -75,7 +75,6 @@ export function OnboardingFlow({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
   const [amountCents, setAmountCents] = useState(0);
-  const [payday, setPayday] = useState<number | undefined>(undefined);
   const [biometric, setBiometric] = useState(false);
   const [writing, setWriting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -158,7 +157,6 @@ export function OnboardingFlow({
         biometricEnabled: biometric,
         pockets,
         amount: new Money(amountCents),
-        payday: payday!,
       });
 
       onComplete();
@@ -213,8 +211,6 @@ export function OnboardingFlow({
           {...common}
           amountCents={amountCents}
           onAmountChange={setAmountCents}
-          payday={payday}
-          onPaydayChange={setPayday}
           pocketCount={chosenPockets.length}
           onContinue={forward}
         />
