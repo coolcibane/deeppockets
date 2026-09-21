@@ -573,7 +573,7 @@ One spec for every chip in the app. There is no ink-filled chip and no sunken un
 
 Each slot: a navigation glyph (§4.3 — Phosphor fill, never the outline identity glyph of the same object) at `glyph-lg` 20 above `caption` 10/13. Active is `violet` glyph and label at weight 600; inactive is `ink-dim` at 500.
 
-**A slot is sized for its active label, not its inactive one.** The two weights are not the same width — SemiBold is wider than Medium — so a slot measured while unselected is too narrow for the label it has to hold when selected, and the label wraps inside a 56pt bar. One line, no wrap and no truncation, at 360dp, for all four. *Added 2026-09-21, after `Profile` shipped reading `Profil / e`.*
+**A slot is sized by the bar, not by either of its labels.** The two weights do not set the same word to the same width, so stacking the selected and unselected copies and letting one size the box makes that width a cap on the other's. Sizing for the unselected copy wrapped `Profile` to `Profil / e`; sizing for the selected one truncated `Home` to `Ho…`. A slot takes its full screen ÷ 5 — 72 at 360dp — and both copies lay out inside that. One line, no wrap and no truncation, at 360dp, for all four, in every combination of which slot is active. *Added 2026-09-21; revised the same day, after the first fix moved the defect rather than removing it.*
 
 **States** — active · inactive · pressed (`ink` glyph, no ground) · replaced (while a toast shows, the island's footprint is the toast's; the bar returns when it expires).
 

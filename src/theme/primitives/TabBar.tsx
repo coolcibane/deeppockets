@@ -94,24 +94,30 @@ interface TabSlotProps {
  * Behaviour 5: a dim copy and a violet copy of the same slot, crossfaded —
  * colour changes without repainting the bar.
  *
- * # Which copy is in flow, and why it matters
+ * # Neither copy sizes the other
  *
- * The two copies are stacked, so one of them sizes the box and the other is
- * absolutely positioned inside it. That choice is not cosmetic: an absolute
- * child is `left: 0, right: 0` of the box, so it gets exactly the width the
- * other copy asked for.
+ * The two copies are stacked: one sits in flow and the other is absolutely
+ * positioned over it, at `left: 0, right: 0` of whatever box the first
+ * produced. So if the box is shrink-to-fit, the in-flow copy's width becomes a
+ * hard cap on the other's, and the two are *not* the same width — the selected
+ * copy is caption 600 and the unselected one caption 500, and Archivo SemiBold
+ * and Medium set the same word to different widths.
  *
- * The selected copy is caption 600 and the unselected one caption 500, and
- * Archivo SemiBold is wider than Archivo Medium. With the *unselected* copy in
- * flow — which is how this was built — every slot was measured at 500 and the
- * selected label was then squeezed into it: "Profile" broke to "Profil / e",
- * "Home" to "Hom / e". The slot has to be sized for the wider of the two, so
- * the selected copy is the one in flow.
+ * This was got wrong twice, once in each direction. With the unselected copy
+ * in flow, every slot was measured at 500 and the selected label was squeezed
+ * into it: `Profile` shipped reading `Profil / e`. Swapping them sized the box
+ * for the wider copy, which looked like the fix and was not — it only moved
+ * the squeeze onto the unselected copy, which then truncated: `Home` read
+ * `Ho…` in the Home slot while Shop was open.
  *
- * `numberOfLines` then holds the guarantee rather than relying on that
- * argument staying true — if a label, a type step or a font scale ever makes
- * the text too wide for its fifth of the bar, it must not become two lines in
- * a 56pt bar.
+ * The box is not shrink-to-fit any more. `alignSelf: 'stretch'` gives it the
+ * slot's full width — §7.13 fixes that at screen ÷ 5, which is 72 at 360dp —
+ * so both copies lay out in the same 72 and neither is measured against the
+ * other. Each `copy` centres its own glyph and label inside it.
+ *
+ * `numberOfLines` stays as the backstop: if a label, a type step or a font
+ * scale ever outgrows a fifth of the bar, it must not become two lines in a
+ * 56pt bar. It is no longer doing the work of the fix.
  */
 function TabSlot({ label, icon, active, forcePressed, onPress }: TabSlotProps) {
   const theme = useTheme();
@@ -139,8 +145,9 @@ function TabSlot({ label, icon, active, forcePressed, onPress }: TabSlotProps) {
         // Pressed: ink glyph, no ground.
         const down = pressed || forcePressed;
         return (
-          <View>
-            {/* In flow, so the box is the selected label's width. */}
+          // Stretched to the slot, so both copies get the same width and
+          // neither is laid out inside the other's.
+          <View style={{ alignSelf: 'stretch' }}>
             <Animated.View style={activeStyle}>{copy(down ? color.ink : color.violet, 600)}</Animated.View>
             <Animated.View style={[StyleSheet.absoluteFill, inactiveStyle]}>
               {copy(down ? color.ink : color.inkDim, 500)}
