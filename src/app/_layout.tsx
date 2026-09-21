@@ -132,6 +132,7 @@ function AppStack() {
       }}
     >
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="allocate" />
       <Stack.Screen name="pocket/[templateId]" />
       <Stack.Screen name="product/[productId]" />
       <Stack.Screen name="list/[listId]" />

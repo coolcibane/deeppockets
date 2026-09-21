@@ -42,15 +42,26 @@ export interface DockedTotalBarProps {
   overByCents?: number;
   /** Nothing-state: the bar holds at R0,00 in ink-dim rather than disappearing (§7.10). */
   empty?: boolean;
+  /**
+   * The screen's one action, under the figure.
+   *
+   * §7.1 gives the docked slot a single occupant — "the screen owns it (a live
+   * total on Allocate) until a write lands, then the toast takes it". A screen
+   * that both reports a total and commits it therefore puts both in this one
+   * bar; a second docked surface underneath would be the stacking that rule
+   * exists to prevent. The toast that replaces it carries its action the same
+   * way, in the same footprint.
+   */
+  action?: ReactNode;
 }
 
 /** §7.19. The figure stays ink even when over; the critical line and the hatch carry the status. */
-export function DockedTotalBar({ label, totalCents, overByCents = 0, empty = false }: DockedTotalBarProps) {
+export function DockedTotalBar({ label, totalCents, overByCents = 0, empty = false, action }: DockedTotalBarProps) {
   const theme = useTheme();
   const over = !empty && overByCents > 0;
 
   return (
-    <DockedBarSurface style={{ paddingVertical: layout.barPaddingY }}>
+    <DockedBarSurface style={{ paddingVertical: layout.barPaddingY, rowGap: theme.spacing.space2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
         <Text variant="meta" color={theme.color.subLine}>
           {label}
@@ -67,6 +78,7 @@ export function DockedTotalBar({ label, totalCents, overByCents = 0, empty = fal
           </View>
         </>
       ) : null}
+      {action}
     </DockedBarSurface>
   );
 }

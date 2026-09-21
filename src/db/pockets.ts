@@ -13,7 +13,7 @@
  * Synchronous, matching the driver. See `types.ts`.
  */
 
-import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lt, lte } from 'drizzle-orm';
 
 import { AllowancePeriod } from '../domain/dates';
 import { Money } from '../domain/money';
@@ -172,4 +172,69 @@ export function activeTemplatesFor(tx: Readable, userId: string): PocketTemplate
     .orderBy(asc(userPocketTemplate.displayOrder), asc(userPocketTemplate.templateId))
     .all()
     .map((row) => new PocketTemplate(row));
+}
+
+/**
+ * The period before the one starting on `periodStart`, or null when there is
+ * none.
+ *
+ * What Allocate's "Use last month" reads. Defined as the latest allowance that
+ * *ended* before this one began, rather than as "the previous calendar month":
+ * a student who skipped a month, or whose period was corrected after a late
+ * disbursement, still gets the last split they actually made rather than a
+ * lookup that misses and reports nothing to copy.
+ *
+ * Null is an ordinary answer — the first month is the common case — and the
+ * screen disables the shortcut and says why rather than hiding it (§7.6).
+ */
+export function previousAllowanceFor(
+  tx: Readable,
+  userId: string,
+  periodStart: Date
+): CurrentAllowance | null {
+  const rows = tx
+    .select()
+    .from(allowance)
+    .where(
+      and(eq(allowance.userId, userId), lt(allowance.periodEnd, isoDate(periodStart)))
+    )
+    .orderBy(desc(allowance.periodEnd))
+    .limit(1)
+    .all();
+
+  const row = rows[0];
+  if (row === undefined) return null;
+
+  return {
+    allowanceId: row.allowanceId,
+    amount: new Money(row.amountCents),
+    period: new AllowancePeriod(
+      fromIsoDate(row.periodStart),
+      fromIsoDate(row.periodEnd)
+    ),
+    payoutStatus: payoutStatusFromWire(row.payoutStatus),
+    isClosed: row.isClosed,
+  };
+}
+
+/**
+ * What each template was given last period, keyed by template.
+ *
+ * A map rather than a list of pockets, because the caller is matching against
+ * *this* period's pockets: a template that existed last month and does not now
+ * has nothing to copy onto, and one that is new this month has nothing to copy
+ * from. Both are ordinary, and a map makes each a lookup that misses rather
+ * than a list that has to be searched and reconciled.
+ *
+ * `allocated` alone. Carry-in is this period's own — it was computed by the
+ * close that ended last period — and spend belongs to the month it happened
+ * in. Copying either would be copying a fact rather than a decision.
+ */
+export function lastAllocationFor(
+  tx: Readable,
+  allowanceId: string
+): Map<string, Money> {
+  return new Map(
+    pocketsIn(tx, allowanceId).map((pocket) => [pocket.templateId, pocket.allocated])
+  );
 }

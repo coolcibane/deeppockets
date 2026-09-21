@@ -4,7 +4,13 @@ import { Money } from '../domain/money';
 import { PayoutStatus, RolloverPolicy } from '../domain/models/enums';
 import { calculatePocket } from '../domain/rules/pocketCalculations';
 import { isoDate } from './conversions';
-import { activeTemplatesFor, currentAllowanceFor, pocketsIn } from './pockets';
+import {
+  activeTemplatesFor,
+  currentAllowanceFor,
+  lastAllocationFor,
+  pocketsIn,
+  previousAllowanceFor,
+} from './pockets';
 import { allowance, appUser, budgetPocket, userPocketTemplate } from './schema';
 import { createTestDatabase } from './testing/nodeSqliteClient';
 import type { Database } from './types';
@@ -216,5 +222,135 @@ describe('activeTemplatesFor', () => {
 
   it('does not cross between students', () => {
     expect(activeTemplatesFor(db, OTHER_USER)).toEqual([]);
+  });
+});
+
+/**
+ * The month before, which Allocate's "Use last month" copies from.
+ *
+ * Seeded separately rather than in `seed()`, because most of this file is
+ * about one period and a second one would change what every other test reads.
+ */
+const PREVIOUS_ID = 'allowance-2025-08';
+const PREVIOUS_START = new Date(2025, 7, 1);
+const PREVIOUS_END = new Date(2025, 8, 4);
+
+function seedPreviousMonth(): void {
+  db.insert(allowance)
+    .values({
+      allowanceId: PREVIOUS_ID,
+      userId: USER_ID,
+      periodStart: isoDate(PREVIOUS_START),
+      periodEnd: isoDate(PREVIOUS_END),
+      amountCents: Money.rands(6000).cents,
+      payoutStatus: PayoutStatus.active,
+      isClosed: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    })
+    .run();
+
+  db.insert(budgetPocket)
+    .values([
+      {
+        pocketId: 'pocket-groceries-aug',
+        allowanceId: PREVIOUS_ID,
+        templateId: 'tpl-groceries',
+        allocatedAmount: Money.rands(1200).cents,
+        carriedInAmount: Money.rands(50).cents,
+        spentAmount: Money.rands(1100).cents,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      {
+        pocketId: 'pocket-rent-aug',
+        allowanceId: PREVIOUS_ID,
+        templateId: 'tpl-rent',
+        allocatedAmount: Money.rands(2800).cents,
+        carriedInAmount: 0,
+        spentAmount: Money.rands(2800).cents,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    ])
+    .run();
+}
+
+describe('previousAllowanceFor', () => {
+  it('finds the period that ended before this one began', () => {
+    seedPreviousMonth();
+
+    const previous = previousAllowanceFor(db, USER_ID, PERIOD_START);
+
+    expect(previous?.allowanceId).toBe(PREVIOUS_ID);
+    expect(previous?.amount).toEqual(Money.rands(6000));
+    expect(previous?.isClosed).toBe(true);
+  });
+
+  it('returns null in the first month, which is not an error', () => {
+    expect(previousAllowanceFor(db, USER_ID, PERIOD_START)).toBeNull();
+  });
+
+  it('never returns the period itself', () => {
+    seedPreviousMonth();
+
+    // Asked from inside the current period rather than at its start: the
+    // current allowance ends after this date, so it cannot qualify.
+    expect(previousAllowanceFor(db, USER_ID, PERIOD_START)?.allowanceId).toBe(
+      PREVIOUS_ID
+    );
+  });
+
+  it('takes the latest of several, not the oldest', () => {
+    seedPreviousMonth();
+    db.insert(allowance)
+      .values({
+        allowanceId: 'allowance-2025-07',
+        userId: USER_ID,
+        periodStart: isoDate(new Date(2025, 6, 4)),
+        periodEnd: isoDate(new Date(2025, 6, 31)),
+        amountCents: Money.rands(5000).cents,
+        payoutStatus: PayoutStatus.active,
+        createdAt: NOW,
+        updatedAt: NOW,
+      })
+      .run();
+
+    expect(previousAllowanceFor(db, USER_ID, PERIOD_START)?.allowanceId).toBe(
+      PREVIOUS_ID
+    );
+  });
+
+  it('does not cross to another student', () => {
+    seedPreviousMonth();
+
+    expect(previousAllowanceFor(db, OTHER_USER, PERIOD_START)).toBeNull();
+  });
+});
+
+describe('lastAllocationFor', () => {
+  it('keys what was allocated by template', () => {
+    seedPreviousMonth();
+
+    const last = lastAllocationFor(db, PREVIOUS_ID);
+
+    expect(last.get('tpl-groceries')).toEqual(Money.rands(1200));
+    expect(last.get('tpl-rent')).toEqual(Money.rands(2800));
+  });
+
+  it('carries the decision and not the facts around it', () => {
+    seedPreviousMonth();
+
+    // Groceries carried in R50 and spent R1 100 last month. Neither is a
+    // choice the student made about this month, so neither comes across.
+    expect(lastAllocationFor(db, PREVIOUS_ID).get('tpl-groceries')).toEqual(
+      Money.rands(1200)
+    );
+  });
+
+  it('misses for a template that did not exist last month', () => {
+    seedPreviousMonth();
+
+    expect(lastAllocationFor(db, PREVIOUS_ID).has('tpl-new-this-month')).toBe(false);
   });
 });

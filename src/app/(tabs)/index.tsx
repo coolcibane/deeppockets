@@ -36,6 +36,7 @@ import type { CurrentAllowance } from '@/db/pockets';
 import { usePeriod } from '@/db/usePeriod';
 import type { Pocket } from '@/domain/models/pocket';
 import { calculatePocket, calculateTotal } from '@/domain/rules/pocketCalculations';
+import { unallocatedAmount } from '@/domain/rules/allocation';
 import { calculateVelocity, type VelocitySnapshot } from '@/domain/rules/velocity';
 import { useAuth } from '@/lib/auth';
 import {
@@ -151,7 +152,12 @@ function Period({
 
   return (
     <ScreenShell title="Home" hero={heroFor(total, velocity, pockets.length > 0)}>
-      <Alert pockets={pockets} total={total} velocity={velocity} />
+      <Alert
+        pockets={pockets}
+        total={total}
+        velocity={velocity}
+        allowance={allowance}
+      />
 
       {pockets.length === 0 ? (
         // Hero-bearing empty (§7.10): the money exists, so the hero stays and
@@ -232,20 +238,27 @@ function subLineFor(pocket: Pocket): string | undefined {
  * month it costs them — the whole period over, then a single pocket over, then
  * a locked essential, then a burn rate that does not reach payday.
  *
- * None of them carries an action yet. §7.11 asks for the fix as the action
- * where possible, and the fix is Allocate, which is not built. An action that
- * goes somewhere unhelpful is worse than none.
+ * Every one of them offers the same fix, because it is the same fix: §7.11
+ * asks for the action to be the thing that resolves the alert, and what
+ * resolves an over pocket, a locked essential, a rate that will not reach
+ * payday and money sitting outside a pocket is moving the split. Home has no
+ * docked bar to put a standing "Adjust split" in (§7.1, revised 2026-09-21)
+ * and no room for one that is always there, so it rides the alert — present
+ * exactly when there is something to adjust.
  */
 function Alert({
   pockets,
   total,
   velocity,
+  allowance,
 }: {
   pockets: Pocket[];
   total: Total;
   velocity: VelocitySnapshot;
+  allowance: CurrentAllowance;
 }) {
   const days = `${velocity.daysRemaining} ${velocity.daysRemaining === 1 ? 'day' : 'days'}`;
+  const adjust = { label: 'Adjust split', onPress: () => router.push('/allocate') };
 
   if (total.over) {
     return (
@@ -253,6 +266,7 @@ function Alert({
         flavour="critical"
         title="You have spent past this month"
         message={`Your pockets together are ${formatMoney(total.overspend.cents)} over, with ${days} still to go.`}
+        action={adjust}
       />
     );
   }
@@ -271,6 +285,7 @@ function Alert({
         flavour="critical"
         title={`${worst.name} is over`}
         message={`${formatMoney(calculatePocket(worst).overspend.cents)} more has come out of it than went in.${others}`}
+        action={adjust}
       />
     );
   }
@@ -282,6 +297,7 @@ function Alert({
         flavour="caution"
         title={`${locked.name} is locked`}
         message={`It is essential and has ${formatMoney(calculatePocket(locked).remaining.cents)} left, so spending from it needs the override.`}
+        action={adjust}
       />
     );
   }
@@ -292,6 +308,23 @@ function Alert({
         flavour="caution"
         title="This rate does not reach payday"
         message={`You are spending ${formatMoney(velocity.burnRate.cents)} a day. Keep that up and you are ${formatMoney(velocity.projectedShortfall.abs.cents)} short before the ${days} are out.`}
+        action={adjust}
+      />
+    );
+  }
+
+  // Last, and informational rather than caution: money still to place is not
+  // the month going wrong. It is the one alert here that says something is
+  // unfinished rather than something is failing, and it is the reason a
+  // student with a perfectly healthy month still has a way to Allocate.
+  const unplaced = unallocatedAmount({ allowanceTotal: allowance.amount, pockets });
+  if (unplaced.isPositive) {
+    return (
+      <InlineAlert
+        flavour="informational"
+        title={`${formatMoney(unplaced.cents)} is not in a pocket`}
+        message="Money outside a pocket has no plan and no meter. Put it somewhere before the month starts spending it for you."
+        action={adjust}
       />
     );
   }
