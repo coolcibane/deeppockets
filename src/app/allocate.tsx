@@ -32,7 +32,6 @@
  * seconds. They never stack — the bar returns when the toast expires.
  */
 
-import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -153,7 +152,6 @@ function Split({
   const theme = useTheme();
   const database = useDatabase();
   const { session } = useAuth();
-  const { templateId: focus } = useLocalSearchParams<{ templateId?: string }>();
 
   // Seeded once, from the split as it stands. Re-seeding on every read would
   // throw away what the student is in the middle of typing when the screen
@@ -335,14 +333,6 @@ function Split({
           onChange={(next) => setDraft(withAmount(draft, pocket.templateId, next))}
         />
       ))}
-
-      {focus !== undefined && !proposed.some((p) => p.templateId === focus) ? (
-        // Arrived from a pocket that is not in this period — a stale link, or
-        // a template retired since. Said plainly rather than silently ignored.
-        <Text variant="meta" color={theme.color.subLine}>
-          The pocket you came from is not part of this month.
-        </Text>
-      ) : null}
     </ScreenShell>
   );
 }

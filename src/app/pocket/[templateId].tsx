@@ -1,41 +1,400 @@
 /**
- * Pocket detail.
+ * Pocket detail — one pocket's month.
  *
- * Pushed from a Home row. What it will hold — the period's spends against this
- * pocket, its allocation and its rollover policy — is not built; what is built
- * is the route, so a row is tappable and back returns to Home rather than to
- * wherever the app last decided to send people.
+ * What it was given, what has come out of it, and how it is doing. Pushed from
+ * a Home row, and the place both of the actions that change a pocket start
+ * from: Log spend opens with this pocket already chosen, and Adjust split goes
+ * to Allocate.
  *
  * Keyed by `templateId` and not `pocketId`: the template is what survives a
  * period close, so a link to a pocket still resolves next month.
+ *
+ * # The hero is the pocket
+ *
+ * §7.1's hero, with this pocket's figures instead of the period's. Every one
+ * of them comes from `calculatePocket` — the same call Home's row for this
+ * pocket makes — so the two screens cannot rank it differently. The over, the
+ * spent-out and the unfunded states are its own, drawn from the flags rather
+ * than guessed from the level, which is what keeps "all gone" and "never
+ * funded" visibly apart (§7.14).
+ *
+ * # The spends
+ *
+ * `liveLinesFor` reads them; `spendLines.ts` turns them into §7.2 transaction
+ * rows and decides what an undescribed line is called and what order they come
+ * in. Voided rows are not live and do not appear — but they stay in the table,
+ * so the recomputation behind `spent` is still auditable.
+ *
+ * There is no swipe-to-void here. `voidTransaction` exists and works, but a
+ * destructive action needs §7.2's reveal panel and a confirmation, and a spend
+ * removed by accident is a figure the student cannot get back from this
+ * screen. It belongs in its own change.
  */
 
 import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo } from 'react';
+import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { spendLinesFrom, overrideCountIn, type SpendLine } from '@/components/pocket';
+import { useDatabase } from '@/db/DatabaseProvider';
+import { liveLinesFor } from '@/db/ledger';
+import { usePeriod } from '@/db/usePeriod';
+import type { Pocket } from '@/domain/models/pocket';
+import { RolloverPolicy } from '@/domain/models/enums';
+import { calculatePocket } from '@/domain/rules/pocketCalculations';
+import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
-import { NothingState, ScreenShell, useTheme } from '@/theme';
+import {
+  Button,
+  DockedBarSurface,
+  HEALTH_WORD,
+  InlineAlert,
+  MAX_SKELETON_ROWS,
+  NothingState,
+  ScreenShell,
+  SkeletonRow,
+  Surface,
+  Text,
+  TransactionRow,
+  decided,
+  formatMoney,
+  layout,
+  pocketIconName,
+  useTheme,
+  type HeroProps,
+} from '@/theme';
 
 export default function PocketDetailScreen() {
   const theme = useTheme();
+  const { session } = useAuth();
+  const database = useDatabase();
+  const { state } = usePeriod(database, session?.user.id);
   const goBack = useGoBack('/');
-  const { name } = useLocalSearchParams<{ templateId: string; name?: string }>();
+
+  const { templateId, name } = useLocalSearchParams<{
+    templateId: string;
+    name?: string;
+  }>();
+
+  // The name rides along from the row that was tapped, so the §7.1 header is
+  // right on the first frame instead of reading "Pocket" until a query answers.
+  const title = name ?? 'Pocket';
+
+  const pocket =
+    state.status === 'ready'
+      ? (state.pockets.find((entry) => entry.templateId === templateId) ?? null)
+      : null;
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <ScreenShell title={name ?? 'Pocket'} onBack={goBack}>
+      {state.status === 'loading' ? <Loading title={title} onBack={goBack} /> : null}
+      {state.status === 'error' ? (
+        <Failed title={title} error={state.error} onBack={goBack} />
+      ) : null}
+      {state.status === 'ready' ? (
+        pocket === null ? (
+          <Missing title={title} onBack={goBack} />
+        ) : (
+          <Detail pocket={pocket} onBack={goBack} />
+        )
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+function Loading({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <ScreenShell title={title} onBack={onBack}>
+      {Array.from({ length: MAX_SKELETON_ROWS }, (_, index) => (
+        <SkeletonRow key={index} loaded={false}>
+          <View style={{ height: 0 }} />
+        </SkeletonRow>
+      ))}
+    </ScreenShell>
+  );
+}
+
+function Failed({
+  title,
+  error,
+  onBack,
+}: {
+  title: string;
+  error: Error;
+  onBack: () => void;
+}) {
+  return (
+    <ScreenShell title={title} onBack={onBack}>
+      <NothingState
+        variant="error"
+        icon="triangle-alert"
+        title="This pocket could not be read"
+        message={`Nothing has been changed — this is a problem reading, not writing. ${error.message}`}
+        action={{ label: 'Go back', onPress: onBack }}
+      />
+    </ScreenShell>
+  );
+}
+
+/**
+ * The template is real but has no pocket in this period — a link from last
+ * month, or a template retired since. Not an error: there is nothing wrong,
+ * there is just nothing here.
+ */
+function Missing({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <ScreenShell title={title} onBack={onBack}>
+      <NothingState
+        variant="empty"
+        icon="piggy-bank"
+        title="Not part of this month"
+        message="This pocket has no share of the current allowance, so there is nothing to show for it yet."
+        action={{ label: 'Adjust split', onPress: () => router.push('/allocate') }}
+      />
+    </ScreenShell>
+  );
+}
+
+function Detail({ pocket, onBack }: { pocket: Pocket; onBack: () => void }) {
+  const theme = useTheme();
+  const database = useDatabase();
+  const calculation = calculatePocket(pocket);
+
+  /**
+   * Re-read whenever the period is, which `usePeriod` does on focus — coming
+   * back from logging a spend is exactly the moment this list is stale.
+   * Keyed off `spent`, because that figure is recomputed inside the same
+   * transaction as every ledger write and so changes exactly when the lines do.
+   */
+  const lines = useMemo(
+    () =>
+      pocket.pocketId === null
+        ? []
+        : spendLinesFrom(liveLinesFor(database, pocket.pocketId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [database, pocket.pocketId, pocket.spent.cents]
+  );
+
+  const logSpend = useCallback(
+    () =>
+      router.push({
+        pathname: '/log-spend',
+        params: { templateId: pocket.templateId },
+      }),
+    [pocket.templateId]
+  );
+
+  return (
+    <ScreenShell
+      title={pocket.name}
+      onBack={onBack}
+      hero={heroFor(pocket)}
+      docked={
+        <DockedBarSurface
+          style={{ rowGap: layout.stackGap, paddingVertical: theme.spacing.space3 }}
+        >
+          <Button label="Log a spend" size="lg" onPress={logSpend} />
+          <Button
+            label="Adjust split"
+            tier="quiet"
+            onPress={() => router.push('/allocate')}
+          />
+        </DockedBarSurface>
+      }
+    >
+      <Warning pocket={pocket} lines={lines} />
+
+      <Breakdown pocket={pocket} />
+
+      <Text variant="heading">
+        {lines.length === 0
+          ? 'Nothing spent yet'
+          : `${lines.length} ${lines.length === 1 ? 'spend' : 'spends'} this month`}
+      </Text>
+
+      {lines.length === 0 ? (
+        // §7.10's empty owning the content area: no border, and the hero above
+        // stays because the money exists.
         <NothingState
           variant="empty"
-          icon="piggy-bank"
-          title="This pocket's detail is not built yet"
-          message="Every spend against this pocket this period, what it was allocated, and what happens to what is left at the end of the month — all of it arrives in this phase."
-          // A real destination, not a way back: the arrow and hardware back
-          // already go back. Opening the modal from here is also what proves
-          // the modal dismisses to the screen it was opened from rather than
-          // to Home.
-          action={{ label: 'Log a spend', onPress: () => router.push('/log-spend') }}
+          icon="plus"
+          title="Nothing has come out of this pocket"
+          message={`Every ${formatMoney(calculation.base.cents)} of it is still here. Spends you log against it show up in this list.`}
+          action={{ label: 'Log a spend', onPress: logSpend }}
         />
-      </ScreenShell>
-    </SafeAreaView>
+      ) : (
+        lines.map((line) => (
+          <TransactionRow
+            key={line.transactionId}
+            merchant={line.title}
+            detail={line.detail}
+            amountCents={line.amount.cents}
+            hue={pocket.colourIndex}
+            icon={pocketIconName(pocket.iconKey)}
+          />
+        ))
+      )}
+    </ScreenShell>
+  );
+}
+
+/**
+ * §7.1's hero, carrying this pocket instead of the period.
+ *
+ * The same shape Home's hero uses and the same rules behind it, so a student
+ * moving between the two never sees one figure contradict the other —
+ * including the §9 resolution that an overspent balance reads `R0,00` in ink
+ * with the overspend on its own line.
+ */
+function heroFor(pocket: Pocket): HeroProps {
+  const { remaining, over, overspend, level, health, spentOut, unfunded, base } =
+    calculatePocket(pocket);
+
+  if (unfunded) {
+    // §7.10's hero-bearing empty, re-labelled: nothing has been put in, so
+    // "Remaining" would be answering a question nobody asked.
+    return { overLabel: 'Nothing budgeted', amountCents: 0, level: 0, health: 'critical' };
+  }
+
+  return {
+    overLabel: 'Left in this pocket',
+    amountCents: over && decided.overspentAmount === 'zero' ? 0 : remaining.cents,
+    over,
+    overspendCents: overspend.cents,
+    subLine: `${formatMoney(pocket.spent.cents)} spent of ${formatMoney(base.cents)}`,
+    level,
+    health,
+    spentOut,
+  };
+}
+
+/**
+ * Where the pocket's money came from and what happens to what is left.
+ *
+ * The breakdown the hero cannot carry: a hero states one figure, and
+ * `allocated + carriedIn − spent` is three. Read down the card, so §1 rule 4
+ * makes it `radius-card` rather than a row.
+ */
+function Breakdown({ pocket }: { pocket: Pocket }) {
+  const theme = useTheme();
+  const { remaining, over, overspend, isLocked, health } = calculatePocket(pocket);
+
+  return (
+    <Surface
+      radius={theme.radius.card}
+      style={{ padding: layout.cardPadding, rowGap: theme.spacing.space3 }}
+    >
+      <Line label="Allocated this month" value={formatMoney(pocket.allocated.cents)} />
+      {pocket.carriedIn.isPositive ? (
+        <Line label="Carried over from last month" value={formatMoney(pocket.carriedIn.cents)} />
+      ) : null}
+      <Line label="Spent" value={formatMoney(pocket.spent.cents)} />
+      <Line
+        label={over ? 'Over by' : 'Left'}
+        value={formatMoney(over ? overspend.cents : remaining.cents)}
+      />
+
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'baseline',
+          justifyContent: 'space-between',
+          columnGap: layout.inlineGap,
+        }}
+      >
+        <Text variant="meta" color={theme.color.subLine}>
+          {pocket.isEssential ? 'Essential' : 'Not essential'}
+          {isLocked ? ' · locked' : ''}
+        </Text>
+        {/* §8: the health word, on screen and not only in a label. */}
+        <Text variant="meta" color={theme.color[over ? 'critical' : health]}>
+          {over ? `${HEALTH_WORD.critical}, over` : HEALTH_WORD[health]}
+        </Text>
+      </View>
+
+      <Text variant="meta" color={theme.color.subLine}>
+        {ROLLOVER[pocket.rolloverPolicy]}
+      </Text>
+    </Surface>
+  );
+}
+
+/**
+ * What the student is told happens to a surplus at period close.
+ *
+ * Worded as a consequence rather than as the enum's name: `SWEEP_TO_SAVINGS`
+ * tells a student nothing, and §7.14 is emphatic that a pocket is not a goal —
+ * so the sweep says where the money actually goes.
+ */
+const ROLLOVER: Record<RolloverPolicy, string> = {
+  [RolloverPolicy.carryOver]:
+    'Anything left at the end of the month stays in this pocket.',
+  [RolloverPolicy.sweepToSavings]:
+    'Anything left at the end of the month goes to your savings goal.',
+  [RolloverPolicy.reset]:
+    'This pocket starts fresh each month — anything left is not carried over.',
+};
+
+/** §7.11 — the worst true thing about this one pocket, and the fix. */
+function Warning({ pocket, lines }: { pocket: Pocket; lines: SpendLine[] }) {
+  const { over, overspend, remaining, isLocked } = calculatePocket(pocket);
+  const adjust = { label: 'Adjust split', onPress: () => router.push('/allocate') };
+
+  if (over) {
+    return (
+      <InlineAlert
+        flavour="critical"
+        title={`${pocket.name} is over`}
+        message={`${formatMoney(overspend.cents)} more has come out of it than went in. Giving it a bigger share is the only thing that fixes that.`}
+        action={adjust}
+      />
+    );
+  }
+
+  if (isLocked) {
+    return (
+      <InlineAlert
+        flavour="caution"
+        title="Locked"
+        message={`It is essential and has ${formatMoney(remaining.cents)} left, so spending from it takes the two-step override.`}
+        action={adjust}
+      />
+    );
+  }
+
+  const overrides = overrideCountIn(lines);
+  if (overrides > 0) {
+    return (
+      <InlineAlert
+        flavour="informational"
+        title={`${overrides} ${overrides === 1 ? 'spend' : 'spends'} went through the override`}
+        message="Money was moved out of another pocket to cover them. They are marked in the list below."
+      />
+    );
+  }
+
+  return null;
+}
+
+/** One fact, read down the card. */
+function Line({ label, value }: { label: string; value: string }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        justifyContent: 'space-between',
+        columnGap: layout.inlineGap,
+      }}
+    >
+      <Text variant="meta" color={theme.color.subLine} style={{ flexShrink: 1 }}>
+        {label}
+      </Text>
+      <Text variant="body" weight={600} numeric>
+        {value}
+      </Text>
+    </View>
   );
 }
