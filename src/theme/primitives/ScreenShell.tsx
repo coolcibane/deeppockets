@@ -153,8 +153,6 @@ export interface ScreenShellProps {
   tabBar?: ReactNode;
   /** Opens already scrolled — for showing the collapsed state without a touch. */
   initialScrollY?: number;
-  /** Extra clearance for bottom chrome the shell doesn't own and that overlays content (today, the native tab bar). */
-  bottomInset?: number;
 }
 
 /** §7.1 — header `chrome` 56 / scrolling content / tab bar `chrome` 56, gutter `space-4`, `space-8` clearance above the bar. */
@@ -167,7 +165,6 @@ export function ScreenShell({
   docked,
   tabBar,
   initialScrollY,
-  bottomInset = 0,
 }: ScreenShellProps) {
   const theme = useTheme();
   const { scrollHandler, compactBalanceStyle, hairlineStyle } = useHeaderCollapse();
@@ -196,7 +193,7 @@ export function ScreenShell({
         }}
         contentContainerStyle={{
           paddingHorizontal: theme.spacing.space4,
-          paddingBottom: theme.spacing.space8 + bottomInset,
+          paddingBottom: theme.spacing.space8,
           rowGap: theme.spacing.space4,
         }}
       >

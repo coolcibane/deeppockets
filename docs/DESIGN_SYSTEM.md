@@ -372,6 +372,10 @@ A crossfade between a dim and a violet copy of the same tab: colour animated wit
 Incoming screen translates in from the right edge; the outgoing screen travels 30% of the width and dims to 0.72. That dim is the only depth cue — there is no second shadow to spend.
 *Reduced:* crossfade at `duration.standard`, no translate, dim still applies.
 
+This is the app's **only** page transition, and it drives real navigation, not just a demo. *Added 2026-09-21.* Every stack push uses it — a tab to a detail (Home → pocket, Shop → product, Lists → list), and Profile to Settings or the kitchen sink. Modals use it too: Log spend and the override gate are presented rather than pushed, but they arrive on this same curve, because a second transition arriving with the platform's modal preset would be motion nobody chose.
+
+**Back is a pop, everywhere.** The §7.1 back arrow, the edge swipe and Android's hardware button all run the same pop, so they cannot disagree. A detail returns to the list it was opened from and a modal dismisses to whatever it covered — never to a fixed screen. Where a screen can be cold-started into (a deep link, a reload in Expo Go) and there is no stack to pop, back replaces with the screen it would have been pushed from.
+
 **Header collapse** is not a timed animation. `ease-scroll`: one 0→1 progress value derived from scroll position over `collapse-distance` 178, driving three outputs — compact-balance opacity, its `translateY` (0 → 3px), and header hairline alpha. They can never disagree, and a fling cannot desync them. Reanimated `useAnimatedScrollHandler` + `interpolate`; touch opacity and transform only, never layout.
 *Reduced:* the compact balance cuts in at the 54% threshold instead of fading.
 
@@ -387,11 +391,13 @@ Incoming screen translates in from the right edge; the outgoing screen travels 3
 
 **Hero:** `surface-hero` ground, `radius-card` 20, `micro` over-label in `ink-on-dark-dim`, `figure` balance in `ink-on-hero`, `meta` sub-line, meter on `track-on-hero`. It scrolls away over `collapse-distance`; the compact header keeps the balance at `body` 600 + `meta` cents.
 
+**Home has no docked bar.** *Revised 2026-09-21.* Log spend used to sit in Home's docked slot as well as in §7.13's centre action, which put the same action twice on one screen, stacked. The centre action is on every tab, so it is the one entry point; Home's docked slot is empty and the space goes to the rows. The slot itself stays — it is where the §7.8 toast lands, and where a screen with a real docked total will use it.
+
 **Over.** The hero carries an `Over by …` line, the same one §7.2 gives a pocket row: `meta`, sitting directly under the balance, above the sub-line. Without it the over-hero has only its hatch, which says *that* the month is over and never *by how much* — and magnitude is the part a student can act on. The balance itself still reads `R0,00` in `ink-on-hero` (§9, question 1); no minus glyph enters money.
 
 The line is drawn in `critical-on-hero`, **not** `critical`. Light's `critical` `#A8140E` is 2.4:1 on `surface-hero` and fails AA outright, so the hero substitutes the dark theme's `critical` `#FF4F5A`, which is 5.8:1 there — the same substitution the hero already makes for cents, where `ink-dim` gives way to `ink-on-dark-dim`. The dark hero sits naked on `ground`, where dark `critical` is already the right token at 6.2:1, so both themes land on one value and no new number enters the system.
 
-**Docked slot** — the band above the tab bar. One occupant, and confirm wins: the screen owns it (a live total on Allocate) until a write lands, then the toast takes it for its 6s and the screen's bar returns underneath. They never stack.
+**Docked slot** — the band above the tab bar. One occupant, and confirm wins: the screen owns it (a live total on Allocate) until a write lands, then the toast takes it for its 6s and the screen's bar returns underneath. They never stack. Home is not one of the screens that owns it — see above.
 
 **States:** at rest (no hairline, hero expanded) · scrolled (hairline at full alpha, compact balance) · offline (sync pill in the header: `sunken` + `control-sm` + `meta`, `glyph-sm` icon) · sheet open (scrim + `shadow-sheet`).
 

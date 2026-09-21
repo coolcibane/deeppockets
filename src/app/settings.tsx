@@ -14,9 +14,9 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BottomTabInset } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { getBuildInfo, toClipboardReport } from '@/lib/buildInfo';
+import { useGoBack } from '@/lib/navigation';
 import { isSentryEnabled, sendTestError } from '@/lib/sentry';
 import {
   checkSupabaseReachable,
@@ -110,6 +110,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 export default function SettingsScreen() {
   const theme = useTheme();
   const { session, signOut } = useAuth();
+  // Pushed from Profile, so it returns there.
+  const goBack = useGoBack('/profile');
 
   // Build identity cannot change while the screen is mounted, so it is read
   // once rather than on every render.
@@ -137,8 +139,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      {/* The native tab bar overlays content, so the shell clears it on top of its own space-8. */}
-      <ScreenShell title="Settings" bottomInset={BottomTabInset}>
+      <ScreenShell title="Settings" onBack={goBack}>
         <Text variant="meta" color={theme.color.inkMute}>
           Tap any value to copy it. When reporting a bug, paste the build block
           into the feedback form so we know which publish you were on.

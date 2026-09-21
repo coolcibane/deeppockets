@@ -22,8 +22,16 @@ import { SheetToastSection } from '@/components/kitchen-sink/SheetToastSection';
 import { ShellSection } from '@/components/kitchen-sink/ShellSection';
 import { StepperSection } from '@/components/kitchen-sink/StepperSection';
 import { SectionBoundary } from '@/components/kitchen-sink/parts';
-import { BottomTabInset } from '@/constants/theme';
-import { MIN_HIT_TARGET, SegmentedControl, Text, ThemeProvider, useTheme, type ColorScheme } from '@/theme';
+import { useGoBack } from '@/lib/navigation';
+import {
+  MIN_HIT_TARGET,
+  ScreenHeader,
+  SegmentedControl,
+  Text,
+  ThemeProvider,
+  useTheme,
+  type ColorScheme,
+} from '@/theme';
 
 type SchemeChoice = 'system' | ColorScheme;
 type MotionChoice = 'system' | 'full' | 'reduced';
@@ -102,18 +110,24 @@ function Choice<T extends string>({
 
 function KitchenSink({ scheme, motion, onSchemeChange, onMotionChange }: Choices) {
   const theme = useTheme();
+  const goBack = useGoBack('/profile');
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
       <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
+      {/*
+        The sink draws its own scroller rather than `ScreenShell`'s, so it needs
+        the §7.1 header's back arrow on its own. It is pushed from Profile now
+        rather than being a tab, and a pushed screen with no way back is a trap.
+      */}
+      <ScreenHeader title="Kitchen sink" onBack={goBack} />
       <ScrollView
         contentContainerStyle={{
           paddingTop: theme.spacing.space4,
           paddingHorizontal: theme.spacing.space4,
-          paddingBottom: theme.spacing.space8 + BottomTabInset,
+          paddingBottom: theme.spacing.space8,
         }}
       >
-        <Text variant="title">Kitchen sink</Text>
         <Text variant="meta" color={theme.color.inkMute}>
           Every component in docs/DESIGN_SYSTEM.md §7, in every state.
         </Text>

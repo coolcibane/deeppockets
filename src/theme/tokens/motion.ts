@@ -6,8 +6,19 @@ export const duration = {
   standard: 280,
 } as const;
 
+/**
+ * §6.1's standard curve, as its four control points.
+ *
+ * Kept as numbers rather than only as a built easing because the curve has to
+ * exist twice: Reanimated drives the components, and React Navigation's stack
+ * drives page transitions through React Native's own `Animated`, which will not
+ * take a Reanimated easing. Both are built from this one line, so the page
+ * push and everything else cannot ease differently.
+ */
+export const easingCurve = [0.22, 0.61, 0.36, 1] as const;
+
 export const easing = {
-  standard: Easing.bezier(0.22, 0.61, 0.36, 1),
+  standard: Easing.bezier(...easingCurve),
   linear: Easing.linear,
 } as const;
 

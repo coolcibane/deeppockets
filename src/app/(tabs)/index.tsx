@@ -1,0 +1,301 @@
+/**
+ * Home.
+ *
+ * The screen the app opens on: what is left of this month, where it is, and
+ * the one action that changes it.
+ *
+ * Every figure comes out of SQLite and through the domain rules — the hero's
+ * state is `calculateTotal`, each row's is `calculatePocket`, the per-day
+ * figure and the shortfall are `calculateVelocity`. There is no arithmetic on
+ * this screen, which is what makes it impossible for the hero to say the month
+ * is fine while a row under it says otherwise.
+ *
+ * # No docked Log spend
+ *
+ * §7.1 gives this screen a docked slot and Log spend used to sit in it. It is
+ * gone: §7.13's centre action is the same action, is present on every tab
+ * including this one, and the two sat one above the other. One entry point,
+ * and the vertical space goes back to the rows.
+ *
+ * # Offline
+ *
+ * Home has no offline state, and that is not an omission. It reads the local
+ * database and nothing else, so it behaves identically with the radio off; and
+ * there is no sync engine yet, so a §7.19 sync pill reading "Synced 14:02"
+ * would be a claim the app cannot make. The pill belongs here the day pushing
+ * exists, and not before.
+ */
+
+import { router } from 'expo-router';
+import { useMemo } from 'react';
+import { View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useDatabase } from '@/db/DatabaseProvider';
+import type { CurrentAllowance } from '@/db/pockets';
+import { usePeriod } from '@/db/usePeriod';
+import type { Pocket } from '@/domain/models/pocket';
+import { calculatePocket, calculateTotal } from '@/domain/rules/pocketCalculations';
+import { calculateVelocity, type VelocitySnapshot } from '@/domain/rules/velocity';
+import { useAuth } from '@/lib/auth';
+import {
+  InlineAlert,
+  MAX_SKELETON_ROWS,
+  NothingState,
+  PocketRow,
+  ScreenShell,
+  SkeletonRow,
+  decided,
+  formatMoney,
+  useTheme,
+  type HeroProps,
+} from '@/theme';
+
+type Total = ReturnType<typeof calculateTotal>;
+
+/**
+ * Where allocation and allowance setup live until onboarding exists.
+ *
+ * Profile is the hub that will own both, so it is where the two empty-state
+ * actions point. This is a tab switch, not a push: there is nothing to come
+ * back from, and Profile is a place the student can act — the dev section
+ * there is what writes a month today. Repoint both the day onboarding lands.
+ */
+const SETUP_LIVES_ON = '/profile' as const;
+
+export default function HomeScreen() {
+  const theme = useTheme();
+  const { session } = useAuth();
+  const database = useDatabase();
+  const { state, reload } = usePeriod(database, session?.user.id);
+
+  return (
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
+      {state.status === 'loading' ? <Loading /> : null}
+      {state.status === 'error' ? <Failed error={state.error} onRetry={reload} /> : null}
+      {state.status === 'ready' ? (
+        <Period allowance={state.allowance} pockets={state.pockets} />
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+/**
+ * §7.9 — the rows minus their facts, never more than three.
+ *
+ * No hero skeleton: a placeholder where a balance goes is the one thing this
+ * screen must not draw, because a grey bar in that position reads as an amount.
+ */
+function Loading() {
+  return (
+    <ScreenShell title="Home">
+      {Array.from({ length: MAX_SKELETON_ROWS }, (_, index) => (
+        <SkeletonRow key={index} loaded={false}>
+          <View style={{ height: 0 }} />
+        </SkeletonRow>
+      ))}
+    </ScreenShell>
+  );
+}
+
+/**
+ * §7.10's error variant: a bordered card that keeps the surrounding UI alive.
+ * The header and the tab bar stay, so the student is not trapped here.
+ */
+function Failed({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  return (
+    <ScreenShell title="Home">
+      <NothingState
+        variant="error"
+        icon="triangle-alert"
+        title="Your pockets could not be read"
+        message={`Nothing has been changed — this is a problem reading, not writing. ${error.message}`}
+        action={{ label: 'Try again', onPress: onRetry }}
+      />
+    </ScreenShell>
+  );
+}
+
+function Period({
+  allowance,
+  pockets,
+}: {
+  allowance: CurrentAllowance | null;
+  pockets: Pocket[];
+}) {
+  const total = useMemo(() => calculateTotal(pockets), [pockets]);
+  const velocity = useMemo(
+    () =>
+      allowance === null
+        ? null
+        : calculateVelocity({ pockets, period: allowance.period, asOf: new Date() }),
+    [allowance, pockets]
+  );
+
+  // No allowance covering today: there is no money and no period, so there is
+  // no hero to bear. The plain §7.10 empty state.
+  if (allowance === null || velocity === null) {
+    return (
+      <ScreenShell title="Home">
+        <NothingState
+          variant="empty"
+          icon="piggy-bank"
+          title="No allowance yet"
+          message="Once Deep Pockets knows what you get and when it lands, this is where your month lives."
+          // Onboarding owns this the day it exists.
+          action={{ label: 'Set up my allowance', onPress: () => router.navigate(SETUP_LIVES_ON) }}
+        />
+      </ScreenShell>
+    );
+  }
+
+  return (
+    <ScreenShell title="Home" hero={heroFor(total, velocity, pockets.length > 0)}>
+      <Alert pockets={pockets} total={total} velocity={velocity} />
+
+      {pockets.length === 0 ? (
+        // Hero-bearing empty (§7.10): the money exists, so the hero stays and
+        // re-labels "Unallocated". Only the list is empty.
+        <NothingState
+          variant="empty"
+          icon="piggy-bank"
+          title="Nothing is in a pocket yet"
+          message={`Your ${formatMoney(allowance.amount.cents)} is here and unallocated. Pockets are how you decide what it is for.`}
+          // The pocket picker owns this the day it exists.
+          action={{ label: 'First pocket', onPress: () => router.navigate(SETUP_LIVES_ON) }}
+        />
+      ) : (
+        pockets.map((pocket) => (
+          <PocketRow
+            key={pocket.templateId}
+            pocket={pocket}
+            subLine={subLineFor(pocket)}
+            // Pushed, so back comes back here rather than to whichever tab was
+            // last touched. The name rides along so the pushed screen's §7.1
+            // header is right on its first frame instead of reading "Pocket"
+            // until a query answers.
+            onPress={() =>
+              router.push({
+                pathname: '/pocket/[templateId]',
+                params: { templateId: pocket.templateId, name: pocket.name },
+              })
+            }
+          />
+        ))
+      )}
+    </ScreenShell>
+  );
+}
+
+/**
+ * §7.1's hero, and §7.10's hero-bearing empty when there is money but no pocket
+ * to put it in — "the money exists, so hiding the balance would be the wrong
+ * reassurance".
+ */
+function heroFor(total: Total, velocity: VelocitySnapshot, hasPockets: boolean): HeroProps {
+  const days = `${velocity.daysRemaining} ${velocity.daysRemaining === 1 ? 'day' : 'days'}`;
+
+  if (!hasPockets) {
+    // Deliberately not `spentOut`: there is money and no pocket holding it, so
+    // the empty track is the true reading here. Nothing has been spent.
+    return { overLabel: 'Unallocated', amountCents: 0, level: 0, health: 'critical' };
+  }
+
+  return {
+    overLabel: 'Remaining',
+    // Resolved 2026-09-11: an overspent total shows R0,00 in ink; the overspend
+    // lives only on the "Over by" line, and no minus glyph enters money.
+    amountCents: total.over && decided.overspentAmount === 'zero' ? 0 : total.remaining.cents,
+    over: total.over,
+    overspendCents: total.overspend.cents,
+    subLine: total.over
+      ? `${days} still to go`
+      : `${formatMoney(velocity.dailyBudget.cents)} a day for ${days}`,
+    level: total.level,
+    health: total.health,
+    spentOut: total.spentOut,
+  };
+}
+
+/** A pocket row's `meta` sub-line. The unfunded and over lines are the row's own (§7.2). */
+function subLineFor(pocket: Pocket): string | undefined {
+  const { remaining, over, unfunded } = calculatePocket(pocket);
+  if (unfunded || over) return undefined;
+  return `${formatMoney(pocket.spent.cents)} spent · ${formatMoney(remaining.cents)} left`;
+}
+
+/**
+ * §7.11 — one alert, naming a number the student can check.
+ *
+ * One at a time on purpose: a stack of warnings is a screen a student learns to
+ * scroll past, so only the worst true thing is said. Ordered by how much of the
+ * month it costs them — the whole period over, then a single pocket over, then
+ * a locked essential, then a burn rate that does not reach payday.
+ *
+ * None of them carries an action yet. §7.11 asks for the fix as the action
+ * where possible, and the fix is Allocate, which is not built. An action that
+ * goes somewhere unhelpful is worse than none.
+ */
+function Alert({
+  pockets,
+  total,
+  velocity,
+}: {
+  pockets: Pocket[];
+  total: Total;
+  velocity: VelocitySnapshot;
+}) {
+  const days = `${velocity.daysRemaining} ${velocity.daysRemaining === 1 ? 'day' : 'days'}`;
+
+  if (total.over) {
+    return (
+      <InlineAlert
+        flavour="critical"
+        title="You have spent past this month"
+        message={`Your pockets together are ${formatMoney(total.overspend.cents)} over, with ${days} still to go.`}
+      />
+    );
+  }
+
+  const over = pockets.filter((pocket) => calculatePocket(pocket).over);
+  if (over.length > 0) {
+    const worst = over[0];
+    const others =
+      over.length === 1
+        ? ''
+        : over.length === 2
+          ? ' One other pocket is over too.'
+          : ` ${over.length - 1} other pockets are over too.`;
+    return (
+      <InlineAlert
+        flavour="critical"
+        title={`${worst.name} is over`}
+        message={`${formatMoney(calculatePocket(worst).overspend.cents)} more has come out of it than went in.${others}`}
+      />
+    );
+  }
+
+  const locked = pockets.find((pocket) => calculatePocket(pocket).isLocked);
+  if (locked !== undefined) {
+    return (
+      <InlineAlert
+        flavour="caution"
+        title={`${locked.name} is locked`}
+        message={`It is essential and has ${formatMoney(calculatePocket(locked).remaining.cents)} left, so spending from it needs the override.`}
+      />
+    );
+  }
+
+  if (velocity.willRunShort) {
+    return (
+      <InlineAlert
+        flavour="caution"
+        title="This rate does not reach payday"
+        message={`You are spending ${formatMoney(velocity.burnRate.cents)} a day. Keep that up and you are ${formatMoney(velocity.projectedShortfall.abs.cents)} short before the ${days} are out.`}
+      />
+    );
+  }
+
+  return null;
+}
+

@@ -1,14 +1,53 @@
+/**
+ * The root stack.
+ *
+ * # Why there is a stack at all
+ *
+ * Every screen used to be a tab. A tab navigator has no back stack, so Android
+ * hardware back fell out to the first tab and every "back" in the app arrived
+ * at Home — including from Settings, which was opened from Profile. The stack
+ * is what makes back mean "where I came from".
+ *
+ * Three kinds of destination sit in it:
+ *
+ * - `(tabs)` — the four §7.13 slots, and the only thing in the stack at rest.
+ * - A pushed detail — pocket, product, list, Settings, the kitchen sink. It
+ *   covers the tab bar, animates in with §6.2's Behaviour 6, and pops back to
+ *   the tab it came from.
+ * - A modal — Log spend and the override gate. Presented rather than pushed,
+ *   because they are interruptions: they are reached from the centre action on
+ *   any tab and from any screen, so "back to where it was opened from" is the
+ *   only correct answer and a modal is how that is spelled.
+ *
+ * # Why the JS stack
+ *
+ * `expo-router/js-stack` is React Navigation's JavaScript stack, and it takes a
+ * `cardStyleInterpolator`. The native stack does not — it offers a fixed set of
+ * platform presets, none of which is §6.2's push (a third-width parallax on the
+ * outgoing screen, dimmed to 72%, over `duration.standard`). Drawing the
+ * transition in JavaScript is the cost of the app's own motion, and this is a
+ * transition of two screens, not a list.
+ */
+
 import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from 'expo-router';
+import { Stack } from 'expo-router/js-stack';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import AppTabs from '@/components/app-tabs';
 import { LoginScreen } from '@/components/login-screen';
+import { DatabaseProvider } from '@/db/DatabaseProvider';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { initSentry, Sentry } from '@/lib/sentry';
-import { ThemeProvider, useArchivoFonts, useTheme } from '@/theme';
+import {
+  ThemeProvider,
+  pagePushInterpolator,
+  pagePushSpec,
+  useArchivoFonts,
+  useReducedMotion,
+  useTheme,
+} from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -38,8 +77,82 @@ function RootNavigator() {
   // screen during that read would flash it at someone who is already signed in.
   if (isLoading) return <Ground />;
 
-  return session === null ? <LoginScreen /> : <AppTabs />;
+  if (session === null) return <LoginScreen />;
+
+  // The database is migrated only once someone is signed in, and only around
+  // the app: signing in and out stays possible even if a migration fails, which
+  // is the one thing a student could still usefully do. The connection itself
+  // belongs to `client.ts` and outlives this component — see the note there.
+  return (
+    <DatabaseProvider fallback={<Ground />}>
+      <AppStack />
+    </DatabaseProvider>
+  );
 }
+
+function AppStack() {
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+
+  // Rebuilt only when reduce-motion changes: the interpolator closes over it,
+  // and React Navigation reads the option per transition.
+  const cardStyleInterpolator = useMemo(() => pagePushInterpolator(reduced), [reduced]);
+
+  return (
+    <Stack
+      screenOptions={{
+        // Every screen draws its own §7.1 header through `ScreenShell`.
+        headerShown: false,
+        cardStyle: { backgroundColor: theme.color.background },
+        cardStyleInterpolator,
+        transitionSpec: pagePushSpec,
+
+        // The edge swipe is the same gesture as hardware back and runs the same
+        // animation; turning it off would make the two disagree.
+        gestureEnabled: true,
+        // Explicit, because it would not be. A modal's preset makes the gesture
+        // vertical, and Behaviour 6 moves screens horizontally — a downward
+        // drag driving a sideways animation is the gesture and the picture
+        // disagreeing about what is happening.
+        gestureDirection: 'horizontal',
+
+        // Off. The stack draws a scrim under the top card on Android by
+        // default, and §6.2 gives Behaviour 6 one depth cue: the 0.72 dim on
+        // the outgoing screen. A scrim on top of that is a second one, and rule
+        // 5 does not have it to spend.
+        cardOverlayEnabled: false,
+      }}
+    >
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="pocket/[templateId]" />
+      <Stack.Screen name="product/[productId]" />
+      <Stack.Screen name="list/[listId]" />
+      <Stack.Screen name="settings" />
+      {/*
+        The kitchen sink is a route in every build but only ever navigated to
+        from Profile, which hides its row outside development. Registering it
+        unconditionally keeps the route table the same in both, so a deep link
+        cannot behave differently in a publish than on a desk.
+      */}
+      <Stack.Screen name="kitchen-sink" />
+
+      {/*
+        Modals. `presentation: 'modal'` makes the card cover the screen and
+        dismiss back to whatever was underneath — which for Log spend is any of
+        the four tabs, since §7.13's centre action is on all of them.
+      */}
+      <Stack.Screen name="log-spend" options={MODAL} />
+      <Stack.Screen name="override" options={MODAL} />
+    </Stack>
+  );
+}
+
+/**
+ * A modal keeps the stack's own push rather than taking the platform's
+ * bottom-sheet slide: §6.2 gives this app one page transition, and a second
+ * one arriving with `presentation` would be motion nobody chose.
+ */
+const MODAL = { presentation: 'modal' } as const;
 
 /** React Navigation paints its own screen backgrounds; hand it the design system's so screens and transitions match. */
 function NavigationTheme({ children }: { children: ReactNode }) {
