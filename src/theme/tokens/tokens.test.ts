@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { POCKET_CATALOGUE } from '../../domain/models/pocketCatalogue';
 import { DEFAULT_POCKET_ICON_KEY } from '../../domain/models/pocketTemplate';
 import { dark, light, pocketRamp } from './color';
 import { POCKET_IDENTITY } from './pocketIdentity';
@@ -72,6 +73,21 @@ describe('the pocket identity contract (§7.14)', () => {
   // this is what keeps the default it writes inside that list.
   it('contains the default the domain gives a pocket with no glyph', () => {
     expect(POCKET_IDENTITY).toContain(DEFAULT_POCKET_ICON_KEY);
+  });
+
+  // The catalogue holds plain strings, because the rules must not import the
+  // theme. This is the other side of that contract: the strings it holds have
+  // to be glyphs that exist, and the hue beside each one has to be the one the
+  // contract gives that glyph -- "a new pocket type takes index 28 and the
+  // next hue by modulo", so hue is not a free choice per entry.
+  it('names a real glyph and its own hue for every onboarding suggestion', () => {
+    for (const entry of POCKET_CATALOGUE) {
+      const index = (POCKET_IDENTITY as readonly string[]).indexOf(entry.iconKey);
+      expect(index, `${entry.name}: ${entry.iconKey} is not in the contract`)
+        .toBeGreaterThanOrEqual(0);
+      expect(entry.colourIndex, `${entry.name} takes the hue of its glyph`)
+        .toBe(index % 10);
+    }
   });
 });
 
