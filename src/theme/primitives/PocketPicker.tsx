@@ -24,6 +24,17 @@ export interface PocketPickerProps {
   submitLabel: string;
   onSubmit?: () => void;
   /**
+   * The name field has taken focus, and a keyboard is on its way over
+   * everything below it.
+   *
+   * The picker cannot get out of its own way: it does not know what it sits
+   * inside or how far that can scroll. The screen does, so it moves the picker
+   * and this is what tells it when. §7.14 gives the picker "no search and no
+   * scroll" of its own, so there is nowhere inside it for the swatches and the
+   * grid to go.
+   */
+  onNameFocus?: () => void;
+  /**
    * Why the name cannot be used — a duplicate, or too long for the column.
    *
    * The picker cannot work this out for itself: it does not know what other
@@ -46,6 +57,7 @@ export function PocketPicker({
   submitLabel,
   onSubmit,
   nameError,
+  onNameFocus,
 }: PocketPickerProps) {
   const theme = useTheme();
   const { color } = theme;
@@ -67,6 +79,7 @@ export function PocketPicker({
         placeholder="Name this pocket"
         helper="Colour, then icon"
         error={nameError}
+        onFocus={onNameFocus}
       />
 
       <View style={{ width: SWATCHES_PER_ROW * SWATCH + (SWATCHES_PER_ROW - 1) * gap, flexDirection: 'row', flexWrap: 'wrap', gap }}>

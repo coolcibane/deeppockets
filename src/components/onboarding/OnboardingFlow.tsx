@@ -39,15 +39,21 @@ import { Money } from '@/domain/money';
 import {
   AnswerKey,
   QUESTIONNAIRE,
-  defaultSelection,
   suggestionsFor,
 } from '@/domain/models/pocketCatalogue';
 import { MAXIMUM_POCKETS, MINIMUM_POCKETS } from '@/domain/rules/allocation';
 import { hashPin } from '@/lib/pin';
 import { AllowanceStep } from './AllowanceStep';
 import { PinStep } from './PinStep';
+import {
+  NO_DECISIONS,
+  chosenPocketIds,
+  togglePocket,
+  type AddedPocket,
+  type PocketDecisions,
+} from './pocketSelection';
 import { QuestionnaireStep } from './QuestionnaireStep';
-import { SuggestedPocketsStep, type AddedPocket } from './SuggestedPocketsStep';
+import { SuggestedPocketsStep } from './SuggestedPocketsStep';
 import { WelcomeStep } from './WelcomeStep';
 
 /** The five, in order. The index is also §7.19's progress. */
@@ -72,7 +78,7 @@ export function OnboardingFlow({
   const [step, setStep] = useState(0);
   const [name, setName] = useState(suggestedName);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
+  const [decisions, setDecisions] = useState<PocketDecisions>(NO_DECISIONS);
   const [added, setAdded] = useState<readonly AddedPocket[]>([]);
   const [amountCents, setAmountCents] = useState(0);
   const [biometric, setBiometric] = useState(false);
@@ -94,27 +100,21 @@ export function OnboardingFlow({
   const suggestions = useMemo(() => suggestionsFor(answerKeys), [answerKeys]);
 
   /**
-   * Which suggestions are ticked.
+   * Which rows on step 3 are ticked.
    *
-   * Held as the *removals* rather than as the selection, so that going back to
-   * the questionnaire and changing an answer re-proposes correctly: a pocket
-   * the new answers suggest arrives ticked, and one the student had explicitly
-   * taken off stays off. Storing the selection directly would either discard
-   * their edits on every back-and-forth or silently keep a pocket whose reason
-   * for being suggested has gone.
+   * Derived from the proposal and the student's decisions rather than stored,
+   * so that going back to the questionnaire and changing an answer re-proposes
+   * correctly. `pocketSelection.ts` has the why, and is where the rule is
+   * tested.
    */
-  const chosen = useMemo(() => {
-    const base = defaultSelection(suggestions, {
-      minimum: MINIMUM_POCKETS,
-      maximum: MAXIMUM_POCKETS,
-    });
-    // A pocket the student typed out starts ticked. `defaultSelection` only
-    // ever ticks essentials and tops up to the floor, and a custom pocket is
-    // neither — but nobody invents one they did not want.
-    for (const entry of added) base.add(entry.id);
-    for (const id of dropped) base.delete(id);
-    return base;
-  }, [suggestions, added, dropped]);
+  const chosen = useMemo(
+    () =>
+      chosenPocketIds(suggestions, added, decisions, {
+        minimum: MINIMUM_POCKETS,
+        maximum: MAXIMUM_POCKETS,
+      }),
+    [suggestions, added, decisions]
+  );
 
   /**
    * Everything the write will create, in the order the rows are drawn.
@@ -155,13 +155,13 @@ export function OnboardingFlow({
     ]);
   };
 
+  /**
+   * A tap on a row, in either direction. `chosen` is read here rather than
+   * inside the updater because it is what the row was drawn from: the tick the
+   * student saw is the tick they meant to change.
+   */
   const toggle = (id: string) => {
-    setDropped((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setDecisions((current) => togglePocket(current, chosen, id));
   };
 
   const back = () => {

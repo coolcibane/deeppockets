@@ -14,8 +14,15 @@
  * scrolling to reach — the pocket list on step 3 is longer than a phone.
  */
 
-import type { ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from 'react';
+import { Keyboard, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -57,6 +64,31 @@ export interface OnboardingShellProps {
   actionNote?: ReactNode;
 }
 
+/**
+ * Scrolls a `y` in the page's content to the top of what is still visible.
+ *
+ * The page's scroller belongs to the shell, and a step that puts a text field
+ * halfway down it cannot get at that scroller to move itself out from under
+ * the keyboard. Step 3's picker is the case: the name field is the first of
+ * its three controls, and focusing it raises a keyboard over the ten hue
+ * swatches and the twenty-eight icon cells underneath — the two things the
+ * field's own helper ("Colour, then icon") tells the student to do next.
+ *
+ * A `KeyboardAvoidingView` would not fix that. It moves the page up by the
+ * keyboard's height, which on a control taller than the gap left over just
+ * lifts the whole picker and takes the grid off the top instead of the bottom.
+ * What the picker needs is to be put *at* the top, and only the scroller can
+ * do that.
+ *
+ * Outside a shell this is a no-op rather than an error: a step is testable on
+ * its own, and nothing about a step depends on being scrolled.
+ */
+const PageScroll = createContext<(y: number) => void>(() => {});
+
+export function usePageScroll() {
+  return useContext(PageScroll);
+}
+
 export function OnboardingShell({
   title,
   completed,
@@ -67,6 +99,41 @@ export function OnboardingShell({
   actionNote,
 }: OnboardingShellProps) {
   const theme = useTheme();
+  const scroller = useRef<ScrollView>(null);
+
+  /**
+   * Where the page has been asked to scroll to, until the keyboard is done.
+   *
+   * Focus arrives before the keyboard has finished coming up, and until it has
+   * there is nowhere to scroll *to*: on Android the window has not resized
+   * yet, on iOS the bottom inset has not been applied, and either way the
+   * scroller clamps the target to a maximum offset that is about a keyboard
+   * too small. So the target is kept and re-applied once the keyboard has
+   * settled, which is the point at which it can actually be reached.
+   */
+  const wanted = useRef<number | null>(null);
+
+  const scrollToY = useCallback((y: number) => {
+    wanted.current = y;
+    scroller.current?.scrollTo({ y, animated: true });
+  }, []);
+
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      if (wanted.current !== null) {
+        scroller.current?.scrollTo({ y: wanted.current, animated: true });
+      }
+    });
+    // Dropped on dismiss, so a later keyboard the student raises somewhere
+    // else on the step does not drag the page back to the last field.
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      wanted.current = null;
+    });
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
 
   return (
     <SafeAreaView
@@ -85,19 +152,28 @@ export function OnboardingShell({
       </View>
 
       <ScrollView
+        ref={scroller}
         contentContainerStyle={{
           paddingHorizontal: theme.spacing.space4,
           paddingBottom: theme.spacing.space8,
           rowGap: theme.spacing.space4,
         }}
         keyboardShouldPersistTaps="handled"
+        // iOS only, and the half of `usePageScroll` that makes the scroll
+        // possible rather than requested: the keyboard floats over the page
+        // there instead of resizing the window as Android does, so without
+        // the inset the last screenful of content cannot be scrolled to at
+        // all. Android needs nothing — Expo's default is `adjustResize`.
+        automaticallyAdjustKeyboardInsets
       >
-        {intro ? (
-          <Text variant="body" color={theme.color.subLine}>
-            {intro}
-          </Text>
-        ) : null}
-        {children}
+        <PageScroll.Provider value={scrollToY}>
+          {intro ? (
+            <Text variant="body" color={theme.color.subLine}>
+              {intro}
+            </Text>
+          ) : null}
+          {children}
+        </PageScroll.Provider>
       </ScrollView>
 
       {action || actionNote ? (
@@ -134,6 +210,10 @@ export function OnboardingShell({
  * would have to invent. It is local to onboarding rather than a primitive
  * because the design system does not specify a template row, and a component
  * in `src/theme` implies a spec that could be pointed at.
+ *
+ * The whole row is the target, not just the tick, and every row is one whether
+ * it is ticked or not. Which way a tap goes is not this row's business: it
+ * reports the tap, and `pocketSelection.ts` works out what it means.
  */
 export function SuggestionRow({
   name,

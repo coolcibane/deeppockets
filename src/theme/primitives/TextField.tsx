@@ -93,6 +93,13 @@ export interface TextFieldProps extends InputBehaviour {
   leading?: { hue: number; icon: PocketIconName };
   trailing?: ReactNode;
   forceFocused?: boolean;
+  /**
+   * Runs alongside the field's own focus tracking, for a caller that has to
+   * react to the keyboard coming up — scrolling the field into view above it.
+   * Not part of `InputBehaviour`: the field needs `onFocus` for its own border
+   * and a spread one would be overwritten by it.
+   */
+  onFocus?: () => void;
 }
 
 export function TextField({
@@ -107,6 +114,7 @@ export function TextField({
   leading,
   trailing,
   forceFocused = false,
+  onFocus,
   ...inputBehaviour
 }: TextFieldProps) {
   const theme = useTheme();
@@ -127,7 +135,10 @@ export function TextField({
         caretHidden={disabled}
         cursorColor={color.violet}
         selectionColor={color.violet}
-        onFocus={() => setHasFocus(true)}
+        onFocus={() => {
+          setHasFocus(true);
+          onFocus?.();
+        }}
         onBlur={() => setHasFocus(false)}
         accessibilityLabel={label}
         style={{

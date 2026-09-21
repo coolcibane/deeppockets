@@ -22,6 +22,13 @@
  * the student is halfway through. It opens where the button was, which is
  * where they just tapped.
  *
+ * Borrowing the page's scroller is also what makes the picker usable with a
+ * keyboard up. Its name field is the first of its three controls, so focusing
+ * it puts a keyboard over the swatches and the grid — the two things the
+ * field's own helper sends the student to next. On focus the picker asks the
+ * page to scroll it to the top, which is the whole of the room there is. See
+ * `usePageScroll`.
+ *
  * A custom pocket is a `PocketTemplate` like any other from here on: same
  * write path, nothing special downstream. It is not marked essential, because
  * nothing on this screen asks — `is_essential` drives §7.2's warning lock and
@@ -41,8 +48,8 @@
  * ten — there are more than ten rows — so the `tooMany` alert stays.
  */
 
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useRef, useState } from 'react';
+import { View, type LayoutChangeEvent } from 'react-native';
 
 import type { PocketSuggestion } from '@/domain/models/pocketCatalogue';
 import {
@@ -60,15 +67,8 @@ import {
   useTheme,
   type PocketIconName,
 } from '@/theme';
-import { OnboardingShell, SuggestionRow } from './OnboardingShell';
-
-/** A pocket the student invented, in the shape the rows and the write want. */
-export interface AddedPocket {
-  readonly id: string;
-  readonly name: string;
-  readonly iconKey: string;
-  readonly colourIndex: number;
-}
+import { OnboardingShell, SuggestionRow, usePageScroll } from './OnboardingShell';
+import type { AddedPocket } from './pocketSelection';
 
 export interface SuggestedPocketsStepProps {
   completed: number;
@@ -92,6 +92,7 @@ export function SuggestedPocketsStep({
   onContinue,
 }: SuggestedPocketsStepProps) {
   const theme = useTheme();
+  const scrollPageTo = usePageScroll();
 
   const [picking, setPicking] = useState(false);
   const [name, setName] = useState('');
@@ -111,6 +112,17 @@ export function SuggestedPocketsStep({
   ];
   const refusal =
     name.trim().length === 0 ? null : refusePocketName(name, takenNames);
+
+  /**
+   * Where the picker sits in the page, so focusing its name field can put it
+   * at the top rather than under the keyboard. Measured on every layout and
+   * not just the first: the rows above it move when one is ticked past the
+   * floor or the ceiling and an alert appears.
+   */
+  const pickerTop = useRef(0);
+  const measurePicker = (event: LayoutChangeEvent) => {
+    pickerTop.current = event.nativeEvent.layout.y;
+  };
 
   const reset = () => {
     setPicking(false);
@@ -185,7 +197,7 @@ export function SuggestedPocketsStep({
       ))}
 
       {picking ? (
-        <View style={{ rowGap: theme.spacing.space4 }}>
+        <View onLayout={measurePicker} style={{ rowGap: theme.spacing.space4 }}>
           <Text variant="heading">Add a pocket</Text>
           <PocketPicker
             name={name}
@@ -199,6 +211,7 @@ export function SuggestedPocketsStep({
             }
             submitLabel="Add pocket"
             onSubmit={submit}
+            onNameFocus={() => scrollPageTo(pickerTop.current)}
           />
           <Button label="Cancel" tier="quiet" onPress={reset} />
         </View>
