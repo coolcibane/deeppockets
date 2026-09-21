@@ -13,7 +13,7 @@ App context: a student allowance app for South Africa, built to be read on an en
 Seven rules. They settle new decisions without a meeting.
 
 1. **Violet never indicates status.** Violet is action: a control you can press, or an action in progress — onboarding progress, the undo drain, the dark hero's meter, the track of a selected row. It never says how something is doing: never on a balance, a health state, a pocket or a badge, and never as a health fill. How a pocket is doing belongs to the health colours (rule 2).
-2. **Red is acute status only.** Health colours live in 6px meters, inline messages and one glyph. There is no red filled button, ever; a destructive action is a quiet or secondary control with critical ink.
+2. **Red is critical status only.** Health colours live in 6px meters, inline messages and one glyph. There is no red filled button, ever; a destructive action is a quiet or secondary control with critical ink.
 3. **Money is never coloured by sign.** Amounts are `ink`. Status lives in the bar and its one-line label. The single exception is the `Over by …` line, which is not a balance.
 4. **Round where you touch, square where you read.** Controls are pills, cards and rows are `radius-card`, anything read down a column (statement rows, tables) is `radius-none`.
 5. **Pocket hues are identity, never meaning.** The ten-hue ramp excludes red, orange, amber and green because those wavelengths belong to health. A pocket hue never encodes status.
@@ -399,7 +399,7 @@ Incoming screen translates in from the right edge; the outgoing screen travels 3
 | pressed | surface → `sunken`, meter track → `track-pressed`. No scale, no shadow |
 | selected | `violet-line` border 1px + `violet-tint` ground, meter track → `track-selected`. Never a filled row |
 | unfunded | dashed `hairline` border, disc drops to `track-pressed`, **no bar and no glyph** (a 0% bar reads as broken). Sub-line "Nothing budgeted yet · tap to fund". Still tappable |
-| spent to zero | `R0,00` in `ink`, an empty track (zero draws nothing) and the critical glyph. No `Over by` line — nothing is owed |
+| spent to zero | `R0,00` in `ink`, a **full-width solid `critical`** bar and the critical glyph. No `Over by` line — nothing is owed. Solid, not hatched: the hatch belongs to overspent (§7.14) |
 | over | amount reads `R0,00` in `ink` — never a signed figure; a `critical` `meta` line "Over by R120,40" sits beneath and carries the overspend alone; meter is 45° hatch at full width |
 | swipe | `swipe-reveal` 72 panel, `critical` ground, `glyph-lg` icon **plus** the word. Destructive actions are never icon-only |
 | skeleton | see 7.9 |
@@ -577,8 +577,10 @@ A pocket is a **hue disc plus a meter**, never a hue behind text (light mode).
 
 - Fill height **is** the level, and fill colour is derived from that level, so the two can never disagree. The level, the state and the over and unfunded conditions (§2.4) are all derived from the pocket's figures; a screen never sets them by hand.
 - **`min-fill` 12:** any non-zero value that would draw under 12px draws at exactly 12px (two bar-heights). The figure is always beside the bar, so the exaggeration cannot mislead — the number is the truth, the bar is the glance.
-- **Zero draws nothing.** "Almost gone", "spent out" and "never funded" must stay visibly different: the first has a sliver of fill and the warning glyph, the second an empty track and the critical glyph, the third no meter at all.
+- **Zero draws nothing** — but only where zero is the whole truth. A level of 0 with money still to come (an unallocated hero) leaves an empty track.
+- **Spent to zero fills.** *Revised 2026-09-21.* This rule used to read "an empty track and the critical glyph", and it was wrong on a handset: an empty track is what a pocket nobody has touched looks like, so R0,00 left read as "never funded" — the opposite of the truth, and the more comfortable of the two. A pocket that was funded and is now at exactly zero draws a **full-width solid `critical`** bar.
 - Overspent draws a full-width 45° `critical` hatch, never a bar wider than its track.
+- **"Almost gone", "spent out" and "never funded" must stay visibly different.** The first has a sliver of fill and the warning glyph; the second a full solid `critical` bar and the critical glyph; the third no meter at all. Spent-out and overspent share full width and the health red, and the hatch is what separates them — one has ended, the other has gone past.
 
 **Identity contract — frozen, append-only.** These glyphs are always Lucide outline inside a hue disc, and never navigation (§4.3). Index 0–27, indexed the same way as the hue ramp; a new pocket type takes index 28 and the next hue by modulo, so a returning student's pockets never change colour or glyph.
 

@@ -43,6 +43,18 @@ export class PocketCalculation {
    */
   readonly unfunded: boolean;
 
+  /**
+   * Funded, and spent to exactly nothing — `remaining` is zero and `base` is
+   * not.
+   *
+   * Distinct from `unfunded` and from `over`, and the distinction is the whole
+   * point of it. All three are `critical` and all three leave `level` at zero,
+   * so without this flag a screen cannot tell "you spent all of it" from "you
+   * never put anything in", and draws the same empty meter for both. §7.14's
+   * meter fills for this one; see `Meter`.
+   */
+  readonly spentOut: boolean;
+
   constructor(props: {
     base: Money;
     remaining: Money;
@@ -51,6 +63,7 @@ export class PocketCalculation {
     isLocked: boolean;
     over: boolean;
     unfunded: boolean;
+    spentOut: boolean;
   }) {
     this.base = props.base;
     this.remaining = props.remaining;
@@ -59,6 +72,7 @@ export class PocketCalculation {
     this.isLocked = props.isLocked;
     this.over = props.over;
     this.unfunded = props.unfunded;
+    this.spentOut = props.spentOut;
   }
 
   /**
@@ -74,8 +88,8 @@ export class PocketCalculation {
 
   /**
    * The meter's level (§7.14): the share still left, clamped to 0..1. Zero for
-   * a pocket that is spent out, over or unfunded — the meter draws `over` from
-   * its own flag, not from this.
+   * a pocket that is spent out, over or unfunded — the meter draws `over` and
+   * `spentOut` from their own flags, not from this.
    */
   get level(): number {
     return Math.min(1, Math.max(0, this.fraction));
@@ -143,6 +157,16 @@ export function isUnfunded(pocket: Pocket): boolean {
 }
 
 /**
+ * Funded, and spent to exactly nothing.
+ *
+ * `!base.isZero` is what keeps an unfunded pocket out: it also has nothing
+ * left, but it never had anything, and the two must not draw the same.
+ */
+export function isSpentOut(pocket: Pocket): boolean {
+  return !baseOf(pocket).isZero && remainingIn(pocket).isZero;
+}
+
+/**
  * The isolation rule. An essential pocket in the warning state refuses spend
  * until the student has been through the two-step override.
  *
@@ -168,5 +192,6 @@ export function calculatePocket(pocket: Pocket): PocketCalculation {
     isLocked: pocket.isEssential && health === PocketHealth.warning,
     over: remaining.isNegative,
     unfunded: base.isZero && pocket.spent.isZero,
+    spentOut: !base.isZero && remaining.isZero,
   });
 }

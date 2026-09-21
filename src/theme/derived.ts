@@ -114,6 +114,7 @@ export const derived = {
     overspentAmount: note('zero', 'Decided 2026-09-11 (Open Question 1): an overspent pocket shows R0,00 in ink; the overspend lives only on the "Over by" line.'),
     spinPeriodMs: note(component.skeletonPulseMs * 2, 'Decided 2026-09-11: one turn of the loading ring / syncing glyph takes two skeleton pulses (900ms).'),
     heroRelabelDark: note('relabels', 'Decided 2026-09-15 (Open Question 5): the naked dark hero re-labels too — "Unallocated" — as §7.10 asks of every hero-bearing empty state.'),
+    spentOutMeter: note('full-solid', 'Decided 2026-09-21: a pocket funded and spent to exactly zero fills its meter to 100% in critical, solid. §7.14 only ever drew the share remaining, which left R0,00 as an empty track — and an empty track is the unfunded state, so "all gone" read as "never touched". Solid rather than the overspent hatch: full width and critical are now shared by both, and the hatch is what still separates spent-out from over. Unfunded draws no meter at all, so all three stay distinct.'),
   },
 };
 

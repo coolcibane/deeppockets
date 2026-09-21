@@ -193,10 +193,11 @@ export function PocketRow({
   forcePressed,
 }: PocketRowProps) {
   const theme = useTheme();
-  const { health, level, over, unfunded, remaining, overspend } = calculatePocket(pocket);
+  const { health, level, over, unfunded, spentOut, remaining, overspend } = calculatePocket(pocket);
   const shownCents = over && decided.overspentAmount === 'zero' ? 0 : remaining.cents;
-  // An over pocket is always critical; the meter and the glyph read the same state.
-  const state: Health = over ? 'critical' : health;
+  // An over or spent-out pocket is always critical; the meter and the glyph
+  // read the same state.
+  const state: Health = over || spentOut ? 'critical' : health;
   const status = unfunded
     ? UNFUNDED_SUB_LINE
     : over
@@ -241,7 +242,13 @@ export function PocketRow({
               >
                 <Icon name={HEALTH_GLYPH[state]} size={layout.rowHealthGlyph} color={theme.color[state]} />
                 <View style={{ flex: 1 }}>
-                  <Meter level={level} health={health} over={over} trackColor={trackColor} />
+                  <Meter
+                    level={level}
+                    health={health}
+                    over={over}
+                    spentOut={spentOut}
+                    trackColor={trackColor}
+                  />
                 </View>
               </View>
             )}

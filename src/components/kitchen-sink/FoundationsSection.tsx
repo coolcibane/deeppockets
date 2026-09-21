@@ -104,7 +104,7 @@ export function FoundationsSection() {
 
       <Demo
         state="Fill rules (§7.14)"
-        note="Zero draws nothing. Any non-zero level draws at least 12px. Overspent is a full-width hatch, never a bar wider than its track."
+        note="Zero draws nothing. Any non-zero level draws at least 12px. The two ways a pocket ends both fill the whole track: spent out is solid, overspent is hatched. An empty critical track belongs to nothing — a pocket that was never funded draws no meter at all."
       >
         <Text variant="meta">Zero</Text>
         <Meter level={0} health="healthy" />
@@ -112,7 +112,9 @@ export function FoundationsSection() {
         <Meter level={0.01} health="warning" />
         <Text variant="meta">Full</Text>
         <Meter level={1} health="healthy" />
-        <Text variant="meta">Over</Text>
+        <Text variant="meta">Spent to zero — solid</Text>
+        <Meter level={0} health="critical" spentOut />
+        <Text variant="meta">Over — hatched</Text>
         <Meter level={1} health="critical" over />
       </Demo>
     </Section>

@@ -103,8 +103,11 @@ create table user_pocket_template (
   user_id          uuid not null references app_user(user_id) on delete cascade,
   name             text not null check (length(name) between 1 and 40),
 
-  -- Drives the acute lock (FR5). User-settable, including on pockets
-  -- the student invented — there is no fixed list of essentials.
+  -- Drives the warning lock (FR5): an essential pocket under a tenth
+  -- remaining refuses spend until the two-step override. Not the critical
+  -- state -- a pocket at zero has no money left to protect. User-settable,
+  -- including on pockets the student invented: there is no fixed list of
+  -- essentials.
   is_essential     boolean not null default false,
 
   -- Index into the ten-hue category ramp.

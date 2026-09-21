@@ -49,7 +49,7 @@ export function RowsSection() {
 
       <Demo
         state="Spent to zero"
-        note="Critical, but neither over nor unfunded: the track is empty (zero draws nothing), the x glyph stays, and there is no Over by line."
+        note="Critical, but neither over nor unfunded: the meter fills solid (an empty track would read as never funded), the x glyph stays, and there is no Over by line."
       >
         <PocketRow {...AIRTIME} />
       </Demo>

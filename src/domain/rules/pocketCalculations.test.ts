@@ -146,12 +146,28 @@ describe('guards', () => {
       PocketBuilder.named('Takeaways').allocatedRands(500).spentRands(640).build()
     );
 
-    expect([unfunded.unfunded, unfunded.over]).toEqual([true, false]);
-    expect([spentOut.unfunded, spentOut.over]).toEqual([false, false]);
-    expect([over.unfunded, over.over]).toEqual([false, true]);
+    expect([unfunded.unfunded, unfunded.over, unfunded.spentOut]).toEqual([true, false, false]);
+    expect([spentOut.unfunded, spentOut.over, spentOut.spentOut]).toEqual([false, false, true]);
+    expect([over.unfunded, over.over, over.spentOut]).toEqual([false, true, false]);
+
+    // All three sit at zero, which is why `level` alone cannot tell a screen
+    // what to draw and each state needs its own flag. The meter reads the
+    // flags; see `Meter` and `decided.spentOutMeter`.
     for (const calculation of [unfunded, spentOut, over]) {
       expect(calculation.level).toBe(0);
+      expect(calculation.health).toBe(PocketHealth.critical);
     }
+  });
+
+  it('a pocket with money left is not spent out, however little is left', () => {
+    // One cent short of spent out. The flag is exact, not a threshold — the
+    // meter fills only when there is genuinely nothing left.
+    const calculation = calculatePocket(
+      PocketBuilder.named('Data').allocatedRands(300).spent(new Money(29_999)).build()
+    );
+
+    expect(calculation.spentOut).toBe(false);
+    expect(calculation.remaining).toEqual(new Money(1));
   });
 
   it('spending from a pocket that was never funded is over, not unfunded', () => {
