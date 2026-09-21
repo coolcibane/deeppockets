@@ -583,6 +583,10 @@ No pill, no filled shape and no travel behind the selected tab. Colour crossfade
 
 A pocket is a **hue disc plus a meter**, never a hue behind text (light mode).
 
+**A pocket is not a savings goal.** *Added 2026-09-21.* The two are separate things and must not be drawn or described as one: **a pocket is allocated on purpose; a goal receives what survives.** A pocket takes a share of the allowance at the start of the period and shows what is left of it. A goal (FR-12) has a named target and is where a surplus *lands* when a pocket's rollover policy sweeps at period close — `SWEEP_TO_SAVINGS` sweeps to a goal, and a pocket cannot be a sweep target, because there is no mechanism by which it could be one.
+
+A student may well have both, and a pocket called Savings is an ordinary pocket: money set aside deliberately, carried over by default. Naming it does not create a goal and does not nominate one. The catalogue's entry for it said "Set it as your sweep target" until this date, which described something the app cannot do.
+
 **Anatomy** — `disc-md` 36 (or `disc-sm` 28 in dense contexts) filled with the pocket's ramp hue, carrying a `glyph-md` 16 `paper` Lucide glyph · name `body` 600 `ink` · amount `body` 600 `ink` with demoted cents · the health glyph, then a `bar` 6 meter on `track`, fill in the health colour and pattern for its level.
 
 **Fill rules**

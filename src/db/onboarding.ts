@@ -21,6 +21,18 @@
  * templates, so `saveAllocation` has something to allocate to. Then the
  * allowance, then the split. `completeOnboarding` last: `onboarded_at` is the
  * claim that all of the above happened, so it is written once it has.
+ *
+ * # No savings goal
+ *
+ * Deliberately, and the temptation to add one belongs here, so the decision
+ * does too. A `savings_goal` (FR-12) is not a pocket — a pocket is allocated
+ * on purpose, a goal receives what survives (§7.14) — and onboarding has no
+ * step at which a student names a real target. `closePeriod` already invents a
+ * system goal when a surplus has nowhere to go, so nothing is lost by waiting;
+ * real goals belong in Profile, later.
+ *
+ * A pocket named Savings is an ordinary pocket and does not imply a goal.
+ * Making it imply one would repeat in code the mistake its copy used to make.
  */
 
 import { Money } from '../domain/money';

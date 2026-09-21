@@ -82,9 +82,15 @@ export interface PocketSuggestion {
 }
 
 /**
- * Ported from the Flutter build's `PocketCatalogueSeed`, names, descriptions
- * and essential flags unchanged. The glyphs and hues are new only in that they
- * had nowhere to live before `user_pocket_template.icon_key` existed.
+ * Ported from the Flutter build's `PocketCatalogueSeed`, names and essential
+ * flags unchanged. The glyphs and hues are new only in that they had nowhere
+ * to live before `user_pocket_template.icon_key` existed.
+ *
+ * One description is not the Flutter build's. Savings read "What survives the
+ * month. Set it as your sweep target", which described something the app
+ * cannot do: `SWEEP_TO_SAVINGS` sweeps to a `savings_goal`, and a pocket
+ * cannot be a sweep target. A pocket is allocated on purpose; a goal receives
+ * what survives (§7.14).
  */
 export const POCKET_CATALOGUE: readonly PocketSuggestion[] = [
   {
@@ -153,7 +159,7 @@ export const POCKET_CATALOGUE: readonly PocketSuggestion[] = [
   {
     id: 'cat-savings',
     name: 'Savings',
-    description: 'What survives the month. Set it as your sweep target.',
+    description: 'Money you put away on purpose.',
     essential: false,
     iconKey: 'piggy-bank', // contract 16
     colourIndex: 6,
