@@ -26,6 +26,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  */
 const PAPER = '#FBF8F2'; // light.paper
 const GROUND = '#0B0810'; // dark.ground
+const VIOLET = '#6B2CA8'; // light.violet
 
 /**
  * Read at evaluation time on a developer's machine and in CI. Anything the
@@ -121,7 +122,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     : undefined,
 
   ios: {
-    icon: './assets/expo.icon',
+    /**
+     * No `icon` of its own: iOS takes the top-level `icon` above.
+     *
+     * It used to point at `./assets/expo.icon`, an Icon Composer bundle
+     * carrying the Expo logo. The bundle is gone with the template artwork it
+     * held, and a second copy of the mark is not worth keeping in step — the
+     * one PNG is generated from the design system by
+     * `scripts/generate-app-icon.py` and is the only place the mark exists.
+     */
     supportsTablet: true,
     bundleIdentifier: 'com.coolcibane.deeppockets',
   },
@@ -129,12 +138,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: 'com.coolcibane.deeppockets',
     /**
-     * The design system's app ground behind the icon. The foreground and
-     * monochrome images are still the Expo template's until real artwork
-     * exists.
+     * `violet` behind the icon, matching the ground the square icon is drawn
+     * on — the foreground PNG is the `paper` glyph alone, on transparency, so
+     * this is the half of the adaptive icon that supplies its colour. It is
+     * not `paper`: a paper glyph on a paper ground is an empty launcher tile.
+     *
+     * All three images come from `scripts/generate-app-icon.py`.
      */
     adaptiveIcon: {
-      backgroundColor: PAPER,
+      backgroundColor: VIOLET,
       foregroundImage: './assets/images/android-icon-foreground.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },

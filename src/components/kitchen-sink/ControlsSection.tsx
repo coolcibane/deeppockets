@@ -244,7 +244,13 @@ export function ControlsSection() {
 
         <Demo state="Avatar · photo / fallback" note="The fallback is a person glyph on sunken — never initials on a hue.">
           <Bar>
-            <Avatar source={require('@/assets/images/icon.png')} accessibilityLabel="Your photo" />
+            {/*
+              A 96px stand-in for a student's photo, drawn from three pocket-ramp
+              hues so the demo introduces no colour the system does not have. It
+              replaces `icon.png`, which is 784 KB of Expo template artwork that
+              this one `require` pulled into every bundle to fill a 52px circle.
+            */}
+            <Avatar source={require('@/assets/images/avatar-sample.png')} accessibilityLabel="Your photo" />
             <Avatar accessibilityLabel="No photo yet" />
           </Bar>
         </Demo>

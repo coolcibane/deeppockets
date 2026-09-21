@@ -71,6 +71,25 @@ describe('app.config.ts', () => {
     const config = readFileSync(resolve(__dirname, '../../../app.config.ts'), 'utf8');
     expect(config).toContain(`const PAPER = '${light.paper}';`);
     expect(config).toContain(`const GROUND = '${dark.ground}';`);
+    expect(config).toContain(`const VIOLET = '${light.violet}';`);
+  });
+
+  // The icon is generated rather than drawn, so the two colours in it are
+  // checkable the same way every other colour in the app is.
+  it('draws the app icon in violet and paper, and nothing else', () => {
+    const generator = readFileSync(
+      resolve(__dirname, '../../../scripts/generate-app-icon.py'),
+      'utf8'
+    );
+    const asBytes = (hex: string) =>
+      hex
+        .slice(1)
+        .match(/../g)!
+        .map((pair) => `0x${pair.toUpperCase()}`)
+        .join(', ');
+
+    expect(generator).toContain(`VIOLET = (${asBytes(light.violet)}, 255)`);
+    expect(generator).toContain(`PAPER = (${asBytes(light.paper)}, 255)`);
   });
 });
 
