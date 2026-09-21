@@ -72,6 +72,8 @@ export const derived = {
     amountCaret: note({ width: elevation.focusBorderWidth, height: type.figureSm.fontSize }, 'Amount-field caret: focus-border weight wide, figure-sm size tall.'),
     stepperGlyph: note('lg', '§7.19 circular icon buttons use glyph-lg at both 36 and 52.'),
     stepperValuePaddingX: note(spacing.space3, 'Space either side of the stepper value; row padding.'),
+    stepperValueRadius: note(radius.chip, 'An editable stepper value is a field, not a third button: radius-chip is §7.4’s field radius, and it keeps the slot from reading as one more pill between the two it sits between.'),
+    stepperCaret: note({ width: elevation.focusBorderWidth, height: type.body.fontSize }, '§7.5’s caret is focus-border wide and figure-sm tall because its figure is figure-sm; the stepper’s figure is body, so the caret is body tall. Same rule, one step down.'),
     chipPaddingX: note(spacing.space3, 'Filter chip padding unspecified; row padding.'),
     pillPaddingX: note(spacing.space3, 'Sync and cap pill padding unspecified; row padding.'),
     cardPadding: note(spacing.space3, 'Alert and error-card padding unspecified; row padding.'),
@@ -115,6 +117,10 @@ export const derived = {
     overspentAmount: note('zero', 'Decided 2026-09-11 (Open Question 1): an overspent pocket shows R0,00 in ink; the overspend lives only on the "Over by" line.'),
     spinPeriodMs: note(component.skeletonPulseMs * 2, 'Decided 2026-09-11: one turn of the loading ring / syncing glyph takes two skeleton pulses (900ms).'),
     heroRelabelDark: note('relabels', 'Decided 2026-09-15 (Open Question 5): the naked dark hero re-labels too — "Unallocated" — as §7.10 asks of every hero-bearing empty state.'),
+    stepperValueEditable: note(
+      'violet-tint ground, radius-chip, figure stays ink',
+      'Decided 2026-09-22: §7.6 specified the stepper’s value as read-only — "the value between them" — and its held state gave the reason the numeral stays ink: "violet on a figure would say the number is pressable". At R50 a press a real reallocation is 27 taps, so the value became a tap target that opens §7.5’s cents-first pad. The affordance is the ground, not the figure: violet-tint says pressable (rule 1 — violet is action, and §7.19 already means "pressable" with a violet-tint ground), while the figure stays ink and rule 3 is untouched. Measured: ink on violet-tint is 14.7:1 light and 15.3:1 dark; the §3.4 cents, demoted to ink-dim, are 4.5:1 light and 4.7:1 dark — both AA, and the tightest pair in §8’s table. Past the ceiling the slot takes §7.4’s critical border and the row’s sub-line carries the failure’s own sentence; neither typing nor the plus is ever clamped.',
+    ),
     spentOutMeter: note('full-solid', 'Decided 2026-09-21: a pocket funded and spent to exactly zero fills its meter to 100% in critical, solid. §7.14 only ever drew the share remaining, which left R0,00 as an empty track — and an empty track is the unfunded state, so "all gone" read as "never touched". Solid rather than the overspent hatch: full width and critical are now shared by both, and the hatch is what still separates spent-out from over. Unfunded draws no meter at all, so all three stay distinct.'),
   },
 };

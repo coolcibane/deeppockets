@@ -11,10 +11,12 @@ import {
   amountFor,
   applyTo,
   availableIn,
+  ceilingFor,
   draftFrom,
   entriesFrom,
   fromLastMonth,
   isDirty,
+  overshootFailure,
   splitEvenlyDraft,
   withAmount,
 } from './allocationDraft';
@@ -259,5 +261,105 @@ describe('BR-09 still applies to a draft', () => {
     });
 
     expect(validation.has('tooManyPockets')).toBe(true);
+  });
+});
+
+describe('the ceiling a typed figure is judged against', () => {
+  const available = availableIn(ALLOWANCE, POCKETS);
+
+  /** What the screen would report for a draft, from the rule the save uses. */
+  function br01(draft: ReturnType<typeof draftFrom>) {
+    return validateAllocation({
+      allowanceTotal: ALLOWANCE,
+      pockets: applyTo(POCKETS, draft),
+    });
+  }
+
+  it('is what is left once every other pocket has been paid', () => {
+    const draft = draftFrom(POCKETS);
+
+    // R6 400 allowance + R100 carried in, less rent R2 800 and social R600.
+    expect(ceilingFor(POCKETS, draft, available, POCKETS[1])).toEqual(Money.rands(3100));
+  });
+
+  it('moves as the other pockets move', () => {
+    const draft = withAmount(draftFrom(POCKETS), 'tpl-rent', Money.rands(3000));
+
+    expect(ceilingFor(POCKETS, draft, available, POCKETS[1])).toEqual(Money.rands(2900));
+  });
+
+  it('is the figure that makes the split add up exactly', () => {
+    const draft = draftFrom(POCKETS);
+    const ceiling = ceilingFor(POCKETS, draft, available, POCKETS[2]);
+    const exact = withAmount(draft, 'tpl-social', ceiling);
+
+    expect(br01(exact).isValid).toBe(true);
+    expect(br01(exact).unallocated).toEqual(Money.zero);
+  });
+
+  it('breaks BR-01 at the first cent past it, and not before', () => {
+    const draft = draftFrom(POCKETS);
+    const ceiling = ceilingFor(POCKETS, draft, available, POCKETS[2]);
+
+    expect(br01(withAmount(draft, 'tpl-social', ceiling)).isValid).toBe(true);
+    expect(
+      br01(withAmount(draft, 'tpl-social', ceiling.add(new Money(1)))).has('exceedsAllowance')
+    ).toBe(true);
+  });
+
+  it('goes negative rather than flooring, so the row and the bar name one number', () => {
+    // Rent alone already eats the lot; social's ceiling is past zero.
+    const draft = withAmount(draftFrom(POCKETS), 'tpl-rent', Money.rands(7000));
+    const ceiling = ceilingFor(POCKETS, draft, available, POCKETS[2]);
+
+    expect(ceiling.isNegative).toBe(true);
+
+    const amount = amountFor(draft, POCKETS[2]);
+    const failure = overshootFailure(amount, ceiling);
+    expect(failure?.amount).toEqual(br01(draft).unallocated.abs);
+  });
+});
+
+describe('a figure that was typed and a figure that was stepped', () => {
+  const available = availableIn(ALLOWANCE, POCKETS);
+
+  it('are the same figure, and are refused in the same words', () => {
+    const base = draftFrom(POCKETS);
+    const ceiling = ceilingFor(POCKETS, base, available, POCKETS[2]);
+    const over = ceiling.add(Money.rands(50));
+
+    // R50 is one press of the plus; it is also five digits on the pad.
+    const stepped = withAmount(base, 'tpl-social', over);
+    const typed = withAmount(base, 'tpl-social', new Money(over.cents));
+
+    expect(amountFor(typed, POCKETS[2])).toEqual(amountFor(stepped, POCKETS[2]));
+
+    const fromStep = overshootFailure(amountFor(stepped, POCKETS[2]), ceiling);
+    const fromPad = overshootFailure(amountFor(typed, POCKETS[2]), ceiling);
+    expect(fromPad?.message).toEqual(fromStep?.message);
+    // `AllocationFailure` words it through `Money.format`, which is the
+    // domain's rand string — not §3.3's display format with its thin space.
+    expect(fromPad?.message).toEqual('That is R50,00 more than you have.');
+  });
+
+  it('is not clamped on the way in — the draft keeps what was asked for', () => {
+    const base = draftFrom(POCKETS);
+    const ceiling = ceilingFor(POCKETS, base, available, POCKETS[2]);
+    const over = ceiling.add(Money.rands(400));
+    const draft = withAmount(base, 'tpl-social', over);
+
+    expect(amountFor(draft, POCKETS[2])).toEqual(over);
+    expect(
+      validateAllocation({ allowanceTotal: ALLOWANCE, pockets: applyTo(POCKETS, draft) }).isValid
+    ).toBe(false);
+  });
+
+  it('says nothing at all while the figure is inside the ceiling', () => {
+    const base = draftFrom(POCKETS);
+    const ceiling = ceilingFor(POCKETS, base, available, POCKETS[2]);
+
+    expect(overshootFailure(ceiling, ceiling)).toBeNull();
+    expect(overshootFailure(ceiling.subtract(new Money(1)), ceiling)).toBeNull();
+    expect(overshootFailure(Money.zero, ceiling)).toBeNull();
   });
 });

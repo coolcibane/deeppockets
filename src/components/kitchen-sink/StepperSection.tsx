@@ -11,6 +11,7 @@ export function StepperSection() {
   const [money, setMoney] = useState(50000);
   const [count, setCount] = useState(2);
   const [allocated, setAllocated] = useState(145000);
+  const [typed, setTyped] = useState(27000);
   const left = BUDGET_CENTS - allocated;
 
   return (
@@ -48,6 +49,32 @@ export function StepperSection() {
             </>
           )}
         </RowFrame>
+      </Demo>
+
+      <Demo
+        state="Editable value · tap the figure"
+        note="Violet-tint ground says pressable; the figure stays ink. Opens §7.5's cents-first pad — digits fill from the right. Dismissing the keyboard commits."
+      >
+        <Stepper
+          kind="money"
+          value={typed}
+          onChange={setTyped}
+          editable
+          label="Groceries"
+          reserveCents={BUDGET_CENTS}
+        />
+      </Demo>
+
+      <Demo state="Editing" note="2px violet border and caret, as §7.4's field. The slot reserves its widest figure, so nothing moves when the keyboard comes up.">
+        <Stepper kind="money" value={27000} editable label="Groceries" reserveCents={BUDGET_CENTS} forceFocused />
+      </Demo>
+
+      <Demo
+        state="Past the ceiling"
+        note="Critical border, figure still ink, no clamp. The sentence belongs to the owning screen — on Allocate it takes the row's sub-line."
+      >
+        <Stepper kind="money" value={175000} editable label="Groceries" reserveCents={BUDGET_CENTS} error />
+        <Stepper kind="money" value={175000} editable label="Groceries" reserveCents={BUDGET_CENTS} error forceFocused />
       </Demo>
 
       <Demo state="No stepper" note="A fixed row — a debit order — shows its figure and nothing to press.">

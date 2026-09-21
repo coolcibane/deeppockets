@@ -31,7 +31,11 @@
 
 import { Money } from '../../domain/money';
 import { Pocket } from '../../domain/models/pocket';
-import { splitEvenly } from '../../domain/rules/allocation';
+import {
+  AllocationFailure,
+  AllocationFailureReason,
+  splitEvenly,
+} from '../../domain/rules/allocation';
 
 /** What each pocket is being given, keyed by template. */
 export type AllocationDraft = ReadonlyMap<string, Money>;
@@ -149,6 +153,52 @@ export function entriesFrom(
     templateId: pocket.templateId,
     amount: amountFor(draft, pocket),
   }));
+}
+
+/**
+ * The most this pocket can hold before BR-01 fails, given the rest of the draft.
+ *
+ * The whole allowance plus carry-in, less what every *other* pocket is being
+ * given. Deliberately not floored at zero: once the other pockets alone are
+ * past the available money the ceiling is negative, and a negative ceiling is
+ * the honest figure. Flooring it would make `amount - ceiling` smaller than
+ * the shortfall the docked bar reports, and a row that names a different
+ * number from the bar above it is a row nobody can act on.
+ *
+ * The identity that matters, and the one the tests pin: for any pocket,
+ * `amount > ceiling` exactly when `validateAllocation` raises
+ * `exceedsAllowance`, and `amount - ceiling` is exactly that failure's
+ * `amount`. So the ceiling is not a second copy of BR-01 — it is BR-01, read
+ * one pocket at a time.
+ */
+export function ceilingFor(
+  pockets: readonly Pocket[],
+  draft: AllocationDraft,
+  available: Money,
+  pocket: Pocket
+): Money {
+  const elsewhere = Money.sum(
+    pockets
+      .filter((other) => other.templateId !== pocket.templateId)
+      .map((other) => amountFor(draft, other))
+  );
+  return available.subtract(elsewhere);
+}
+
+/**
+ * The sentence a pocket past its ceiling owes the student, or null.
+ *
+ * `AllocationFailure` writes it, exactly as it does for the screen's alert and
+ * for the refused save. A stepper held past the total and a figure typed past
+ * it produce the same failure, with the same amount in it, because both arrive
+ * here as nothing more than a number.
+ */
+export function overshootFailure(amount: Money, ceiling: Money): AllocationFailure | null {
+  if (!amount.gt(ceiling)) return null;
+  return new AllocationFailure({
+    reason: AllocationFailureReason.exceedsAllowance,
+    amount: amount.subtract(ceiling),
+  });
 }
 
 /**

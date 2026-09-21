@@ -473,7 +473,7 @@ The height is fixed, so the 1px hairline can become a 2px `violet` focus border 
 
 ### 7.6 Stepper
 
-**Anatomy** — two `control-sm` 36 buttons in a `sunken` `radius-pill` track with the value between them at `body` 600 `ink`, numeric. Standalone steppers use `control-md` 44 buttons; `control-sm` is legal only inside a `row` 68 that carries the tap target itself.
+**Anatomy** — two `control-sm` 36 buttons in a `sunken` `radius-pill` track with the value between them at `body` 600 `ink`, numeric. Standalone steppers use `control-md` 44 buttons; `control-sm` is legal only inside a `row` 68 that carries the tap target itself. The value is read-only unless the owning screen makes it editable — see below.
 
 **Asymmetry is deliberate:** plus is filled `violet`, minus is `violet-tint` with a `violet` glyph. Adding is the intended act; removing is available but not advertised.
 
@@ -484,12 +484,25 @@ The height is fixed, so the 1px hairline can become a 2px `violet` focus border 
 | at zero | minus disabled: `sunken` fill, `ink-dim` glyph. Greyed in place, never removed |
 | disabled | both greyed in place; a `meta` line explains why |
 | no stepper | a fixed row (a debit order) shows its figure and nothing to press |
+| editable (rest) | the figure takes a `violet-tint` ground at `radius-chip` 12, full track height. **The figure stays `ink`** |
+| editing | 2px `violet` border on that ground, violet caret at the right edge, digit pad up. Padding absorbs the border |
+| past the ceiling | border → `critical`, at hairline weight or 2px while editing. **The figure stays `ink`**; the sentence belongs to the owning screen |
 
 **Repeat:** `hold-delay` 400ms before the first repeat, then one step every 90ms, constant — no acceleration, because money must stay countable while it runs. Release stops on the current value; there is no settle animation.
 
 **Step size:** `step-money` = R50 per press when the stepper carries money, 1 per press when it carries a count. A hold crosses R1 000 in 1.8s.
 
+**The figure can be typed.** R50 a press is four presses to move R200 and twenty-seven to move R1 350, which is not a control a student uses twice. So where the owning screen expects an amount rather than a nudge, the figure between the buttons is a tap target: it opens §7.5's cents-first pad, and the buttons stay for nudging.
+
+The affordance is the ground, not the figure. A `violet-tint` slot says pressable — rule 1, violet is action, and §7.19 already means exactly this by a violet-tint ground — while the figure itself stays `ink`, so the reason this section gives for keeping the numeral ink under a held button is not broken by making the numeral pressable. `radius-chip` 12, not the track's pill, because the slot is a field and must not read as a third button between the two it sits between. Measured on the tint: `ink` 14.7:1 light and 15.3:1 dark; §3.4's cents, demoted to `ink-dim`, 4.5:1 and 4.7:1 — both AA, and the tightest pair in §8's table.
+
+**The slot reserves its width.** Cents fill from the right, so an amount gains a digit at a time and a slot sized to its own content would widen between one keystroke and the next, walking the minus button leftwards under the thumb aiming at it. The slot is therefore sized to the largest figure the owning screen says it may hold, and the caret keeps its width whether or not it is drawn. Nothing moves between display and edit, in either direction.
+
+**Dismissing the keyboard commits.** There is no separate pending value and no confirm: every digit is already the value, so whatever is on screen is what is held. Closing the keyboard only ends the edit.
+
 **Ceiling — report, not prevent.** The plus stays live past the total; the owning screen states the overshoot ("Left to allocate −R50,00" plus a `critical` "Over by R50,00" line). Consistent with the Shop cap and the spend override, both of which report rather than block.
+
+A typed figure is under that same rule and is never clamped either. Past the ceiling the slot takes §7.4's error border in `critical` and the owning screen names the shortfall in its own words — on Allocate, in the row's sub-line, which is drawn whatever happens and so costs no height. Where several rows are over the same total by the same amount, only the row the student last moved reports: the others are equally true and equally useless, and the docked bar is already stating the split as a whole. The mark stays after the thumb lifts, because a figure that stops being marked on release reads as a figure that was accepted.
 
 ### 7.7 Bottom sheet
 
@@ -677,7 +690,7 @@ These four are built entirely from values above and have no bespoke number. They
 
 ## 8. Accessibility
 
-**44pt floor.** Every tappable element is at least 44 × 44, measured on the hit box rather than the paint. Where the paint is smaller than 44 the target is expanded with `hitSlop`, and the cases to test are: header back arrow (20px glyph in a 36px box inside a 56px header), `control-sm` chips and stepper buttons (36px paint inside a `row` 68 or a 44+ bar), switch (32px track inside a `row` 68), checkbox and radio circle (24px paint), day-picker cell (44 exactly — no shrinking), tab slots (56 tall, width = screen ÷ 5), keypad keys (56), and the sheet grabber (drag works on the whole header area, not the 4px bar).
+**44pt floor.** Every tappable element is at least 44 × 44, measured on the hit box rather than the paint. Where the paint is smaller than 44 the target is expanded with `hitSlop`, and the cases to test are: header back arrow (20px glyph in a 36px box inside a 56px header), `control-sm` chips and stepper buttons (36px paint inside a `row` 68 or a 44+ bar), an editable stepper value (the slot is the track's height, expanded with the same `hitSlop` as the buttons either side), switch (32px track inside a `row` 68), checkbox and radio circle (24px paint), day-picker cell (44 exactly — no shrinking), tab slots (56 tall, width = screen ÷ 5), keypad keys (56), and the sheet grabber (drag works on the whole header area, not the 4px bar).
 
 **AA pairs — measured, light theme**
 
@@ -689,12 +702,14 @@ These four are built entirely from values above and have no bespoke number. They
 | `violet` / `paper` | 7.7 |
 | `paper` / `violet` button | 8.2 |
 | `violet-ink` / `violet-tint` | 9.0 |
+| `ink` / `violet-tint` | 14.7 |
+| `ink-dim` / `violet-tint` | 4.5 |
 | `caution` / `paper` | 5.3 |
 | `critical` / `paper` | 7.1 |
 | `ink-on-hero` / `surface-hero` | 15.4 |
 | `ink-on-dark-dim` / `surface-hero` | 7.0 |
 
-Dark theme: `ink` 18.0, `ink-mute` 10.3, `ink-dim` 5.4, `violet` 9.3 — every value legal in both modes, and every ramp hue ≥ 4.5:1 for its glyph. `#8A8375` (3.5:1) and `#8D8574` (3.6:1) are not text colours anywhere. Nothing relies on alpha-muted or mixed ink.
+Dark theme: `ink` 18.0, `ink-mute` 10.3, `ink-dim` 5.4, `violet` 9.3, and on `violet-tint` `ink` 15.3 and `ink-dim` 4.7 — every value legal in both modes, and every ramp hue ≥ 4.5:1 for its glyph. `#8A8375` (3.5:1) and `#8D8574` (3.6:1) are not text colours anywhere. Nothing relies on alpha-muted or mixed ink.
 
 **Health without colour.** Each state carries three independent tells — hue, fill pattern, and a word or glyph:
 

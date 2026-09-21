@@ -3,6 +3,7 @@ export * from './Avatar';
 export * from './BottomSheet';
 export * from './Button';
 export * from './CapPill';
+export * from './CentsInput';
 export * from './Checkbox';
 export * from './CircularIconButton';
 export * from './DayPicker';

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { layout } from '../derived';
 import { useErrorShake } from '../motion/useErrorShake';
 import { useTheme } from '../ThemeProvider';
-import { formatMoneyParts, spokenMoney, stepBelow } from '../tokens/typography';
+import { formatMoneyParts, stepBelow } from '../tokens/typography';
 import { Button } from './Button';
+import { CentsInput, type CentsInputHandle } from './CentsInput';
 import { Text } from './Text';
 import { FieldFrame } from './TextField';
 
@@ -39,7 +40,7 @@ export function AmountField({
 }: AmountFieldProps) {
   const theme = useTheme();
   const { color } = theme;
-  const input = useRef<TextInput>(null);
+  const input = useRef<CentsInputHandle>(null);
   const [hasFocus, setHasFocus] = useState(false);
   const focused = hasFocus || forceFocused;
   const { trigger, shakeStyle, messageStyle } = useErrorShake();
@@ -83,16 +84,13 @@ export function AmountField({
           />
         ) : null}
       </Pressable>
-      <TextInput
+      <CentsInput
         ref={input}
-        value={valueCents > 0 ? String(valueCents) : ''}
-        onChangeText={(text) => onChangeCents?.(Number(text.replace(/\D/g, '') || '0'))}
-        keyboardType="number-pad"
+        label={label}
+        valueCents={valueCents}
+        onChangeCents={onChangeCents}
         onFocus={() => setHasFocus(true)}
         onBlur={() => setHasFocus(false)}
-        caretHidden
-        accessibilityLabel={`${label}, ${spokenMoney(valueCents)}`}
-        style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
       />
       {onMax ? <Button tier="quiet" size="sm" label="Max" onPress={onMax} /> : null}
     </FieldFrame>

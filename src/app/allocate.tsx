@@ -25,6 +25,12 @@
  * failure's own sentence, which `AllocationFailure.message` owns so that the
  * screen and the write say the same thing.
  *
+ * A typed figure is under exactly that rule. `ceilingFor` is BR-01 read one
+ * pocket at a time, off the same draft `validateAllocation` judges, so a
+ * figure that arrives from the pad and a figure a held plus walked to the same
+ * place are over by the same amount and say so in the same words. Neither is
+ * clamped: the row reports and the save refuses, as §7.6 asks.
+ *
  * # The docked slot
  *
  * §7.1 gives it one occupant: the live total, which carries `Save` in its own
@@ -41,6 +47,7 @@ import {
   amountFor,
   applyTo,
   availableIn,
+  ceilingFor,
   draftFrom,
   entriesFrom,
   fromLastMonth,
@@ -161,6 +168,19 @@ function Split({
   const [refused, setRefused] = useState(0);
 
   /**
+   * The pocket the student last moved, and so the one row that reports an
+   * overshoot. Past the total every row is over its own ceiling by the same
+   * amount, and ten copies of one sentence name no figure to change.
+   *
+   * It survives letting go of the stepper and dismissing the keyboard, because
+   * a figure that stops being marked the moment a thumb lifts reads as a
+   * figure that was accepted. The three shortcuts below clear it: they move
+   * every pocket at once, so there is no row to point at, and "Use last month"
+   * is allowed to overshoot on purpose.
+   */
+  const [touched, setTouched] = useState<string | null>(null);
+
+  /**
    * Last period's split, read once. Null means this is the first month, which
    * is the ordinary case rather than a failure — the shortcut greys out and
    * says so (§7.6), instead of vanishing.
@@ -245,6 +265,7 @@ function Split({
         entries: entriesFrom(pockets, written.previous),
       });
       setDraft(written.previous);
+      setTouched(null);
       setWritten({ status: 'none' });
       onSaved();
     } catch (error) {
@@ -305,7 +326,10 @@ function Split({
           <Button
             label="Split evenly"
             tier="secondary"
-            onPress={() => setDraft(splitEvenlyDraft(pockets, available))}
+            onPress={() => {
+              setDraft(splitEvenlyDraft(pockets, available));
+              setTouched(null);
+            }}
           />
         </View>
         <View style={{ flex: 1 }}>
@@ -313,7 +337,11 @@ function Split({
             label="Use last month"
             tier="secondary"
             disabled={lastMonth === null}
-            onPress={() => lastMonth && setDraft(fromLastMonth(pockets, lastMonth))}
+            onPress={() => {
+              if (!lastMonth) return;
+              setDraft(fromLastMonth(pockets, lastMonth));
+              setTouched(null);
+            }}
           />
         </View>
       </View>
@@ -330,7 +358,12 @@ function Split({
           key={pocket.templateId}
           pocket={pocket}
           amount={amountFor(draft, pocket)}
-          onChange={(next) => setDraft(withAmount(draft, pocket.templateId, next))}
+          ceiling={ceilingFor(pockets, draft, available, pocket)}
+          reportCeiling={touched === pocket.templateId}
+          onChange={(next) => {
+            setDraft(withAmount(draft, pocket.templateId, next));
+            setTouched(pocket.templateId);
+          }}
         />
       ))}
     </ScreenShell>
