@@ -137,6 +137,24 @@ a bundle, and with seven phones on seven publish states that matters.
 | `expo-updates` API (`Updates.updateId`, `.channel`) | **Returns `null`.** See below |
 | Skia, `expo-glass-effect` | Present in `package.json`, unused. See below |
 | Web | **Not a target.** Dropped from `platforms`. See below |
+| Expo Go's floating dev button | **Expo Go's, not ours.** See below |
+
+### The floating gear over the content is Expo Go's
+
+Expo Go draws its own small floating launcher over whatever the app renders.
+It is most obvious on the placeholder screens — pocket detail, Log spend, the
+override gate — because those are a centred `NothingState` with empty space
+around it, so there is nothing for it to sit against.
+
+**It is not in the bundle and no app code draws it.** The icon set in
+`src/theme/primitives/Icon.tsx` has no gear, cog or sliders glyph, and no
+screen passes a `headerAccessory`. Reported once as a defect on those three
+screens, and worth writing down so the next person does not go looking for it
+in `ScreenShell` as well.
+
+Testers see it too, because Phase 1 distributes through Expo Go — it is the
+client's chrome, not the publish's. It goes when Phase 2 produces a
+development or production build, and not before.
 
 ### Why Settings still shows an update ID
 
