@@ -285,6 +285,16 @@ Cents are always demoted, never dropped, and always `ink-dim`.
 
 Icon set is Lucide, stroke width 2.15 at ≤ 22px and 2.0 above, round caps and joins, rendered through `react-native-svg`.
 
+**Two glyph systems: identity and navigation never share a family.** A tab and a pocket may show the same object — a house, a basket — and when both are on screen they must not read as the same thing. So the object can repeat, but the family never does:
+
+| System | Family | Drawn | Where |
+| --- | --- | --- | --- |
+| Identity | Lucide — the 28 glyphs of §7.14 | outline, stroke rule above, inside a hue disc | a pocket, and only a pocket |
+| Navigation | Phosphor, fill weight | solid, no stroke, on no ground | tab bar slots, and only there |
+| Interface | Lucide — everything else (chevrons, alerts, check, plus) | outline, stroke rule above | controls and messages |
+
+Never draw an identity glyph filled, never draw a navigation glyph in outline, and never put a navigation glyph on a disc. A new pocket glyph appends to §7.14 in Lucide; a new navigation glyph comes from Phosphor's fill weight. Navigation glyphs are sized on the same `glyph-*` steps as everything else.
+
 ---
 
 ## 5. Elevation
@@ -549,7 +559,9 @@ One spec for every chip in the app. There is no ink-filled chip and no sunken un
 
 **Anatomy** — `chrome` 56, `raised`, `hairline` top, no shadow. Four fixed slots — **Home · Shop · Lists · Profile** — around one centre action: a `violet` filled disc with a `paper` plus glyph, which is Log spend and is reachable from every screen. The disc is a plain circle on the island: no shadow, no overhang.
 
-Each slot: `glyph-lg` 20 above `caption` 10/13. Active is `violet` glyph and label at weight 600; inactive is `ink-dim` at 500.
+Each slot: a navigation glyph (§4.3 — Phosphor fill, never the outline identity glyph of the same object) at `glyph-lg` 20 above `caption` 10/13. Active is `violet` glyph and label at weight 600; inactive is `ink-dim` at 500.
+
+**A slot is sized for its active label, not its inactive one.** The two weights are not the same width — SemiBold is wider than Medium — so a slot measured while unselected is too narrow for the label it has to hold when selected, and the label wraps inside a 56pt bar. One line, no wrap and no truncation, at 360dp, for all four. *Added 2026-09-21, after `Profile` shipped reading `Profil / e`.*
 
 **States** — active · inactive · pressed (`ink` glyph, no ground) · replaced (while a toast shows, the island's footprint is the toast's; the bar returns when it expires).
 
@@ -568,7 +580,7 @@ A pocket is a **hue disc plus a meter**, never a hue behind text (light mode).
 - **Zero draws nothing.** "Almost gone", "spent out" and "never funded" must stay visibly different: the first has a sliver of fill and the warning glyph, the second an empty track and the critical glyph, the third no meter at all.
 - Overspent draws a full-width 45° `critical` hatch, never a bar wider than its track.
 
-**Identity contract — frozen, append-only.** Index 0–27, indexed the same way as the hue ramp; a new pocket type takes index 28 and the next hue by modulo, so a returning student's pockets never change colour or glyph.
+**Identity contract — frozen, append-only.** These glyphs are always Lucide outline inside a hue disc, and never navigation (§4.3). Index 0–27, indexed the same way as the hue ramp; a new pocket type takes index 28 and the next hue by modulo, so a returning student's pockets never change colour or glyph.
 
 ```
  0 shopping-basket   7 spray-can        14 zap             21 dumbbell

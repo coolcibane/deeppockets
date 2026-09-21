@@ -7,6 +7,7 @@ import {
   Icon,
   Meter,
   Money,
+  NavGlyph,
   POCKET_IDENTITY,
   PocketDisc,
   Text,
@@ -68,6 +69,24 @@ export function FoundationsSection() {
           {POCKET_IDENTITY.map((icon, index) => (
             <PocketDisc key={icon} hue={pocketIdentity(index).hue} icon={icon} />
           ))}
+        </Wrap>
+      </Demo>
+
+      <Demo
+        state="Two glyph systems (§4.3)"
+        note="The same four objects. Identity: Lucide outline on a hue disc. Navigation: Phosphor fill on no ground. When both are on screen they must never read as the same thing."
+      >
+        <Wrap>
+          <PocketDisc hue={pocketIdentity(13).hue} icon="house" />
+          <PocketDisc hue={pocketIdentity(0).hue} icon="shopping-basket" />
+          <PocketDisc hue={pocketIdentity(11).hue} icon="pencil" />
+          <PocketDisc hue={pocketIdentity(12).hue} icon="graduation-cap" />
+        </Wrap>
+        <Wrap>
+          <NavGlyph name="house" size="lg" color={theme.color.violet} />
+          <NavGlyph name="basket" size="lg" color={theme.color.inkDim} />
+          <NavGlyph name="pencil-simple" size="lg" color={theme.color.inkDim} />
+          <NavGlyph name="graduation-cap" size="lg" color={theme.color.inkDim} />
         </Wrap>
       </Demo>
 

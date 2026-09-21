@@ -90,8 +90,8 @@ export const derived = {
     dockedBarRadius: note(radius.none, 'The island’s radius is never given; §7.13 describes a bar with a hairline top.'),
     tabCentreDisc: note(size.controlMd, 'Centre-action disc size unspecified; the tap-target floor, so it needs no hitSlop. Pressed follows the primary button.'),
     tabIcons: note(
-      { home: 'house', shop: 'shopping-basket', lists: 'pencil', profile: 'graduation-cap' },
-      'The doc names the slots, not their glyphs; picked from the §7.14 identity set, as asked 2026-09-15. Lists is pencil ("write a list"); Profile is graduation-cap, because the person is a student. Each glyph is also a pocket identity — the label under it is what tells them apart.',
+      { home: 'house', shop: 'basket', lists: 'pencil-simple', profile: 'graduation-cap' },
+      'The doc names the slots and (§4.3) the family, not the glyphs. The objects were picked 2026-09-15 — Lists a pencil ("write a list"), Profile a graduation cap because the person is a student — and are drawn as Phosphor fill so they cannot be mistaken for the same objects in the pocket identity set. pencil-simple, the plainer of Phosphor’s two pencils, which was checked rendered at 20 in both themes.',
     ),
     rowHealthGlyph: note('sm', 'That a pocket row shows its health glyph beside the meter was decided 2026-09-15 (§8); its size was not. glyph-sm, the step beside a meta line — the meter is 6 tall, so nothing larger sits level with it.'),
     rowHealthGlyphGap: note(spacing.space1, 'Health glyph → meter: "icon-to-label".'),

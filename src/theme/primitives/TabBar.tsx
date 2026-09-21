@@ -4,7 +4,8 @@ import Animated from 'react-native-reanimated';
 import { layout } from '../derived';
 import { useTabCrossfade } from '../motion/useTabCrossfade';
 import { useTheme } from '../ThemeProvider';
-import { Icon, type IconName } from './Icon';
+import { Icon } from './Icon';
+import { NavGlyph, type NavGlyphName } from './NavGlyph';
 import { EdgeLight } from './Surface';
 import { Text } from './Text';
 
@@ -83,13 +84,35 @@ export function TabBar({ active, onChange, onLogSpend, forcePressed }: TabBarPro
 
 interface TabSlotProps {
   label: string;
-  icon: IconName;
+  icon: NavGlyphName;
   active: boolean;
   forcePressed: boolean;
   onPress: () => void;
 }
 
-/** Behaviour 5: a dim copy and a violet copy of the same slot, crossfaded — colour changes without repainting the bar. */
+/**
+ * Behaviour 5: a dim copy and a violet copy of the same slot, crossfaded —
+ * colour changes without repainting the bar.
+ *
+ * # Which copy is in flow, and why it matters
+ *
+ * The two copies are stacked, so one of them sizes the box and the other is
+ * absolutely positioned inside it. That choice is not cosmetic: an absolute
+ * child is `left: 0, right: 0` of the box, so it gets exactly the width the
+ * other copy asked for.
+ *
+ * The selected copy is caption 600 and the unselected one caption 500, and
+ * Archivo SemiBold is wider than Archivo Medium. With the *unselected* copy in
+ * flow — which is how this was built — every slot was measured at 500 and the
+ * selected label was then squeezed into it: "Profile" broke to "Profil / e",
+ * "Home" to "Hom / e". The slot has to be sized for the wider of the two, so
+ * the selected copy is the one in flow.
+ *
+ * `numberOfLines` then holds the guarantee rather than relying on that
+ * argument staying true — if a label, a type step or a font scale ever makes
+ * the text too wide for its fifth of the bar, it must not become two lines in
+ * a 56pt bar.
+ */
 function TabSlot({ label, icon, active, forcePressed, onPress }: TabSlotProps) {
   const theme = useTheme();
   const { color } = theme;
@@ -97,8 +120,8 @@ function TabSlot({ label, icon, active, forcePressed, onPress }: TabSlotProps) {
 
   const copy = (ink: string, weight: 500 | 600) => (
     <View style={{ alignItems: 'center' }}>
-      <Icon name={icon} size="lg" color={ink} />
-      <Text variant="caption" weight={weight} color={ink}>
+      <NavGlyph name={icon} size="lg" color={ink} />
+      <Text variant="caption" weight={weight} color={ink} numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -117,9 +140,10 @@ function TabSlot({ label, icon, active, forcePressed, onPress }: TabSlotProps) {
         const down = pressed || forcePressed;
         return (
           <View>
-            <Animated.View style={inactiveStyle}>{copy(down ? color.ink : color.inkDim, 500)}</Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, activeStyle]}>
-              {copy(down ? color.ink : color.violet, 600)}
+            {/* In flow, so the box is the selected label's width. */}
+            <Animated.View style={activeStyle}>{copy(down ? color.ink : color.violet, 600)}</Animated.View>
+            <Animated.View style={[StyleSheet.absoluteFill, inactiveStyle]}>
+              {copy(down ? color.ink : color.inkDim, 500)}
             </Animated.View>
           </View>
         );

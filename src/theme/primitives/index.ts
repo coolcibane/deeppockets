@@ -13,6 +13,7 @@ export * from './InlineAlert';
 export * from './ListRow';
 export * from './Meter';
 export * from './Money';
+export * from './NavGlyph';
 export * from './NothingState';
 export * from './OnboardingProgress';
 export * from './PinEntry';
