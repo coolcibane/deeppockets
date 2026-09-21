@@ -12,10 +12,24 @@
  * empty for every tester. Onboarding is what fixes that, and this is what
  * onboarding writes through.
  *
- * Synchronous, matching the driver, and every multi-row write is inside one
+ * Synchronous, matching the driver, and every write is inside one
  * `db.transaction` — the same discipline as `ledger.ts`. A half-written budget
  * is worse than none: an allowance with no pockets draws an empty month the
  * student cannot fix from any screen.
+ *
+ * # Why each one comes in two halves
+ *
+ * Every write here exists as `fooIn(tx, …)`, which needs to already be inside
+ * a transaction, and `foo(db, …)`, which opens one around it. SQLite has no
+ * nested transactions — a second `BEGIN` is an error, not a savepoint — so a
+ * function that opens its own cannot be called from inside another's.
+ *
+ * Onboarding is what needs this: it writes a student, their pockets, their
+ * allowance and the split across it, and either all of that lands or none of
+ * it does. An allowance written without its pockets would pass the gate that
+ * decides whether onboarding runs, and the student would arrive at an empty
+ * Home with no way back. `ledger.ts` splits `recomputeSpentAmount` from its
+ * callers for the same reason.
  */
 
 import { and, eq, inArray } from 'drizzle-orm';
@@ -80,6 +94,20 @@ export class AllocationRejected extends Error {
  */
 export function createStudent(
   db: Database,
+  options: {
+    userId: string;
+    displayName: string;
+    pinHash: string;
+    biometricEnabled?: boolean;
+    now?: Date;
+  }
+): string {
+  return db.transaction((tx) => createStudentIn(tx, options));
+}
+
+/** @see createStudent */
+export function createStudentIn(
+  tx: Transactor,
   {
     userId,
     displayName,
@@ -103,7 +131,7 @@ export function createStudent(
   }
 
   const at = now.getTime();
-  db.insert(appUser)
+  tx.insert(appUser)
     .values({
       userId,
       displayName: name,
@@ -129,27 +157,34 @@ export function createStudent(
 export function completeOnboarding(
   db: Database,
   userId: string,
+  options: { now?: Date } = {}
+): void {
+  db.transaction((tx) => completeOnboardingIn(tx, userId, options));
+}
+
+/** @see completeOnboarding */
+export function completeOnboardingIn(
+  tx: Transactor,
+  userId: string,
   { now = new Date() }: { now?: Date } = {}
 ): void {
   const at = now.getTime();
-  db.transaction((tx) => {
-    const rows = tx
-      .select({ onboardedAt: appUser.onboardedAt })
-      .from(appUser)
-      .where(eq(appUser.userId, userId))
-      .all();
+  const rows = tx
+    .select({ onboardedAt: appUser.onboardedAt })
+    .from(appUser)
+    .where(eq(appUser.userId, userId))
+    .all();
 
-    const row = rows[0];
-    if (row === undefined) {
-      throw new RangeError(`no student ${userId} to finish onboarding for`);
-    }
-    if (row.onboardedAt !== null) return;
+  const row = rows[0];
+  if (row === undefined) {
+    throw new RangeError(`no student ${userId} to finish onboarding for`);
+  }
+  if (row.onboardedAt !== null) return;
 
-    tx.update(appUser)
-      .set({ onboardedAt: at, syncStatus: SyncStatus.pending, updatedAt: at })
-      .where(eq(appUser.userId, userId))
-      .run();
-  });
+  tx.update(appUser)
+    .set({ onboardedAt: at, syncStatus: SyncStatus.pending, updatedAt: at })
+    .where(eq(appUser.userId, userId))
+    .run();
 }
 
 /**
@@ -199,6 +234,21 @@ export function disbursementDateFor(periodStart: Date, payday: number): Date {
  */
 export function createAllowance(
   db: Database,
+  options: {
+    userId: string;
+    amount: Money;
+    payday: number;
+    asOf?: Date;
+    payoutStatus?: PayoutStatus;
+    source?: AllowanceSource;
+  }
+): string {
+  return db.transaction((tx) => createAllowanceIn(tx, options));
+}
+
+/** @see createAllowance */
+export function createAllowanceIn(
+  tx: Transactor,
   {
     userId,
     amount,
@@ -225,7 +275,7 @@ export function createAllowance(
   const allowanceId = newId();
   const at = asOf.getTime();
 
-  db.insert(allowance)
+  tx.insert(allowance)
     .values({
       allowanceId,
       userId,
@@ -265,6 +315,23 @@ export function createAllowance(
  */
 export function createTemplate(
   db: Database,
+  options: {
+    userId: string;
+    name: string;
+    iconKey?: string;
+    colourIndex: number;
+    isEssential?: boolean;
+    displayOrder?: number;
+    rolloverPolicy?: RolloverPolicy;
+    now?: Date;
+  }
+): string {
+  return db.transaction((tx) => createTemplateIn(tx, options));
+}
+
+/** @see createTemplate */
+export function createTemplateIn(
+  tx: Transactor,
   {
     userId,
     name,
@@ -298,24 +365,22 @@ export function createTemplate(
   const templateId = newId();
   const at = now.getTime();
 
-  db.transaction((tx) => {
-    tx.insert(userPocketTemplate)
-      .values({
-        templateId,
-        userId,
-        name: trimmed,
-        isEssential,
-        colourIndex,
-        iconKey,
-        displayOrder: displayOrder ?? nextDisplayOrder(tx, userId),
-        rolloverPolicy,
-        isActive: true,
-        createdAt: at,
-        syncStatus: SyncStatus.pending,
-        updatedAt: at,
-      })
-      .run();
-  });
+  tx.insert(userPocketTemplate)
+    .values({
+      templateId,
+      userId,
+      name: trimmed,
+      isEssential,
+      colourIndex,
+      iconKey,
+      displayOrder: displayOrder ?? nextDisplayOrder(tx, userId),
+      rolloverPolicy,
+      isActive: true,
+      createdAt: at,
+      syncStatus: SyncStatus.pending,
+      updatedAt: at,
+    })
+    .run();
 
   return templateId;
 }
@@ -356,6 +421,18 @@ export interface AllocationEntry {
  */
 export function saveAllocation(
   db: Database,
+  options: {
+    allowanceId: string;
+    entries: readonly AllocationEntry[];
+    now?: Date;
+  }
+): void {
+  db.transaction((tx) => saveAllocationIn(tx, options));
+}
+
+/** @see saveAllocation */
+export function saveAllocationIn(
+  tx: Transactor,
   {
     allowanceId,
     entries,
@@ -368,7 +445,7 @@ export function saveAllocation(
 ): void {
   const at = now.getTime();
 
-  db.transaction((tx) => {
+  {
     const allowanceRows = tx
       .select({
         amountCents: allowance.amountCents,
@@ -476,5 +553,5 @@ export function saveAllocation(
           .run();
       }
     }
-  });
+  }
 }

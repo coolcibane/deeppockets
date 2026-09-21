@@ -37,6 +37,7 @@ import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { LoginScreen } from '@/components/login-screen';
+import { BudgetGate } from '@/components/onboarding/BudgetGate';
 import { DatabaseProvider } from '@/db/DatabaseProvider';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { initSentry, Sentry } from '@/lib/sentry';
@@ -83,9 +84,16 @@ function RootNavigator() {
   // the app: signing in and out stays possible even if a migration fails, which
   // is the one thing a student could still usefully do. The connection itself
   // belongs to `client.ts` and outlives this component — see the note there.
+  //
+  // `BudgetGate` is inside it because the question it asks is a query, and
+  // outside the stack because onboarding is not a destination: a student with
+  // no allowance has nothing for the tabs to draw, so they get the five steps
+  // instead of a Home that would be empty.
   return (
     <DatabaseProvider fallback={<Ground />}>
-      <AppStack />
+      <BudgetGate fallback={<Ground />}>
+        <AppStack />
+      </BudgetGate>
     </DatabaseProvider>
   );
 }
