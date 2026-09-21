@@ -50,9 +50,13 @@ export interface ThemeColor {
 }
 
 /** Light's hero is an inverted card; dark's sits naked on the ground over a violet meter (§2.6). */
-export type HeroColors =
+export type HeroColors = {
+  /** The hero's own critical ink, for the "Over by" line. Not `color.critical`, which fails on `surface-hero`. */
+  critical: string;
+} & (
   | { kind: 'card'; surface: string; ink: string; dim: string; track: string; fill: 'health' }
-  | { kind: 'naked'; ink: string; dim: string; track: string; fill: 'violet' };
+  | { kind: 'naked'; ink: string; dim: string; track: string; fill: 'violet' }
+);
 
 const motion = { duration, easing, spring, push, component, reduceMotion };
 
@@ -134,8 +138,8 @@ function build(scheme: ColorScheme): Theme {
     scheme,
     color,
     hero: isLight
-      ? { kind: 'card', surface: light.surfaceHero, ink: light.inkOnHero, dim: need('heroDim'), track: light.trackOnHero, fill: 'health' }
-      : { kind: 'naked', ink: dark.ink, dim: need('heroDim'), track: color.track, fill: 'violet' },
+      ? { kind: 'card', surface: light.surfaceHero, ink: light.inkOnHero, dim: need('heroDim'), track: light.trackOnHero, fill: 'health', critical: need('heroCritical') }
+      : { kind: 'naked', ink: dark.ink, dim: need('heroDim'), track: color.track, fill: 'violet', critical: need('heroCritical') },
     shadowSheet: isLight ? light.shadowSheet : null,
     edgeLight: isLight
       ? undefined

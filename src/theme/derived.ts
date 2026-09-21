@@ -43,6 +43,7 @@ export const derived = {
     ringTrack: byScheme(light.violetLine, dark.violetTint, 'Light is §7.3. Dark: needs a tone softer than the violet-ink arc on the violet fill.'),
     onCritical: byScheme(light.paper, dark.void, 'Swipe-panel content on critical ground is unspecified; paper is light’s on-fill ink, void is dark’s darkest.'),
     heroDim: byScheme(light.inkOnDarkDim, dark.inkDim, 'Hero cents and sub-line: §3.4 says ink-dim, which fails on surface-hero, so the hero’s own dim ink stands in. The dark hero sits naked on ground, so plain ink-dim.'),
+    heroCritical: byScheme(dark.critical, dark.critical, 'The hero’s “Over by” line (§7.1, added 2026-09-18). §7.2 draws the row’s in critical, which on light’s surface-hero is 2.4:1 — so, exactly as heroDim does for cents, an existing token stands in: dark’s critical is 5.8:1 there and still reads as the health red. The dark hero sits naked on ground, where dark critical is already the right token at 6.2:1, so both schemes land on the same value.'),
     mutedDiscGlyph: byScheme(light.inkDim, dark.inkDim, 'An unfunded or disabled disc drops to track-pressed (§7.2, §7.4); a paper glyph would vanish there.'),
     switchOffTrack: byScheme(light.trackPressed, dark.void, 'Light is §7.15. Dark: track-pressed and raised land on near-identical steps, so the knob would vanish — the risk §7.15 names.'),
     switchKnob: byScheme(light.raised, dark.lifted, 'Light is §7.15. Dark: see switchOffTrack.'),

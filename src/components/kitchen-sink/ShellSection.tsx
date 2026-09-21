@@ -126,11 +126,12 @@ export function ShellSection() {
 
       <Demo
         state="Hero · over"
-        note="Past the allowance: R0,00 over a full-width critical hatch in light, a full violet meter in dark. §7.1 gives the hero no Over by line of its own, so it shows none."
+        note="Past the allowance: R0,00 over a full-width critical hatch in light, a full violet meter in dark. The Over by line carries the magnitude the hatch cannot, in critical-on-hero — light's critical is 2.4:1 on surface-hero (§7.1)."
       >
         <Hero
           overLabel="Remaining"
           amountCents={0}
+          overspendCents={12040}
           subLine={`of ${formatMoney(300000)} · 9 days to payday`}
           level={1}
           health="critical"

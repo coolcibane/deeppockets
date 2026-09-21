@@ -75,6 +75,8 @@ Two supporting rules that come up constantly:
 | `warning` | `#B02E3A` | 5.9:1 | 3px dash, 1px gap | Warning |
 | `critical` | `#A8140E` | 7.1:1 | 45° hatch, 2px stripes 2px apart | Critical |
 
+`critical-on-hero` is dark's `critical` `#FF4F5A` reused in light, for the hero's `Over by` line only (§7.1). It is not a fifth health colour and never fills a meter.
+
 The pattern is load-bearing: desaturate the four bars and they still rank. At `bar` 6 the dash period halves between caution and warning (8 → 4), because a height difference would not be legible at that size.
 
 **The four states are the domain's, not the screen's.** A pocket's state is derived from what is left of what it started the period with: `healthy` at a quarter or more, `caution` under a quarter, `warning` under a tenth, `critical` with nothing left. Two conditions sit beside the state, because they change what is drawn and not only its colour:
@@ -384,6 +386,10 @@ Incoming screen translates in from the right edge; the outgoing screen travels 3
 **Header:** back arrow at `glyph-lg` 20 in a 36px hit box, optically inset −8px so the glyph aligns to the 16px gutter. Title is `body` 600 `ink`. The hairline exists only when content sits under it — its alpha rides the scroll progress.
 
 **Hero:** `surface-hero` ground, `radius-card` 20, `micro` over-label in `ink-on-dark-dim`, `figure` balance in `ink-on-hero`, `meta` sub-line, meter on `track-on-hero`. It scrolls away over `collapse-distance`; the compact header keeps the balance at `body` 600 + `meta` cents.
+
+**Over.** The hero carries an `Over by …` line, the same one §7.2 gives a pocket row: `meta`, sitting directly under the balance, above the sub-line. Without it the over-hero has only its hatch, which says *that* the month is over and never *by how much* — and magnitude is the part a student can act on. The balance itself still reads `R0,00` in `ink-on-hero` (§9, question 1); no minus glyph enters money.
+
+The line is drawn in `critical-on-hero`, **not** `critical`. Light's `critical` `#A8140E` is 2.4:1 on `surface-hero` and fails AA outright, so the hero substitutes the dark theme's `critical` `#FF4F5A`, which is 5.8:1 there — the same substitution the hero already makes for cents, where `ink-dim` gives way to `ink-on-dark-dim`. The dark hero sits naked on `ground`, where dark `critical` is already the right token at 6.2:1, so both themes land on one value and no new number enters the system.
 
 **Docked slot** — the band above the tab bar. One occupant, and confirm wins: the screen owns it (a live total on Allocate) until a write lands, then the toast takes it for its 6s and the screen's bar returns underneath. They never stack.
 

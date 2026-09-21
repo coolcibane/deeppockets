@@ -5,6 +5,7 @@ import { PocketBuilder, mockupMonth } from '../testing/pocketFixtures';
 import {
   baseOf,
   calculatePocket,
+  calculateTotal,
   fractionOf,
   healthOf,
   isLocked,
@@ -248,5 +249,73 @@ describe('the mockup month', () => {
     expect(healthOf(pockets.get('Printing & books')!)).toBe(PocketHealth.healthy);
     expect(healthOf(pockets.get('Toiletries')!)).toBe(PocketHealth.healthy);
     expect(healthOf(pockets.get('Takeaways & fun')!)).toBe(PocketHealth.healthy);
+  });
+});
+
+describe('calculateTotal — the period as a whole (§7.1 hero)', () => {
+  it('sums the figures and ranks them by the same thresholds', () => {
+    const total = calculateTotal([
+      PocketBuilder.named('Rent').allocatedRands(2800).spentRands(2800).build(),
+      PocketBuilder.named('Groceries').allocatedRands(1400).spentRands(880).build(),
+      PocketBuilder.named('Transport').allocatedRands(600).carriedInRands(200).spentRands(465).build(),
+    ]);
+
+    // Base 5 000, spent 4 145, so 855 left — 17.1%, under a quarter.
+    expect(total.base).toEqual(Money.rands(5000));
+    expect(total.remaining).toEqual(Money.rands(855));
+    expect(total.health).toBe(PocketHealth.caution);
+    expect(total.over).toBe(false);
+    expect(total.unfunded).toBe(false);
+  });
+
+  it('agrees with the rows beneath it at a boundary', () => {
+    // Exactly a quarter left is healthy for a pocket (§2.4); it must be
+    // healthy for the period too, or the hero and its rows would disagree.
+    const pockets = [
+      PocketBuilder.named('A').allocatedRands(1000).spentRands(750).build(),
+      PocketBuilder.named('B').allocatedRands(1000).spentRands(750).build(),
+    ];
+
+    expect(pockets.map(healthOf)).toEqual([PocketHealth.healthy, PocketHealth.healthy]);
+    expect(calculateTotal(pockets).health).toBe(PocketHealth.healthy);
+  });
+
+  it('is over when the period as a whole is, even if only one pocket is', () => {
+    const total = calculateTotal([
+      PocketBuilder.named('Fun').allocatedRands(100).spentRands(400).build(),
+      PocketBuilder.named('Books').allocatedRands(200).spentRands(50).build(),
+    ]);
+
+    expect(total.over).toBe(true);
+    expect(total.overspend).toEqual(Money.rands(150));
+    expect(total.health).toBe(PocketHealth.critical);
+  });
+
+  it('is unfunded before anything has been allocated — the state onboarding leaves', () => {
+    const total = calculateTotal([
+      PocketBuilder.named('Rent').build(),
+      PocketBuilder.named('Groceries').build(),
+    ]);
+
+    expect(total.unfunded).toBe(true);
+    expect(total.level).toBe(0);
+    expect(total.remaining).toEqual(Money.zero);
+  });
+
+  it('holds for a student with no pockets at all', () => {
+    const total = calculateTotal([]);
+
+    expect(total.unfunded).toBe(true);
+    expect(total.base).toEqual(Money.zero);
+    expect(total.over).toBe(false);
+  });
+
+  it('never locks: a period is not something spend is authorised against', () => {
+    const total = calculateTotal([
+      PocketBuilder.named('Data').essential().allocatedRands(350).spentRands(340).build(),
+    ]);
+
+    expect(total.health).toBe(PocketHealth.warning);
+    expect(total.isLocked).toBe(false);
   });
 });

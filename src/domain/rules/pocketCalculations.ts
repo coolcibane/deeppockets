@@ -139,7 +139,17 @@ export function fractionOf(pocket: Pocket): number {
  * apart is `isUnfunded` and `isOver`, which a screen reads alongside this.
  */
 export function healthOf(pocket: Pocket): PocketHealth {
-  const fraction = fractionOf(pocket);
+  return healthOfFraction(fractionOf(pocket));
+}
+
+/**
+ * The thresholds themselves, against a share remaining.
+ *
+ * Extracted from `healthOf` so that the hero can rank a whole period by the
+ * same rule (see `calculateTotal`) without a second copy of these two numbers
+ * existing anywhere.
+ */
+export function healthOfFraction(fraction: number): PocketHealth {
   if (fraction <= 0) return PocketHealth.critical;
   if (fraction < PocketThresholds.warning) return PocketHealth.warning;
   if (fraction < PocketThresholds.caution) return PocketHealth.caution;
@@ -192,6 +202,41 @@ export function calculatePocket(pocket: Pocket): PocketCalculation {
     isLocked: pocket.isEssential && health === PocketHealth.warning,
     over: remaining.isNegative,
     unfunded: base.isZero && pocket.spent.isZero,
+    spentOut: !base.isZero && remaining.isZero,
+  });
+}
+
+/**
+ * The same §2.4 derivation, applied to a whole period instead of one pocket.
+ *
+ * What the Home hero draws. It is the identical rule — `remaining / base`
+ * against the identical two thresholds — with the figures summed first, so the
+ * hero and the rows under it can never rank the month differently from each
+ * other.
+ *
+ * NEW: the design system specifies a meter on the hero (§7.1) and says a
+ * meter's fill colour is derived from its level (§7.14), but the thresholds
+ * were only ever written down per pocket. This adds no number and no
+ * threshold; it reuses both.
+ *
+ * `isLocked` is always false. The warning lock protects one essential pocket
+ * from being spent out (FR5); a period is not a thing spend is authorised
+ * against, so there is nothing here to lock.
+ */
+export function calculateTotal(pockets: readonly Pocket[]): PocketCalculation {
+  const base = Money.sum(pockets.map(baseOf));
+  const remaining = Money.sum(pockets.map(remainingIn));
+  const spent = Money.sum(pockets.map((pocket) => pocket.spent));
+  const fraction = base.isZero ? 0 : remaining.ratioTo(base);
+
+  return new PocketCalculation({
+    base,
+    remaining,
+    fraction,
+    health: healthOfFraction(fraction),
+    isLocked: false,
+    over: remaining.isNegative,
+    unfunded: base.isZero && spent.isZero,
     spentOut: !base.isZero && remaining.isZero,
   });
 }
