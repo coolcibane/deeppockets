@@ -12,8 +12,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useBudgetReload } from '@/components/onboarding/BudgetGate';
+import { clearLocalData } from '@/db/budget';
 import { useDatabase } from '@/db/DatabaseProvider';
-import { clearDemoData, seedDemoMonth } from '@/db/devSeed';
 import { useAuth } from '@/lib/auth';
 import { ScreenShell, SettingRow, Text, useTheme } from '@/theme';
 
@@ -31,6 +32,7 @@ export default function ProfileScreen() {
             // is why back from it landed on Home.
             onPress={() => router.push('/settings')}
           />
+          <StartOverRow />
           {__DEV__ ? <DevRows /> : null}
         </View>
 
@@ -43,22 +45,34 @@ export default function ProfileScreen() {
 }
 
 /**
- * Development only, and not bundled into a tester's experience of the app:
- * `__DEV__` is false in a publish, so these never render.
+ * Starting over.
  *
- * They go with `src/db/devSeed.ts` the day onboarding can write a real month.
+ * Not a development affordance, which is why it is outside `__DEV__`: there is
+ * no server copy of any of this (NFR3), so deleting the local data is the only
+ * way a student can start again — and it is how the empty states and
+ * onboarding are reached on a handset for a demo.
+ *
+ * One delete, cascading from `app_user`. `useBudgetReload` is what makes the
+ * gate look again afterwards: without it this screen would be left sitting
+ * over a database whose rows it has just removed.
  */
-function DevRows() {
+function StartOverRow() {
   const database = useDatabase();
   const { session } = useAuth();
+  const reloadBudget = useBudgetReload();
   const [note, setNote] = useState<string | null>(null);
   const userId = session?.user.id;
 
-  const run = (label: string, action: (id: string) => void) => () => {
-    if (userId === undefined) return setNote('Signed out — nothing to write against.');
+  const clear = () => {
+    if (userId === undefined) {
+      setNote('Signed out — there is nothing here to clear.');
+      return;
+    }
     try {
-      action(userId);
-      setNote(`${label}. Open Home to see it.`);
+      clearLocalData(database, userId);
+      // Sends the student back through onboarding, rather than to a Home whose
+      // pockets have just been deleted underneath it.
+      reloadBudget();
     } catch (error) {
       setNote(error instanceof Error ? error.message : String(error));
     }
@@ -67,22 +81,30 @@ function DevRows() {
   return (
     <>
       <SettingRow
-        label="Kitchen sink"
-        value="Every component, every state"
-        onPress={() => router.push('/kitchen-sink')}
-      />
-      <SettingRow
-        label="Seed a demo month"
-        value="Seven pockets, this period"
-        onPress={run('Seeded', (id) => seedDemoMonth(database, id, session?.user.email ?? 'Student'))}
-      />
-      <SettingRow
         label="Clear all local data"
-        value="Back to the empty states"
-        onPress={run('Cleared', (id) => clearDemoData(database, id))}
+        value="Start over from onboarding"
+        onPress={clear}
       />
       {note !== null ? <DevNote text={note} /> : null}
     </>
+  );
+}
+
+/**
+ * Development only: `__DEV__` is false in a publish, so this never renders.
+ *
+ * `Seed a demo month` and `src/db/devSeed.ts` are gone with it. They existed
+ * because onboarding was built last and nothing else could write an allowance,
+ * so there was no way to see Home in any state but empty. Onboarding writes a
+ * real month now, and a seeded one is a second, lesser path to the same place.
+ */
+function DevRows() {
+  return (
+    <SettingRow
+      label="Kitchen sink"
+      value="Every component, every state"
+      onPress={() => router.push('/kitchen-sink')}
+    />
   );
 }
 

@@ -2,9 +2,9 @@ import { drizzle } from 'drizzle-orm/expo-sqlite/driver';
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 import { describe, expect, it, vi } from 'vitest';
 
-// `devSeed` reaches `client.ts` for `newId`, and that file loads expo-sqlite,
-// which does not exist under Node. A counter is the better id here anyway: the
-// rows are then the same on every run.
+// `onboarding.ts` reaches `client.ts` for `newId`, and that file loads
+// expo-sqlite, which does not exist under Node. A counter is the better id
+// here anyway: the rows are then the same on every run.
 let nextId = 0;
 vi.mock('./client', () => ({
   newId: () => `seeded-${(nextId += 1)}`,
@@ -22,9 +22,10 @@ import {
   type NodeSQLiteClient,
 } from './testing/nodeSqliteClient';
 
-const { seedDemoMonth } = await import('./devSeed');
+const { writeOnboarding } = await import('./onboarding');
 const { currentAllowanceFor, pocketsIn } = await import('./pockets');
-const { mockupMonth } = await import('../domain/testing/pocketFixtures');
+const { Money } = await import('../domain/money');
+const { POCKET_CATALOGUE } = await import('../domain/models/pocketCatalogue');
 
 /**
  * Migrations have to survive a handset that already has data on it.
@@ -201,7 +202,24 @@ describe('a handset upgrading to the current schema', () => {
     await migrate(db, current as never);
     expect(hasColumn(client, 'user_pocket_template', 'icon_key')).toBe(true);
 
-    seedDemoMonth(db, 'user-under-test', 'Naledi');
+    // Onboarding, against the just-upgraded file. This is the whole point of
+    // the test: the first thing a student does after an update is the thing
+    // that writes to the column the update added.
+    const chosen = POCKET_CATALOGUE.slice(0, 5);
+    writeOnboarding(db, {
+      userId: 'user-under-test',
+      displayName: 'Naledi',
+      pinHash: 'sha256-of-a-pin',
+      biometricEnabled: false,
+      pockets: chosen.map((entry) => ({
+        name: entry.name,
+        iconKey: entry.iconKey,
+        colourIndex: entry.colourIndex,
+        essential: entry.essential,
+      })),
+      amount: Money.rands(3000),
+      payday: 25,
+    });
 
     const allowance = currentAllowanceFor(db, 'user-under-test', new Date());
     expect(allowance).not.toBeNull();
@@ -209,10 +227,13 @@ describe('a handset upgrading to the current schema', () => {
 
     const pockets = pocketsIn(db, allowance!.allowanceId);
     expect(pockets.map((pocket) => pocket.name)).toEqual(
-      mockupMonth().map((pocket) => pocket.name)
+      chosen.map((entry) => entry.name)
     );
     // The column 0001 added, on rows written after it ran.
-    for (const pocket of pockets) expect(pocket.iconKey, pocket.name).toBeTruthy();
+    for (const pocket of pockets) {
+      expect(pocket.iconKey, pocket.name).toBeTruthy();
+      expect(pocket.allocated.isPositive, pocket.name).toBe(true);
+    }
 
     client.closeSync();
   });

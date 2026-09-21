@@ -385,6 +385,24 @@ export function createTemplateIn(
   return templateId;
 }
 
+/**
+ * Deletes a student and everything that hangs off them.
+ *
+ * One delete: `allowance`, `user_pocket_template`, `budget_pocket` and
+ * `transaction_record` all cascade from `app_user`, which is why that row is
+ * written first and removed last.
+ *
+ * This is how the empty states and onboarding are reached again on a handset.
+ * It was `clearDemoData` in `devSeed.ts` and is not a development affordance:
+ * there is no server copy of any of this (NFR3), so it is the only way a
+ * student can start over, and Settings will want it under its own words.
+ */
+export function clearLocalData(db: Database, userId: string): void {
+  db.transaction((tx) => {
+    tx.delete(appUser).where(eq(appUser.userId, userId)).run();
+  });
+}
+
 /** One past the highest order this student has used, active or retired. */
 function nextDisplayOrder(tx: Transactor, userId: string): number {
   const rows = tx

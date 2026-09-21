@@ -26,7 +26,7 @@
  * of an allowance and no screen above this one to come back from.
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { useDatabase } from '@/db/DatabaseProvider';
@@ -45,6 +45,25 @@ type Read =
   | { status: 'ready'; allowance: CurrentAllowance | null }
   | { status: 'error'; error: Error };
 
+const ReloadContext = createContext<(() => void) | null>(null);
+
+/**
+ * Asks the gate to look again.
+ *
+ * A screen under the gate that deletes the student's data has just made the
+ * gate's answer wrong, and nothing else would notice: the read runs when this
+ * component renders, and Profile clearing the database does not re-render it.
+ * Calling this is what sends the student back to onboarding rather than
+ * leaving them on a Home whose rows have been deleted underneath it.
+ */
+export function useBudgetReload(): () => void {
+  const reload = useContext(ReloadContext);
+  if (reload === null) {
+    throw new Error('useBudgetReload must be used inside a BudgetGate');
+  }
+  return reload;
+}
+
 export function BudgetGate({ children, fallback = null }: BudgetGateProps) {
   const database = useDatabase();
   const { session } = useAuth();
@@ -52,7 +71,9 @@ export function BudgetGate({ children, fallback = null }: BudgetGateProps) {
 
   // Bumped by `reload`, which is what re-runs the read below.
   const [attempt, setAttempt] = useState(0);
-  const reload = () => setAttempt((count) => count + 1);
+  // Stable, because it goes into a context: an identity that changed every
+  // render would re-render every consumer of it on every render of this one.
+  const reload = useMemo(() => () => setAttempt((count) => count + 1), []);
 
   const state = useMemo<Read>(() => {
     // Signed out mid-read. There is nobody to have an allowance, and starting
@@ -93,7 +114,7 @@ export function BudgetGate({ children, fallback = null }: BudgetGateProps) {
     );
   }
 
-  return <>{children}</>;
+  return <ReloadContext.Provider value={reload}>{children}</ReloadContext.Provider>;
 }
 
 /** `s221045678@dut4life.ac.za` → `s221045678`, and an empty string for none. */

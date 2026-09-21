@@ -28,6 +28,7 @@ import type { Database } from './types';
 
 const {
   AllocationRejected,
+  clearLocalData,
   completeOnboarding,
   createAllowance,
   createStudent,
@@ -110,6 +111,49 @@ describe('completeOnboarding', () => {
 
   it('throws for a student who does not exist', () => {
     expect(() => completeOnboarding(db, 'nobody')).toThrow(/no student/);
+  });
+});
+
+describe('clearLocalData', () => {
+  it('takes the student and everything that cascades from them', () => {
+    const templateIds = threeTemplates();
+    const allowanceId = createAllowance(db, {
+      userId: USER_ID,
+      amount: Money.rands(3000),
+      payday: 25,
+      asOf: NOW,
+    });
+    saveAllocation(db, {
+      allowanceId,
+      entries: templateIds.map((templateId) => ({
+        templateId,
+        amount: Money.rands(1000),
+      })),
+      now: NOW,
+    });
+    expect(pocketsIn(db, allowanceId)).toHaveLength(3);
+
+    clearLocalData(db, USER_ID);
+
+    // Everything, through the cascade from app_user. What the gate then sees
+    // is a student with no allowance, which is onboarding again.
+    expect(db.select().from(appUser).all()).toHaveLength(0);
+    expect(db.select().from(userPocketTemplate).all()).toHaveLength(0);
+    expect(db.select().from(budgetPocket).all()).toHaveLength(0);
+    expect(currentAllowanceFor(db, USER_ID, NOW)).toBeNull();
+  });
+
+  it('leaves another student alone', () => {
+    createStudent(db, { userId: 'user-thabo', displayName: 'Thabo', pinHash: 'h', now: NOW });
+    createTemplate(db, { userId: 'user-thabo', name: 'Groceries', colourIndex: 0, now: NOW });
+
+    clearLocalData(db, USER_ID);
+
+    expect(activeTemplatesFor(db, 'user-thabo')).toHaveLength(1);
+  });
+
+  it('is harmless for a student who is not there', () => {
+    expect(() => clearLocalData(db, 'nobody')).not.toThrow();
   });
 });
 
