@@ -100,8 +100,38 @@ export interface ReceiptLine {
  * reason the student gave — both are server-side constraints, checked here so
  * they fail on the handset rather than on the next sync.
  */
-export function recordSpend(
-  db: Database,
+export function recordSpend(db: Database, options: RecordSpendOptions): string {
+  return db.transaction((tx) => recordSpendIn(tx, options));
+}
+
+/** What one manually entered spend needs. */
+export interface RecordSpendOptions {
+  transactionId: string;
+  pocketId: string;
+  amount: Money;
+  description?: string | null;
+  occurredAt: Date;
+  entryMethod?: EntryMethod;
+  ocrConfidence?: number | null;
+  wasOverride?: boolean;
+  overrideReason?: string | null;
+  productId?: string | null;
+  retailerId?: string | null;
+}
+
+/**
+ * @see recordSpend
+ *
+ * The override gate is what needs this half. An override moves allocation
+ * between two pockets and then writes the spend, and those are one decision:
+ * a transfer that lands without its spend leaves the student's money moved for
+ * a purchase that never got recorded, and a spend that lands without its
+ * transfer puts a locked essential pocket further into the red — which is the
+ * exact state FR5's isolation rule exists to prevent. So the gate opens one
+ * transaction and calls `saveAllocationIn` and this inside it.
+ */
+export function recordSpendIn(
+  tx: Transactor,
   {
     transactionId,
     pocketId,
@@ -114,19 +144,7 @@ export function recordSpend(
     overrideReason = null,
     productId = null,
     retailerId = null,
-  }: {
-    transactionId: string;
-    pocketId: string;
-    amount: Money;
-    description?: string | null;
-    occurredAt: Date;
-    entryMethod?: EntryMethod;
-    ocrConfidence?: number | null;
-    wasOverride?: boolean;
-    overrideReason?: string | null;
-    productId?: string | null;
-    retailerId?: string | null;
-  }
+  }: RecordSpendOptions
 ): string {
   if (!amount.isPositive) {
     throw new RangeError('a ledger line must be a positive amount');
@@ -141,28 +159,26 @@ export function recordSpend(
   }
 
   const now = Date.now();
-  db.transaction((tx) => {
-    tx.insert(transactionRecord)
-      .values({
-        transactionId,
-        pocketId,
-        productId,
-        retailerId,
-        amountCents: amount.cents,
-        description,
-        occurredAt: epochMs(occurredAt),
-        entryMethod,
-        ocrConfidence,
-        wasOverride,
-        overrideReason,
-        voidedAt: null,
-        syncStatus: SyncStatus.pending,
-        updatedAt: now,
-        createdAt: now,
-      })
-      .run();
-    recomputeSpentAmount(tx, pocketId);
-  });
+  tx.insert(transactionRecord)
+    .values({
+      transactionId,
+      pocketId,
+      productId,
+      retailerId,
+      amountCents: amount.cents,
+      description,
+      occurredAt: epochMs(occurredAt),
+      entryMethod,
+      ocrConfidence,
+      wasOverride,
+      overrideReason,
+      voidedAt: null,
+      syncStatus: SyncStatus.pending,
+      updatedAt: now,
+      createdAt: now,
+    })
+    .run();
+  recomputeSpentAmount(tx, pocketId);
 
   return transactionId;
 }

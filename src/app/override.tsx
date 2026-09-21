@@ -1,36 +1,435 @@
 /**
  * The override gate.
  *
- * FR5's isolation rule in screen form: an essential pocket in the warning state
- * refuses a spend until the student has been through two deliberate steps. Not
- * built yet — this is the route, so that the thing which will interrupt a spend
- * is already a modal and already dismisses correctly.
+ * FR5's isolation rule in screen form: an essential pocket in the warning
+ * state refuses a spend until the student has been through two deliberate
+ * steps, and is told what the spend costs the rest of the month before the
+ * second one.
  *
- * A modal, and reached by a push from Log spend. Both of those matter together:
- * a gate is an interruption, so it covers what it interrupts; and backing out
- * of it must return to the spend being logged, not abandon the spend entirely.
+ * A modal, reached by a push from Log spend. Both of those matter together: a
+ * gate is an interruption, so it covers what it interrupts; and backing out of
+ * it returns to the spend being logged rather than abandoning the spend
+ * entirely. Completing it dismisses both, because the spend is written here.
+ *
+ * # Why the spend is written here
+ *
+ * An override is two writes — allocation moves between two pockets, then the
+ * spend lands — and they are one decision. A transfer without its spend leaves
+ * money moved for a purchase that never got recorded; a spend without its
+ * transfer puts a locked essential pocket further into the red, which is the
+ * state this rule exists to prevent. So both go inside one transaction, which
+ * is what `saveAllocationIn` and `recordSpendIn` are for.
+ *
+ * Log spend cannot do it, because it does not know which pocket the money came
+ * from — that is the second step, and it happens here.
+ *
+ * # The two steps are data
+ *
+ * Held in one `OverrideProgress` value rather than as two routes. A rule about
+ * consent that lives in a navigation stack can be walked around — a deep link,
+ * a restored modal, a back gesture that lands on step two. `overrideSteps.ts`
+ * holds it, and `canOverride` is the only thing that earns `overrideConfirmed`.
+ *
+ * # The treatment
+ *
+ * §7.3: the override is "the quiet tier in critical ink. It sits last and
+ * lowest in a stack... the one treatment a colour-blind user still reads
+ * correctly by position. There is no filled red button." So neither step has a
+ * primary: the way out is a secondary above, and the way through is quiet
+ * critical, last.
  */
 
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  OverrideStep,
+  SourceChoice,
+  UNSTARTED,
+  acknowledgeCost,
+  backToCost,
+  canOverride,
+  chooseSource,
+  monthAfter,
+  type OverrideProgress,
+} from '@/components/override';
+import { saveAllocationIn } from '@/db/budget';
+import { newId } from '@/db/client';
+import { useDatabase } from '@/db/DatabaseProvider';
+import { recordSpendIn } from '@/db/ledger';
+import { usePeriod } from '@/db/usePeriod';
+import type { CurrentAllowance } from '@/db/pockets';
+import { Money } from '@/domain/money';
+import type { Pocket } from '@/domain/models/pocket';
+import {
+  RequiresOverride,
+  applyOverrideTransfer,
+  authoriseSpend,
+} from '@/domain/rules/spendAuthorisation';
+import { overrideReasonFor } from '@/components/log-spend';
+import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
-import { NothingState, ScreenShell, useTheme } from '@/theme';
+import {
+  Button,
+  DockedBarSurface,
+  InlineAlert,
+  NothingState,
+  ScreenShell,
+  Surface,
+  Text,
+  Toast,
+  formatMoney,
+  layout,
+  useTheme,
+} from '@/theme';
 
 export default function OverrideScreen() {
   const theme = useTheme();
-  const dismiss = useGoBack('/');
+  const { session } = useAuth();
+  const database = useDatabase();
+  const { state } = usePeriod(database, session?.user.id);
+  const goBack = useGoBack('/');
+
+  const { templateId, amountCents, description } = useLocalSearchParams<{
+    templateId?: string;
+    amountCents?: string;
+    description?: string;
+  }>();
+
+  const amount = new Money(Number(amountCents ?? '0'));
+  const pocket =
+    state.status === 'ready'
+      ? (state.pockets.find((entry) => entry.templateId === templateId) ?? null)
+      : null;
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <ScreenShell title="Override" onBack={dismiss}>
+      {state.status !== 'ready' || pocket === null || !amount.isPositive ? (
+        <Unreachable onBack={goBack} />
+      ) : (
+        <Gate
+          pocket={pocket}
+          amount={amount}
+          description={description ?? null}
+          pockets={state.pockets}
+          allowance={state.allowance}
+          onBack={goBack}
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+/**
+ * Landed here without a spend to authorise — a cold start into the modal, a
+ * reload, or a link. Said plainly rather than drawing an empty gate, because a
+ * gate with nothing behind it invites the student to press through it.
+ */
+function Unreachable({ onBack }: { onBack: () => void }) {
+  return (
+    <ScreenShell title="Override" onBack={onBack}>
+      <NothingState
+        variant="empty"
+        icon="triangle-alert"
+        title="There is no spend to authorise"
+        message="This screen stands between a locked pocket and a spend. It opens by itself when one is needed."
+        action={{ label: 'Go back', onPress: onBack }}
+      />
+    </ScreenShell>
+  );
+}
+
+function Gate({
+  pocket,
+  amount,
+  description,
+  pockets,
+  allowance,
+  onBack,
+}: {
+  pocket: Pocket;
+  amount: Money;
+  description: string | null;
+  pockets: Pocket[];
+  allowance: CurrentAllowance | null;
+  onBack: () => void;
+}) {
+  const theme = useTheme();
+  const database = useDatabase();
+  const [progress, setProgress] = useState<OverrideProgress>(UNSTARTED);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const authorisation = authoriseSpend({ pocket, amount, allPockets: pockets });
+
+  /**
+   * The figures the period has moved on to since Log spend asked. A spend that
+   * no longer needs the gate is let through rather than held: the lock is
+   * about the state of the pocket, and if that state has changed the refusal
+   * is no longer true.
+   */
+  if (!(authorisation instanceof RequiresOverride)) {
+    return (
+      <ScreenShell title="Override" onBack={onBack}>
+        <NothingState
+          variant="empty"
+          icon="piggy-bank"
+          title={`${pocket.name} is no longer locked`}
+          message="Its figures have changed since this spend was started, so it does not need the override any more. Log it as an ordinary spend."
+          action={{ label: 'Back to the spend', onPress: onBack }}
+        />
+      </ScreenShell>
+    );
+  }
+
+  if (authorisation.hasNoSources) {
+    return (
+      <ScreenShell title="Override" onBack={onBack}>
         <NothingState
           variant="empty"
           icon="triangle-alert"
-          title="The override is not built yet"
-          message="Spending from a locked essential pocket will take two deliberate steps, and say what it costs the rest of the month before the second one. It arrives with Log spend."
-          action={{ label: 'Go back', onPress: dismiss }}
+          title="There is nowhere to take it from"
+          message={`${pocket.name} is essential and nearly empty, and no other pocket has enough to spare. Money has to come from somewhere, so the split has to change before this spend can happen.`}
+          action={{
+            label: 'Adjust split',
+            onPress: () => router.replace('/allocate'),
+          }}
         />
       </ScreenShell>
-    </SafeAreaView>
+    );
+  }
+
+  const source =
+    progress.sourceTemplateId === null
+      ? null
+      : (pockets.find((entry) => entry.templateId === progress.sourceTemplateId) ?? null);
+  const ready = canOverride(progress, authorisation.sources, amount);
+
+  const confirm = () => {
+    if (!ready || source === null || allowance === null) return;
+
+    try {
+      const moved = applyOverrideTransfer({ from: source, to: pocket, amount });
+      const after = pockets.map((entry) =>
+        entry.templateId === moved.from.templateId
+          ? moved.from
+          : entry.templateId === moved.to.templateId
+            ? moved.to
+            : entry
+      );
+
+      // One transaction: the transfer and the spend land together or not at
+      // all. See this file's header.
+      database.transaction((tx) => {
+        saveAllocationIn(tx, {
+          allowanceId: allowance.allowanceId,
+          entries: after.map((entry) => ({
+            templateId: entry.templateId,
+            amount: entry.allocated,
+          })),
+        });
+        recordSpendIn(tx, {
+          transactionId: newId(),
+          pocketId: requirePocketId(pocket),
+          amount,
+          description,
+          occurredAt: new Date(),
+          // Earned by `canOverride`, and nowhere else.
+          wasOverride: true,
+          overrideReason: overrideReasonFor(source, amount),
+        });
+      });
+
+      // Both this gate and the Log spend underneath it: the spend it was
+      // collecting has been written, so returning to that form would offer to
+      // write it again.
+      if (router.canDismiss()) router.dismissAll();
+      else onBack();
+    } catch (error) {
+      setFailure(
+        `Nothing moved and nothing logged — ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  };
+
+  const onCost = progress.step === OverrideStep.cost;
+
+  return (
+    <ScreenShell
+      title="Override"
+      onBack={onBack}
+      docked={
+        failure === null ? (
+          <DockedBarSurface
+            style={{ rowGap: layout.stackGap, paddingVertical: theme.spacing.space3 }}
+          >
+            {/*
+              §7.3: stacked, never side by side, and the override last and
+              lowest in critical ink. The way out sits above it, so the
+              position alone distinguishes them.
+            */}
+            <Button
+              label={onCost ? 'Not now' : 'Back'}
+              tier="secondary"
+              onPress={onCost ? onBack : () => setProgress(backToCost())}
+            />
+            <Button
+              tier="quiet"
+              critical
+              label={
+                onCost
+                  ? `Spend ${amount.format()} anyway`
+                  : source === null
+                    ? 'Choose where it comes from'
+                    : `Move ${amount.format()} from ${source.name}`
+              }
+              disabled={onCost ? false : !ready}
+              onPress={onCost ? () => setProgress(acknowledgeCost(progress)) : confirm}
+            />
+          </DockedBarSurface>
+        ) : (
+          <Toast
+            visible
+            kind="failure"
+            message={failure}
+            action={{ label: 'Try again', onPress: () => setFailure(null) }}
+          />
+        )
+      }
+    >
+      <InlineAlert
+        flavour="critical"
+        title={`${pocket.name} is locked`}
+        message={`It is essential and has ${formatMoney(authorisation.remaining.cents)} left. FR5 keeps an essential pocket from quietly borrowing, so this takes two steps.`}
+      />
+
+      {onCost ? (
+        <Cost
+          pocket={pocket}
+          amount={amount}
+          pockets={pockets}
+          allowance={allowance}
+        />
+      ) : (
+        <>
+          <Text variant="heading">Where does it come from?</Text>
+          <Text variant="meta" color={theme.color.subLine}>
+            Money has to come from somewhere. Whichever pocket you pick gives up{' '}
+            {formatMoney(amount.cents)} of its allocation — richest first.
+          </Text>
+          {authorisation.sources.map((candidate) => (
+            <SourceChoice
+              key={candidate.templateId}
+              source={candidate}
+              iconKey={
+                pockets.find((entry) => entry.templateId === candidate.templateId)
+                  ?.iconKey ?? ''
+              }
+              chosen={candidate.templateId === progress.sourceTemplateId}
+              enough={candidate.surplus.gte(amount)}
+              onChoose={() => setProgress(chooseSource(progress, candidate.templateId))}
+            />
+          ))}
+        </>
+      )}
+    </ScreenShell>
   );
+}
+
+/**
+ * Step one: what the spend costs the rest of the month.
+ *
+ * FR5 asks for this before the second step, and it is deliberately not the
+ * pocket's balance — the student has already been shown that, twice. It is
+ * what the whole month looks like afterwards, measured with `monthAfter`,
+ * which re-runs the same `calculateVelocity` Home's hero uses so the gate
+ * cannot describe a different month from the screen behind it.
+ */
+function Cost({
+  pocket,
+  amount,
+  pockets,
+  allowance,
+}: {
+  pocket: Pocket;
+  amount: Money;
+  pockets: Pocket[];
+  allowance: CurrentAllowance | null;
+}) {
+  const theme = useTheme();
+
+  const after = useMemo(
+    () =>
+      allowance === null
+        ? null
+        : monthAfter({ pocket, amount, allPockets: pockets, period: allowance.period }),
+    [pocket, amount, pockets, allowance]
+  );
+
+  if (after === null) {
+    return (
+      <Text variant="meta" color={theme.color.subLine}>
+        There is no period covering today, so what this costs cannot be worked out.
+      </Text>
+    );
+  }
+
+  const days = `${after.daysRemaining} ${after.daysRemaining === 1 ? 'day' : 'days'}`;
+
+  return (
+    <Surface
+      radius={theme.radius.card}
+      style={{ padding: layout.cardPadding, rowGap: theme.spacing.space3 }}
+    >
+      <Text variant="heading">What this costs the rest of the month</Text>
+
+      <Line label={`Spending ${formatMoney(amount.cents)} from ${pocket.name}`} />
+      <Line
+        label="Leaves you"
+        value={`${formatMoney(after.remaining.cents)} for ${days}`}
+      />
+      <Line label="Which is" value={`${formatMoney(after.perDay.cents)} a day`} />
+      <Line
+        label="Down from today by"
+        value={`${formatMoney(after.perDayLost.cents)} a day`}
+      />
+
+      <Text variant="meta" color={theme.color.subLine}>
+        Nothing has been spent or moved yet.
+      </Text>
+    </Surface>
+  );
+}
+
+/** One fact, read down the card: label left, figure right. */
+function Line({ label, value }: { label: string; value?: string }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        justifyContent: 'space-between',
+        columnGap: layout.inlineGap,
+      }}
+    >
+      <Text variant="meta" color={theme.color.subLine} style={{ flexShrink: 1 }}>
+        {label}
+      </Text>
+      {value === undefined ? null : (
+        <Text variant="body" weight={600} numeric>
+          {value}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** @see the same guard in `log-spend.tsx`. */
+function requirePocketId(pocket: Pocket): string {
+  if (pocket.pocketId === null) {
+    throw new Error(`${pocket.name} has not been written to this period yet`);
+  }
+  return pocket.pocketId;
 }
