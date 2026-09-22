@@ -132,6 +132,31 @@ describe('the cap', () => {
 
     for (const row of under) expect(row.reason).not.toMatch(/over your cap/);
   });
+
+  it('sorts what fits above what does not', () => {
+    // §7.19: "the cap sorts and explains". Without this the top row of a
+    // capped search is the R119,99 bag — the best buy, and not one the
+    // student can make today.
+    const { results } = search(enriched, cap);
+    const firstOver = results.findIndex((r) => r.overCap);
+    const lastUnder = results.map((r) => r.overCap).lastIndexOf(false);
+
+    expect(firstOver).toBeGreaterThan(-1);
+    expect(lastUnder).toBeLessThan(firstOver);
+    expect(results[0].overCap).toBe(false);
+  });
+
+  it('does not re-rank inside either group', () => {
+    // The cap decides which half a row is in, never which row wins its half.
+    const without = search(enriched).results.map((r) => r.ranked.offer.priceId);
+    const withCap = search(enriched, cap).results;
+
+    for (const group of [true, false]) {
+      const ids = withCap.filter((r) => r.overCap === group).map((r) => r.ranked.offer.priceId);
+      const expected = without.filter((id) => ids.includes(id));
+      expect(ids).toEqual(expected);
+    }
+  });
 });
 
 describe('a search that matched nothing', () => {

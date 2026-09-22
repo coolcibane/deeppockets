@@ -530,6 +530,8 @@ A typed figure is under that same rule and is never clamped either. Past the cei
 | success | 6s drain, pauses on touch, survives navigation between tabs. Both affected rows hold the **selected** treatment for the life of the bar — that pairing is the actual confirmation |
 | failure | same slot, no drain, no auto-dismiss. Says what did **not** happen first ("Nothing moved — you're offline") and offers `Try again` in the same slot. Success expires; failure waits |
 
+**The keyboard.** A sheet is anchored to the bottom of the screen, which is where the keyboard is, so a sheet containing a field lifts by the keyboard's height and drops its bottom safe-area inset while it is up — the gesture bar is not under it any more. Android's edge-to-edge (the default since Expo SDK 54, and not optional on Android 16) means `adjustResize` no longer shrinks the layout, so without this the keyboard covers the sheet whole: field, actions and grabber. *Added 2026-09-22.*
+
 Nothing floats. There is no shadowed toast anywhere in the system.
 
 ### 7.9 Skeleton

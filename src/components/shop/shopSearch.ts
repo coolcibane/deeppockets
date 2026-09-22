@@ -11,13 +11,24 @@
  *   rankOffers        what order              (recommendation.ts, FR-06/FR-09)
  *   reasonsFor        why each row is there   (shopReason.ts)
  *
- * # The cap ranks, it does not filter
+ * # The cap sorts and explains; it does not filter
  *
- * §7.19: "the cap sorts and explains; it never blocks or hides a result", and
- * §7.2 shows an over-cap row at full ink. `SearchFilters.budgetCap` would drop
- * those rows, so the cap is deliberately *not* passed into the filters. It
- * reaches the search twice instead — to `enrichSearch`, which uses it to
- * prefer pack sizes, and to `reasonsFor`, which says how far over a row is.
+ * §7.19, in full: "the cap sorts and explains; it never blocks or hides a
+ * result", and §7.2 shows an over-cap row at full ink.
+ * `SearchFilters.budgetCap` would drop those rows, so the cap is deliberately
+ * *not* passed into the filters.
+ *
+ * It does the other three things. It goes to `enrichSearch`, which uses it to
+ * prefer pack-size terms; to `reasonsFor`, which says how far over a row is;
+ * and to the sort, which puts what the student can afford today above what
+ * they cannot. That last one is a stable partition rather than a score:
+ * inside each group the unit-price ranking is untouched, so the cap decides
+ * which half a row is in and never which row wins its half.
+ *
+ * Deliberately not folded into `rankOffers`' budget weight. That term scores
+ * against a `Pocket` — a real balance with a health state and a remaining
+ * amount — and a cap is none of those. It is a sentence the student typed
+ * about today, not money the app knows they have.
  *
  * # The degraded path is the same search with fewer words
  *
@@ -98,7 +109,22 @@ export function runShopSearch(
   // Everything except the cap. Stock and radius are the defaults, and the cap
   // is left out on purpose — see the header.
   const kept = applyFilters(offers, new SearchFilters()).kept;
-  const ranked = rankOffers({ offers: kept, textScores }).slice(0, limit);
+  const byValue = rankOffers({ offers: kept, textScores });
+
+  // What fits, then what does not. Two passes rather than a comparator,
+  // because this has to be stable and two filters cannot be anything else:
+  // each group arrives in, and leaves in, the order unit price put it in.
+  const sorted =
+    capCents === null
+      ? byValue
+      : [
+          ...byValue.filter((entry) => entry.offer.price.cents <= capCents),
+          ...byValue.filter((entry) => entry.offer.price.cents > capCents),
+        ];
+
+  const ranked = sorted.slice(0, limit);
+  // Over the rows that will be shown, so "cheapest per kg" means cheapest
+  // among what the student is actually looking at.
   const reasons = reasonsFor(ranked, { capCents });
 
   return {

@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +29,26 @@ export interface BottomSheetHostProps {
  * §7.7. Enters on `duration.standard`, leaves on `duration.quick`, the scrim
  * on the same tick. Drag follows the finger 1:1 anywhere on the header area.
  * Reduced: scrim and sheet crossfade at `duration.standard`, no travel.
+ *
+ * # The keyboard
+ *
+ * A sheet is anchored to the bottom of the screen, which is the one place the
+ * keyboard always is. Under Android's edge-to-edge — the default since SDK 54
+ * and not optional on Android 16 — `adjustResize` no longer shrinks the
+ * layout, so `bottom: 0` stays `bottom: 0` and the keyboard covers the sheet
+ * whole: field, actions, grabber and all. iOS never resized for the keyboard
+ * in the first place.
+ *
+ * So the sheet is lifted by the keyboard's own height, read from React
+ * Native's `Keyboard` events — the same mechanism `OnboardingShell` uses to
+ * scroll a field clear of it. Deliberately not Reanimated's
+ * `useAnimatedKeyboard`: it is deprecated in Reanimated 4, and it turns off
+ * Android's default keyboard resizing *app-wide*, which would break every
+ * screen that is currently relying on it.
+ *
+ * `keyboardWillShow` on iOS, which fires before the keyboard animates, so the
+ * sheet travels with it rather than after it. Android has no `will` event and
+ * uses `keyboardDidShow`.
  */
 export function BottomSheetHost({ open, onDismiss, title, subLine, content, actions, children }: BottomSheetHostProps) {
   const theme = useTheme();
@@ -38,6 +58,20 @@ export function BottomSheetHost({ open, onDismiss, title, subLine, content, acti
   const progress = useSharedValue(open ? 1 : 0);
   const drag = useSharedValue(0);
   const height = useSharedValue(0);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const shown = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hidden = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (open) drag.value = 0;
@@ -96,13 +130,16 @@ export function BottomSheetHost({ open, onDismiss, title, subLine, content, acti
             position: 'absolute',
             left: 0,
             right: 0,
-            bottom: 0,
+            bottom: keyboardHeight,
             pointerEvents: open ? 'auto' : 'none',
             backgroundColor: theme.color.surfaceElevated,
             borderTopLeftRadius: theme.radius.sheet,
             borderTopRightRadius: theme.radius.sheet,
             paddingHorizontal: layout.sheetPadding,
-            paddingBottom: layout.sheetPadding + insets.bottom,
+            // The bottom inset clears the handset's gesture bar. With the
+            // keyboard up the sheet is nowhere near it, so reserving for it
+            // would only be a strip of dead sheet above the keys.
+            paddingBottom: layout.sheetPadding + (keyboardHeight > 0 ? 0 : insets.bottom),
             rowGap: theme.spacing.space6,
           },
           // Light casts its one shadow here; dark gets the brightest edge-light instead.

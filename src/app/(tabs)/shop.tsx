@@ -28,7 +28,7 @@ import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  CapSheet,
+  CapField,
   SearchField,
   runShopSearch,
   summarise,
@@ -65,14 +65,10 @@ export default function ShopScreen() {
   const [phase, setPhase] = useState<Phase>({ status: 'idle' });
 
   /**
-   * The sheet closes when the tab does.
+   * The cap field closes, and the keyboard with it, when the tab does.
    *
-   * §7.7's scrim is drawn inside this screen, and on a tab screen the tab bar
-   * is a sibling of it — so the bar stays lit and stays tappable while a sheet
-   * is open, which no other sheet in the app has had to deal with because
-   * every other one is on a pushed route. Dismissing on blur is not the full
-   * fix for that, but it is the part that matters: a student who taps Home
-   * with the cap sheet open comes back to Shop, not to a sheet they left.
+   * A student who taps Home mid-edit comes back to Shop and its results, not
+   * to a half-typed number over them.
    */
   useFocusEffect(
     useCallback(() => {
@@ -128,53 +124,54 @@ export default function ShopScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <CapSheet
-        open={capOpen}
-        capCents={capCents}
-        onDismiss={() => setCapOpen(false)}
-        onSet={(cents) => {
-          setCapOpen(false);
-          setCapCents(cents);
-          void search(query, cents);
-        }}
-        onClear={() => {
-          setCapOpen(false);
-          setCapCents(undefined);
-          void search(query, undefined);
-        }}
-      >
-        <ScreenShell title="Shop">
-          <SearchField
-            query={query}
-            onChangeQuery={setQuery}
-            onSubmit={() => void search(query, capCents)}
-            capCents={capCents}
-            onPressCap={() => setCapOpen(true)}
-            helper="Prices are per kilogram or litre, so packs of different sizes compare."
-            disabled={phase.status === 'searching'}
-          />
+      <ScreenShell title="Shop">
+        <SearchField
+          query={query}
+          onChangeQuery={setQuery}
+          onSubmit={() => void search(query, capCents)}
+          capCents={capCents}
+          onPressCap={() => setCapOpen((open) => !open)}
+          helper="Prices are per kilogram or litre, so packs of different sizes compare."
+          disabled={phase.status === 'searching'}
+        />
 
-          {phase.status === 'searching' ? <Searching /> : null}
-          {phase.status === 'done' ? (
-            <Results
-              result={phase.result}
-              onRetry={() => void search(phase.result.query, capCents)}
-              onClear={() => {
-                setQuery('');
-                setPhase({ status: 'idle' });
-              }}
-            />
-          ) : null}
-          {phase.status === 'idle' ? (
-            <Idle
-              onTry={() => {
-                setQuery(EXAMPLE_QUERY);
-                void search(EXAMPLE_QUERY, capCents);
-              }}
-            />
-          ) : null}
-        </ScreenShell>
-      </CapSheet>
+        {capOpen ? (
+          <CapField
+            capCents={capCents}
+            onSet={(cents) => {
+              setCapOpen(false);
+              setCapCents(cents);
+              void search(query, cents);
+            }}
+            onClear={() => {
+              setCapOpen(false);
+              setCapCents(undefined);
+              void search(query, undefined);
+            }}
+            onCancel={() => setCapOpen(false)}
+          />
+        ) : null}
+
+        {phase.status === 'searching' ? <Searching /> : null}
+        {phase.status === 'done' ? (
+          <Results
+            result={phase.result}
+            onRetry={() => void search(phase.result.query, capCents)}
+            onClear={() => {
+              setQuery('');
+              setPhase({ status: 'idle' });
+            }}
+          />
+        ) : null}
+        {phase.status === 'idle' ? (
+          <Idle
+            onTry={() => {
+              setQuery(EXAMPLE_QUERY);
+              void search(EXAMPLE_QUERY, capCents);
+            }}
+          />
+        ) : null}
+      </ScreenShell>
     </SafeAreaView>
   );
 }

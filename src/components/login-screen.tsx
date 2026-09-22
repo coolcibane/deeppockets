@@ -2,8 +2,30 @@
  * Sign in.
  *
  * Real authentication against Supabase. What is worth getting right is the
- * behaviour: the disabled states, the error message, and not losing what
- * someone typed.
+ * behaviour: the error message, not losing what someone typed, and not
+ * costing anyone a tap.
+ *
+ * # Why the button is never gated on the fields being full
+ *
+ * It used to be `disabled={!filledIn}`, and a disabled button in this system
+ * shakes rather than fires (§6.2 behaviour 1) — so a tap that arrives while
+ * the fields are not yet full is a tap spent on an animation.
+ *
+ * That race is real on Android. The platform's password manager fills the
+ * native inputs itself, and a controlled `TextInput` only learns about it when
+ * the change event lands; a student who taps Sign in on the same beat as the
+ * autofill has typed nothing wrong and still gets nothing. So the button
+ * always fires, and the screen refuses the submit itself — same shake, same
+ * §7.3 rule that the button never changes colour, but now the refusal is the
+ * screen's decision rather than an accident of timing, and it says which field
+ * is missing instead of nothing at all.
+ *
+ * There is no biometric anywhere in this file, and none anywhere in the
+ * sign-in path: `LocalAuthentication.authenticateAsync` is never called, and
+ * `secureSessionStorage` writes without `requireAuthentication`. A biometric
+ * prompt seen around sign-in belongs to the platform's password manager, which
+ * is unlocking a saved credential — it completes a *fill*, not an
+ * authentication, and there is no result for this screen to hook.
  */
 
 import { useState } from 'react';
@@ -26,7 +48,15 @@ export function LoginScreen() {
   const filledIn = email.trim() !== '' && password !== '';
 
   async function onSubmit() {
-    if (!filledIn || isSubmitting) return;
+    if (isSubmitting) return;
+    if (!filledIn) {
+      // The screen's own refusal, rather than a button that was not listening.
+      setError(
+        email.trim() === '' ? 'Enter your email address.' : 'Enter your password.'
+      );
+      setShakeKey((key) => key + 1);
+      return;
+    }
     setIsSubmitting(true);
     setError(null);
 
@@ -72,6 +102,7 @@ export function LoginScreen() {
               autoComplete="email"
               keyboardType="email-address"
               inputMode="email"
+              textContentType="username"
               returnKeyType="next"
             />
             {/* The message sits in the field's always-reserved helper line, so a failed sign-in moves nothing. */}
@@ -83,6 +114,7 @@ export function LoginScreen() {
               disabled={isSubmitting}
               autoCapitalize="none"
               autoComplete="current-password"
+              textContentType="password"
               secureTextEntry
               returnKeyType="go"
               onSubmitEditing={onSubmit}
@@ -93,7 +125,6 @@ export function LoginScreen() {
             size="lg"
             label="Sign in"
             loadingLabel={isSubmitting ? 'Signing in…' : undefined}
-            disabled={!filledIn}
             shakeKey={shakeKey}
             onPress={onSubmit}
           />

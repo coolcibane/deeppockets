@@ -126,6 +126,10 @@ export const derived = {
       'omitted where there is nothing to add to',
       'Decided 2026-09-22: §7.2 gives the Shop result row an add button ("over-cap rows … drop their add button to secondary"), and the read-only Shop this phase ships has no list to add to. The button is left out rather than greyed: the rule that chrome which will return stays on screen is about a control returning within a session — a total bar during an empty state — not about a feature that does not exist yet, and §7.10 says no state is a dead end. `ShopResultRow` takes `onAdd` optionally and draws the button only when given one, so the row regains it the day Lists lands, with no change to this row.',
     ),
+    shopCapEntry: note(
+      'inline field under the search box, not a sheet',
+      'Decided 2026-09-22: §7.19 fixes the cap pill and what the cap does but not how a number gets into it. It was a §7.7 sheet and the keyboard covered it whole — a sheet is anchored to the bottom of the screen, which is where the keyboard is. `BottomSheetHost` now lifts clear of the keyboard and that fix stands on its own, but the cap does not need it: one amount, with a control already pointing at it from inside the search field, belongs in §7.4’s own box directly under that field, where the keyboard never reaches. It also keeps Shop off the one thing a sheet cannot do on a tab screen — §7.7’s scrim is drawn inside the screen, so the tab bar stays lit and tappable behind it.',
+    ),
     spentOutMeter: note('full-solid', 'Decided 2026-09-21: a pocket funded and spent to exactly zero fills its meter to 100% in critical, solid. §7.14 only ever drew the share remaining, which left R0,00 as an empty track — and an empty track is the unfunded state, so "all gone" read as "never touched". Solid rather than the overspent hatch: full width and critical are now shared by both, and the hatch is what still separates spent-out from over. Unfunded draws no meter at all, so all three stay distinct.'),
   },
 };
