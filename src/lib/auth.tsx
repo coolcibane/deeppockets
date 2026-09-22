@@ -6,9 +6,43 @@
  * login screen or the app, and that read is asynchronous. Every consumer needs
  * the same three states — checking, signed out, signed in — so they are
  * resolved once here rather than in each screen.
+ *
+ * # Three ways in, because one was not enough
+ *
+ * A signed-in session reaches this file by three routes, and that redundancy
+ * is the fix for a real bug rather than belt-and-braces.
+ *
+ * Signing in used to take two taps. The first one worked — the network call
+ * succeeded and the server issued a session — but the *only* path from there
+ * to the screen was `onAuthStateChange`, and at exactly that moment Android's
+ * password manager puts a biometric "save this password?" dialog over the app.
+ * The app is backgrounded while the event fires, the callback's state update
+ * does not reach a screen, and the student is left looking at the login form
+ * with a valid session sitting in the keychain. Tapping Sign in again signs
+ * them in a second time, this time with nothing on top, and it works — which
+ * is what made it look like the biometric was gating the button.
+ *
+ * So:
+ *
+ * 1. **The reply.** `signInWithPassword` returns the session in `data`. It was
+ *    being thrown away and the listener waited on instead. Taking it means the
+ *    first tap is sufficient and nothing has to be delivered later.
+ * 2. **Coming back to the foreground.** Whatever put a dialog over the app,
+ *    returning from it re-reads the session from the keychain. Anything that
+ *    completed while we were not on screen is picked up here.
+ * 3. **The listener**, as before, for background token refreshes and for a
+ *    sign-out that happens anywhere else.
+ *
+ * # Auto-refresh follows the app
+ *
+ * `autoRefreshToken` runs a timer, and supabase-js asks non-browser hosts to
+ * start and stop it with the app's own lifecycle — otherwise it keeps firing
+ * against a backgrounded app and a handset that has been asleep for hours
+ * comes back with a token it never managed to renew.
  */
 
 import type { Session } from '@supabase/supabase-js';
+import { AppState, type AppStateStatus } from 'react-native';
 import {
   createContext,
   useContext,
@@ -42,27 +76,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
+    const adopt = (next: Session | null) => {
+      if (!active) return;
+      setSession(next);
+      setIsLoading(false);
+    };
+
     // The session lives in the keychain across restarts, so the first question
     // on every launch is whether there already is one.
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session);
-      setIsLoading(false);
-    });
+    void supabase.auth.getSession().then(({ data }) => adopt(data.session));
 
     // Thereafter the client is the authority: it fires on sign-in, sign-out,
     // and on every background token refresh. Mirroring its events is what
     // keeps a silently expired session from leaving a dead screen up.
     const { data: subscription } = supabase.auth.onAuthStateChange(
-      (_event, nextSession) => {
-        setSession(nextSession);
-        setIsLoading(false);
-      }
+      (_event, nextSession) => adopt(nextSession)
     );
+
+    /**
+     * Route 2: whatever was over us has gone, so ask again.
+     *
+     * A system dialog — the password manager's save prompt is the one that
+     * caused this — backgrounds the app without unmounting it, and anything
+     * the auth client finished meanwhile was announced to nobody. Re-reading
+     * costs one keychain read per foreground and is the difference between
+     * coming back signed in and coming back to the login form.
+     */
+    const onAppState = (status: AppStateStatus) => {
+      if (status !== 'active') {
+        supabase.auth.stopAutoRefresh();
+        return;
+      }
+      supabase.auth.startAutoRefresh();
+      void supabase.auth.getSession().then(({ data }) => adopt(data.session));
+    };
+
+    // Mounted while the app is on screen, so the timer starts now.
+    supabase.auth.startAutoRefresh();
+    const appState = AppState.addEventListener('change', onAppState);
 
     return () => {
       active = false;
       subscription.subscription.unsubscribe();
+      appState.remove();
+      supabase.auth.stopAutoRefresh();
     };
   }, []);
 
@@ -75,17 +132,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
        * Returns the error rather than throwing it. A wrong password is an
        * ordinary outcome of a login form, not an exceptional one, and the
        * screen needs the message to put on screen either way.
+       *
+       * Route 1: the session comes back in the reply, so it is taken here
+       * rather than waited for. See the header — waiting is what made signing
+       * in take two taps.
        */
       async signIn(email, password) {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
-        return { error: error?.message ?? null };
+        if (error !== null) return { error: error.message };
+
+        if (data.session !== null) {
+          setSession(data.session);
+          setIsLoading(false);
+        }
+        return { error: null };
       },
 
+      /**
+       * Cleared here too, for the same reason sign-in takes its session from
+       * the reply: a dialog over the app during the round trip would leave the
+       * student looking at their own Home screen with no session behind it.
+       */
       async signOut() {
         await supabase.auth.signOut();
+        setSession(null);
+        setIsLoading(false);
       },
     }),
     [session, isLoading]
