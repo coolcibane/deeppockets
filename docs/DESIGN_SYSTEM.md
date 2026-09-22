@@ -420,7 +420,7 @@ The line is drawn in `critical-on-hero`, **not** `critical`. Light's `critical` 
 
 - **Pocket row** — hue disc, amount, meter.
 - **Transaction row** — hue disc, merchant (`body` 600), time + detail (`meta`), amount with demoted cents. No meter.
-- **Shop result row** — unit price leads at `body` 600 `ink` with a `meta` `ink-dim` `/L` qualifier; shelf price at `body` 600 `ink` in the far-right amount column; name, size and shop on one `meta` line; one reason line (`meta` `ink-mute` + `glyph-sm`, no ground, never coloured text). Over-cap rows keep full ink and drop their add button to secondary.
+- **Shop result row** — unit price leads at `body` 600 `ink` with a `meta` `ink-dim` `/L` qualifier; shelf price at `body` 600 `ink` in the far-right amount column; name, size and shop on one `meta` line; one reason line (`meta` `ink-mute` + `glyph-sm`, no ground, never coloured text). Over-cap rows keep full ink and drop their add button to secondary. **The add button is drawn only where there is somewhere to add to** — a read-only Shop renders the row without it rather than with a control that does nothing, which is the dead end §7.10 forbids; the rule about chrome staying and greying out is for a control that returns within a session, not for a feature that does not exist yet. *Added 2026-09-22.*
 - **Statement row** — `radius-none`, hairline between, read down a column.
 - **Setting row** — label `body` 600, current value `meta` `ink-dim`, chevron `glyph-lg` 20.
 

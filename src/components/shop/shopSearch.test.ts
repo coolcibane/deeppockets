@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+
+import { createTestDatabase } from '../../db/testing/nodeSqliteClient';
+import { Money } from '../../domain/money';
+import { expandQuery } from '../../domain/rules/productSearch';
+import { DegradedReason, localEnrichment, type SearchEnrichment } from '../../lib/searchEnrich';
+import { runShopSearch } from './shopSearch';
+
+/** What the Edge Function answers for "mielie meal" when it is reachable. */
+const enriched: SearchEnrichment = {
+  terms: ['mielie meal', 'maize meal', 'iwisa', 'ace'],
+  categories: ['Staples'],
+  note: 'Mielie meal is the South African name for maize meal.',
+  source: 'edge',
+  degradedReason: null,
+};
+
+/** What the app answers for itself when it is not. */
+const degraded = localEnrichment('mielie meal', DegradedReason.offline);
+
+/** Roomier than any query below needs, so a limit never hides a failure. */
+const ROOM = 50;
+
+function search(
+  enrichment: SearchEnrichment,
+  capCents: number | null = null,
+  limit = ROOM
+) {
+  const { db, close } = createTestDatabase();
+  try {
+    return runShopSearch(db, { query: 'mielie meal', enrichment, capCents, limit });
+  } finally {
+    close();
+  }
+}
+
+describe('a search that reached the function', () => {
+  it('returns rows, cheapest per unit first', () => {
+    const { results } = search(enriched);
+
+    expect(results.length).toBeGreaterThan(0);
+    expect(results[0].ranked.offer.name).toContain('Maize Meal');
+    // FR-06, the whole feature: the 10kg bag costs the most and wins.
+    expect(results[0].ranked.offer.name).toBe('Maize Meal 10kg');
+    expect(results[0].reason).toMatch(/^Cheapest per kg within /);
+  });
+
+  it('gives every row a reason', () => {
+    const { results } = search(enriched);
+    expect(results.every((r) => r.reason !== '')).toBe(true);
+  });
+
+  it('gives the caller no more rows than it asked for', () => {
+    const everything: SearchEnrichment = {
+      ...enriched,
+      terms: ['maize', 'rice', 'milk', 'bread', 'sugar', 'oil', 'soap'],
+    };
+
+    // More matches than room, so the limit is doing something.
+    expect(search(everything).results.length).toBeGreaterThan(5);
+    expect(search(everything, null, 5).results.length).toBe(5);
+  });
+
+  it('keeps the best rows when it has to cut, not the first it found', () => {
+    const everything: SearchEnrichment = {
+      ...enriched,
+      terms: ['maize', 'rice', 'milk', 'bread'],
+    };
+    const full = search(everything);
+    const cut = search(everything, null, 3);
+
+    expect(cut.results.map((r) => r.ranked.offer.priceId)).toEqual(
+      full.results.slice(0, 3).map((r) => r.ranked.offer.priceId)
+    );
+  });
+});
+
+describe('a search that fell back to the local table', () => {
+  it('still finds the maize, with no model involved', () => {
+    // The catalogue says "Maize"; the student typed "mielie". The synonym
+    // table is what bridges that, and it is in the bundle.
+    expect([...expandQuery('mielie meal')]).toContain('maize');
+
+    const { results, enrichment } = search(degraded);
+
+    expect(enrichment.source).toBe('local');
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.some((r) => r.ranked.offer.name.includes('Maize Meal'))).toBe(true);
+  });
+
+  it('ranks the same way the enriched search does', () => {
+    // Fewer words in, same rules over them. The top answer does not depend on
+    // whether the network was there.
+    expect(search(degraded).results[0].ranked.offer.name).toBe(
+      search(enriched).results[0].ranked.offer.name
+    );
+  });
+
+  it('is never a dead end', () => {
+    const { results, matchedNothing } = search(degraded);
+    expect(matchedNothing).toBe(false);
+    expect(results.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the cap', () => {
+  const cap = Money.rands(50).cents;
+
+  it('does not hide a row above it', () => {
+    // §7.19: "the cap sorts and explains; it never blocks or hides a result."
+    const withCap = search(enriched, cap);
+    const without = search(enriched);
+
+    expect(withCap.results.length).toBe(without.results.length);
+    expect(withCap.results.some((r) => r.overCap)).toBe(true);
+  });
+
+  it('marks the rows above it and says how far over', () => {
+    const { results } = search(enriched, cap);
+    const over = results.filter((r) => r.overCap);
+
+    expect(over.length).toBeGreaterThan(0);
+    for (const row of over) {
+      expect(row.ranked.offer.price.cents).toBeGreaterThan(cap);
+      expect(row.reason).toMatch(/over your cap/);
+    }
+  });
+
+  it('leaves the rows under it comparing on unit price', () => {
+    const { results } = search(enriched, cap);
+    const under = results.filter((r) => !r.overCap);
+
+    for (const row of under) expect(row.reason).not.toMatch(/over your cap/);
+  });
+});
+
+describe('a search that matched nothing', () => {
+  it('says so, rather than returning an empty list that looks like a failure', () => {
+    const nothing = localEnrichment('xylophone', DegradedReason.offline);
+    const { results, matchedNothing } = search(nothing);
+
+    expect(matchedNothing).toBe(true);
+    expect(results).toEqual([]);
+  });
+});

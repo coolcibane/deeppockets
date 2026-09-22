@@ -85,12 +85,18 @@ const GROQ_MODEL = 'openai/gpt-oss-20b';
  * than a word the model liked. A request may name its own set, which wins:
  * the app knows its vocabulary better than this constant does, and that is
  * what keeps a new aisle from needing a redeploy here.
+ *
+ * `src/db/catalogue.test.ts` asserts this exact list off the shipped
+ * catalogue, so an aisle added there and not here fails a test rather than
+ * quietly costing every search in that aisle its category pass.
  */
 const CATALOGUE_CATEGORIES = [
   'Bakery',
   'Beverages',
   'Cooking',
   'Dairy',
+  'Produce',
+  'Protein',
   'Staples',
   'Stationery',
   'Toiletries',

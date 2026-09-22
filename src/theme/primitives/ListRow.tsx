@@ -307,6 +307,14 @@ export interface ShopResultRowProps {
   /** Over the cap: keeps full ink; the add button drops to secondary. */
   overCap?: boolean;
   selected?: boolean;
+  /**
+   * §7.2's add button, drawn only where there is somewhere to add to.
+   *
+   * A read-only Shop passes none, and the row renders without it rather than
+   * with a control that does nothing: §7.10's rule that no state is a dead end
+   * applies to a row as much as to a screen, and a button greyed out on every
+   * result with nothing explaining why reads as broken rather than as pending.
+   */
   onAdd?: () => void;
   onPress?: () => void;
   forcePressed?: boolean;
@@ -351,7 +359,9 @@ export function ShopResultRow({
             <Text variant="meta" color={theme.color.inkMute} style={{ flex: 1 }}>
               {reason}
             </Text>
-            <Button label="Add" size="sm" tier={overCap ? 'secondary' : 'primary'} onPress={onAdd} />
+            {onAdd ? (
+              <Button label="Add" size="sm" tier={overCap ? 'secondary' : 'primary'} onPress={onAdd} />
+            ) : null}
           </View>
         </View>
       )}

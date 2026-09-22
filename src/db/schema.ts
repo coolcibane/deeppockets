@@ -78,7 +78,9 @@ import {
 import {
   AllowanceSource,
   EntryMethod,
+  PackUnit,
   PayoutStatus,
+  RetailerType,
   RolloverAction,
   RolloverPolicy,
   SyncStatus,
@@ -573,6 +575,132 @@ export const transactionRecord = sqliteTable(
   ]
 );
 
+
+/**
+ * The retail catalogue — `retailer`, `product`, `product_price`.
+ *
+ * Section 4 of `schema_v4.sql`, ported to SQLite and, unlike every other table
+ * here, **read-only reference data**. Nothing on the handset writes it. It
+ * arrives whole in the migration that creates it and is replaced by the next
+ * migration that ships a newer one.
+ *
+ * # Why it ships rather than syncs
+ *
+ * Shop has to work on res wifi that is not there. A catalogue fetched on first
+ * search is a search that fails on the day the student most needs it, and a
+ * price comparison is exactly the thing worth having offline — the whole point
+ * is to know before you walk to the shop. So the rows are in the bundle, the
+ * search is local SQLite, and the only network call Shop makes is the Edge
+ * Function that expands the query, which is allowed to fail.
+ *
+ * # What did not port
+ *
+ * `search_vector` is a Postgres `tsvector` and has no SQLite counterpart, so
+ * `search_text` holds what `productIdentity.buildSearchText` produces and the
+ * fuzzy pass in `productSearch.ts` scores against it. `canonical_key` is new
+ * here and is `canonicalProductKey` of the name: it is what stops the same
+ * item arriving twice under two retailers' spellings, and it is unique for
+ * exactly that reason.
+ *
+ * No sync columns: reference data has no local edits to push, so there is
+ * nothing for the outbox to walk.
+ *
+ * `product_price` carries no `is_sponsored` or `in_stock` because
+ * `schema_v4.sql` has neither. `ProductOffer` has both, so the read path
+ * supplies the only honest values a catalogue without those columns can:
+ * everything in stock, nothing sponsored. FR-09's demotion is implemented and
+ * tested in `recommendation.ts`; it has no data to bite on yet.
+ */
+
+const retailerTypeValues = Object.values(RetailerType);
+const packUnitValues = Object.values(PackUnit);
+
+/** `retailer`. Shops near the DUT Durban campuses. */
+export const retailer = sqliteTable(
+  'retailer',
+  {
+    retailerId: text('retailer_id').primaryKey(),
+    name: text('name').notNull().unique(),
+    retailerType: text('retailer_type').notNull().default(RetailerType.chain),
+    latitude: real('latitude').notNull(),
+    longitude: real('longitude').notNull(),
+    /** e.g. 'Berea Centre, ~1.2km from Steve Biko campus'. */
+    campusNote: text('campus_note'),
+  },
+  () => [check('retailer_type_known', inEnum('retailer_type', retailerTypeValues))]
+);
+
+/** `product`. One physical item, whatever a retailer calls it. */
+export const product = sqliteTable(
+  'product',
+  {
+    productId: text('product_id').primaryKey(),
+    name: text('name').notNull(),
+    brand: text('brand'),
+    category: text('category').notNull(),
+
+    /**
+     * In the pack unit's base unit — a 700g loaf is 0.700 KG. Null when the
+     * size could not be read, which excludes the item from unit-price ranking
+     * rather than guessing at it.
+     */
+    packSize: real('pack_size'),
+    packUnit: text('pack_unit'),
+
+    /** `buildSearchText`: lowercased name, brand and category. */
+    searchText: text('search_text').notNull(),
+
+    /** `canonicalProductKey`: same words, any order, either decimal. */
+    canonicalKey: text('canonical_key').notNull(),
+  },
+  (table) => [
+    index('idx_product_category').on(table.category),
+    uniqueIndex('idx_product_canonical').on(table.canonicalKey),
+    check('product_pack_unit_known', sql`pack_unit IS NULL OR ${inEnum('pack_unit', packUnitValues)}`),
+    check('product_pack_size_positive', sql`pack_size IS NULL OR pack_size > 0`),
+    // Either both size fields are present or neither is — schema_v4's
+    // `product_pack_size_complete`, which is what keeps a size without a unit
+    // out of the unit-price ranking.
+    check(
+      'product_pack_size_complete',
+      sql`(pack_size IS NULL AND pack_unit IS NULL) OR (pack_size IS NOT NULL AND pack_unit IS NOT NULL)`
+    ),
+  ]
+);
+
+/**
+ * `product_price`. One retailer's current price for one product.
+ *
+ * Split out of `product` for the reason revision 2 of the schema gave: the
+ * comparison feature needs many prices for one item, and a price on the
+ * product row can only ever hold one.
+ */
+export const productPrice = sqliteTable(
+  'product_price',
+  {
+    priceId: text('price_id').primaryKey(),
+    productId: text('product_id')
+      .notNull()
+      .references(() => product.productId, { onDelete: 'cascade' }),
+    retailerId: text('retailer_id')
+      .notNull()
+      .references(() => retailer.retailerId, { onDelete: 'cascade' }),
+    priceCents: integer('price_cents').notNull(),
+    observedAt: integer('observed_at').notNull(),
+    isCurrent: integer('is_current', { mode: 'boolean' }).notNull().default(true),
+  },
+  (table) => [
+    index('idx_price_product').on(table.productId),
+    // schema_v4's `price_one_current_per_pair`: a product cannot have two
+    // current prices at one shop, or the cheapest-per-unit answer depends on
+    // which row a query happened to read first.
+    uniqueIndex('idx_price_one_current_per_pair')
+      .on(table.productId, table.retailerId)
+      .where(sql`is_current`),
+    check('price_positive', sql`price_cents > 0`),
+  ]
+);
+
 /** Every table, for `drizzle(client, { schema })`. */
 export const schema = {
   appUser,
@@ -582,6 +710,9 @@ export const schema = {
   savingsGoal,
   pocketRollover,
   transactionRecord,
+  retailer,
+  product,
+  productPrice,
 };
 
 export type AppUserRow = typeof appUser.$inferSelect;
@@ -591,3 +722,6 @@ export type BudgetPocketRow = typeof budgetPocket.$inferSelect;
 export type SavingsGoalRow = typeof savingsGoal.$inferSelect;
 export type PocketRolloverRow = typeof pocketRollover.$inferSelect;
 export type TransactionRow = typeof transactionRecord.$inferSelect;
+export type RetailerRow = typeof retailer.$inferSelect;
+export type ProductRow = typeof product.$inferSelect;
+export type ProductPriceRow = typeof productPrice.$inferSelect;

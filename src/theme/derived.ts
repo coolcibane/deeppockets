@@ -99,6 +99,7 @@ export const derived = {
     rowHealthGlyph: note('sm', 'That a pocket row shows its health glyph beside the meter was decided 2026-09-15 (§8); its size was not. glyph-sm, the step beside a meta line — the meter is 6 tall, so nothing larger sits level with it.'),
     rowHealthGlyphGap: note(spacing.space1, 'Health glyph → meter: "icon-to-label".'),
     shopReasonGlyph: note('info', 'The shop reason line’s glyph-sm is unnamed.'),
+    shopResultLimit: note(20, 'NEW NUMBER: §7 gives no list any length. Twenty, because a Shop result list is ranked by unit price and everything past the top is what the ranking already judged the worse buy — a student scrolling to row forty is reading answers the app put there last on purpose. Bounded too: the list renders into one ScrollView on an entry-level Android.'),
     swipeWord: note('meta', 'Type step for the word on the swipe panel (weight 600).'),
     swipePanelRadius: note(radius.card, 'Matches the row it sits behind.'),
     pickerSwatchGap: note(spacing.space2, 'Gap between the 56 hue swatches.'),
@@ -120,6 +121,10 @@ export const derived = {
     stepperValueEditable: note(
       'violet-tint ground, radius-chip, figure stays ink',
       'Decided 2026-09-22: §7.6 specified the stepper’s value as read-only — "the value between them" — and its held state gave the reason the numeral stays ink: "violet on a figure would say the number is pressable". At R50 a press a real reallocation is 27 taps, so the value became a tap target that opens §7.5’s cents-first pad. The affordance is the ground, not the figure: violet-tint says pressable (rule 1 — violet is action, and §7.19 already means "pressable" with a violet-tint ground), while the figure stays ink and rule 3 is untouched. Measured: ink on violet-tint is 14.7:1 light and 15.3:1 dark; the §3.4 cents, demoted to ink-dim, are 4.5:1 light and 4.7:1 dark — both AA, and the tightest pair in §8’s table. Past the ceiling the slot takes §7.4’s critical border and the row’s sub-line carries the failure’s own sentence; neither typing nor the plus is ever clamped.',
+    ),
+    shopAddButton: note(
+      'omitted where there is nothing to add to',
+      'Decided 2026-09-22: §7.2 gives the Shop result row an add button ("over-cap rows … drop their add button to secondary"), and the read-only Shop this phase ships has no list to add to. The button is left out rather than greyed: the rule that chrome which will return stays on screen is about a control returning within a session — a total bar during an empty state — not about a feature that does not exist yet, and §7.10 says no state is a dead end. `ShopResultRow` takes `onAdd` optionally and draws the button only when given one, so the row regains it the day Lists lands, with no change to this row.',
     ),
     spentOutMeter: note('full-solid', 'Decided 2026-09-21: a pocket funded and spent to exactly zero fills its meter to 100% in critical, solid. §7.14 only ever drew the share remaining, which left R0,00 as an empty track — and an empty track is the unfunded state, so "all gone" read as "never touched". Solid rather than the overspent hatch: full width and critical are now shared by both, and the hatch is what still separates spent-out from over. Unfunded draws no meter at all, so all three stay distinct.'),
   },

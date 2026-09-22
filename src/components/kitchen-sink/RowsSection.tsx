@@ -116,6 +116,7 @@ export function RowsSection() {
             shelfPriceCents={3699}
             detail="Clover full cream · 2 L · Checkers Hatfield"
             reason="Cheapest per litre within 2 km"
+            onAdd={() => {}}
           />
           <ShopResultRow
             unitPriceCents={2400}
@@ -124,6 +125,29 @@ export function RowsSection() {
             detail="Fair Cape organic · 2 L · Woolworths Brooklyn"
             reason="Above your cap — sorted lower, not hidden"
             overCap
+            onAdd={() => {}}
+          />
+        </View>
+      </Demo>
+
+      <Demo
+        state="Shop result — nothing to add to"
+        note="What the read-only Shop draws. No onAdd, so no button: a control that does nothing on every row is the dead end §7.10 forbids."
+      >
+        <View style={list}>
+          <ShopResultRow
+            unitPriceCents={1250}
+            unit="/kg"
+            shelfPriceCents={12499}
+            detail="Ace Maize Meal 10kg · Shoprite Berea"
+            reason="Cheapest per kg within 1,2 km"
+          />
+          <ShopResultRow
+            unitPriceCents={1520}
+            unit="/kg"
+            shelfPriceCents={3799}
+            detail="Iwisa Maize Meal 2.5kg · Shoprite Berea"
+            reason="R2,70 per kg more than the cheapest · 1,2 km"
           />
         </View>
       </Demo>
