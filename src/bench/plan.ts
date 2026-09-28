@@ -10,10 +10,17 @@
 
 import { runShopSearch } from '../components/shop/shopSearch';
 import { saveAllocation } from '../db/budget';
+import { goalViewsFor } from '../db/goals';
+import { liveLinesFor } from '../db/ledger';
+import { listsFor } from '../db/lists';
+import { currentAllowanceFor, pocketsIn } from '../db/pockets';
+import { outboxCounts } from '../db/syncOutbox';
 import { writeOnboarding, type OnboardingResult } from '../db/onboarding';
 import type { Database } from '../db/types';
 import { Money } from '../domain/money';
 import { localEnrichment } from '../lib/searchEnrich';
+
+export { NFR2_TARGETS_MS, verdictFor } from './stats';
 
 /** A monotonic clock in milliseconds. */
 export type Clock = () => number;
@@ -35,6 +42,9 @@ export const BENCH_QUERIES = [
 
 /** Each query this many times on the local path, which costs nothing to repeat. */
 export const LOCAL_SEARCH_REPEATS = 3;
+
+/** Each kind of local read this many times. */
+export const LOCAL_READ_RUNS = 20;
 
 /** The month onboarding writes: the five pockets onboarding suggests, R3 000. */
 function onboardBench(db: Database, userId: string): OnboardingResult {
@@ -100,6 +110,33 @@ export function timeLocalSearches(db: Database, now: Clock, resultLimit: number)
       });
       samples.push(now() - start);
     }
+  }
+  return samples;
+}
+
+/**
+ * NFR2's local database retrievals: the reads the screens make, each
+ * `LOCAL_READ_RUNS` times — Home's month and pockets, a pocket's lines, the
+ * Lists tab, the goals, and the sync pill's recount — as one set of samples.
+ */
+export function timeLocalReads(db: Database, now: Clock, userId: string, asOf: Date = new Date()): number[] {
+  const samples: number[] = [];
+  const time = (read: () => unknown) => {
+    const start = now();
+    read();
+    samples.push(now() - start);
+  };
+  const month = currentAllowanceFor(db, userId, asOf);
+  const firstPocket = month === null ? null : (pocketsIn(db, month.allowanceId)[0]?.pocketId ?? null);
+  for (let run = 0; run < LOCAL_READ_RUNS; run += 1) {
+    time(() => {
+      const current = currentAllowanceFor(db, userId, asOf);
+      if (current !== null) pocketsIn(db, current.allowanceId);
+    });
+    if (firstPocket !== null) time(() => liveLinesFor(db, firstPocket));
+    time(() => listsFor(db, userId, asOf));
+    time(() => goalViewsFor(db, userId));
+    time(() => outboxCounts(db, userId));
   }
   return samples;
 }

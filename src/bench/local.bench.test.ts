@@ -24,9 +24,15 @@ vi.mock('../db/client', () => ({ newId: () => crypto.randomUUID(), DATABASE_NAME
 import { createTestDatabase } from '../db/testing/nodeSqliteClient';
 import { describe as describeSamples, summarise } from './stats';
 
-const { ALLOCATION_RUNS, timeAllocationSaves, timeLocalSearches, timeOnboarding } = await import(
-  './plan'
-);
+const {
+  ALLOCATION_RUNS,
+  NFR2_TARGETS_MS,
+  timeAllocationSaves,
+  timeLocalReads,
+  timeLocalSearches,
+  timeOnboarding,
+  verdictFor,
+} = await import('./plan');
 
 /**
  * `layout.shopResultLimit` in `theme/derived.ts`, repeated because the theme
@@ -58,15 +64,21 @@ describe.skipIf(!process.env.BENCH)('benchmarks on a development machine', () =>
       onboarding.push(month.ms);
     }
     const allocation = timeAllocationSaves(bench.db, now, month);
+    const reads = timeLocalReads(bench.db, now, `bench-student-${REPEATS - 1}`);
     const local = timeLocalSearches(bench.db, now, RESULT_LIMIT);
     bench.close();
+    const judged = (samples: number[], target: number) => {
+      const summary = summarise(samples);
+      return `${describeSamples(summary)} · ${verdictFor(summary?.p95 ?? null, target)} ${target} ms`;
+    };
 
     console.log(
       [
         `Migration, fresh install: ${describeSamples(summarise(migration))}`,
         `Onboarding write: ${describeSamples(summarise(onboarding))}`,
         `Allocation save: ${describeSamples(summarise(allocation))}`,
-        `Search, local path: ${describeSamples(summarise(local))}`,
+        `Local reads: ${judged(reads, NFR2_TARGETS_MS.localRead)}`,
+        `Search, local path: ${judged(local, NFR2_TARGETS_MS.search)}`,
       ].join('\n')
     );
     expect(allocation).toHaveLength(ALLOCATION_RUNS);

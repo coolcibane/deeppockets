@@ -14,6 +14,8 @@
  *   steps into a month.
  * - **Allocation save** — `saveAllocation`, validation and write, as Allocate
  *   calls it, `ALLOCATION_RUNS` times with the split changing each time.
+ * - **Local reads** — NFR2's "local database retrievals": Home's month, a
+ *   pocket's lines, the Lists tab, the goals and the sync pill's recount.
  * - **Search, local path** — the synonym expansion and the three-pass
  *   catalogue search with ranking and reasons: what Shop does with no signal.
  * - **Search, AI path** — the same, after the `search-enrich` round trip: what
@@ -40,6 +42,7 @@ import { layout } from '@/theme';
 import {
   BENCH_QUERIES,
   timeAllocationSaves,
+  timeLocalReads,
   timeLocalSearches,
   timeOnboarding,
 } from './plan';
@@ -58,6 +61,8 @@ export interface BenchResults {
   readonly migrationMs: number;
   readonly onboardingMs: number;
   readonly allocationSave: Summary | null;
+  /** NFR2's local database retrievals: five kinds of read the screens make. */
+  readonly localReads: Summary | null;
   readonly localSearch: Summary | null;
   readonly aiSearch: Summary | null;
   /** AI-path queries that fell back to local and so did not measure the AI path. */
@@ -82,6 +87,9 @@ export async function runBenchmarks(onStep: (step: string) => void): Promise<Ben
     onStep('Saving allocations');
     const allocation = timeAllocationSaves(db, now, month);
 
+    onStep('Reading the month back');
+    const reads = timeLocalReads(db, now, 'bench-student');
+
     onStep('Searching with no signal');
     const local = timeLocalSearches(db, now, RESULT_LIMIT);
 
@@ -102,6 +110,7 @@ export async function runBenchmarks(onStep: (step: string) => void): Promise<Ben
       migrationMs,
       onboardingMs: month.ms,
       allocationSave: summarise(allocation),
+      localReads: summarise(reads),
       localSearch: summarise(local),
       aiSearch: summarise(ai),
       aiFallbacks,

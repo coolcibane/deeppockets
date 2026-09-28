@@ -22,12 +22,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { InfoRow, Section } from '@/components/profile';
 import { runBenchmarks, type BenchResults } from '@/bench/benchmarks';
-import { describe, summarise } from '@/bench/stats';
+import { NFR2_TARGETS_MS, verdictFor } from '@/bench/plan';
+import { describe, summarise, type Summary } from '@/bench/stats';
 import { getBuildInfo, toClipboardReport } from '@/lib/buildInfo';
 import { useGoBack } from '@/lib/navigation';
 import { clearStartupHistory, startupHistory } from '@/lib/startupTiming';
 import { clockTime } from '@/sync/syncWords';
 import { Button, ScreenShell, Text, useTheme } from '@/theme';
+
+/** "84 ms (p95 120 ms, n 20) · under 500 ms" — NFR2's verdict by the p95. */
+function against(summary: Summary | null, targetMs: number): string {
+  const verdict = verdictFor(summary?.p95 ?? null, targetMs);
+  return verdict === null ? describe(summary) : `${describe(summary)} · ${verdict} ${targetMs} ms`;
+}
 
 export default function BenchmarksScreen() {
   const theme = useTheme();
@@ -67,8 +74,9 @@ export default function BenchmarksScreen() {
         `Migration, fresh install: ${Math.round(results.migrationMs)} ms`,
         `Onboarding write: ${Math.round(results.onboardingMs)} ms`,
         `Allocation save: ${describe(results.allocationSave)}`,
-        `Search, local path: ${describe(results.localSearch)}`,
-        `Search, AI path: ${describe(results.aiSearch)}; fell back ${results.aiFallbacks}`
+        `Local reads (NFR2 < ${NFR2_TARGETS_MS.localRead} ms): ${against(results.localReads, NFR2_TARGETS_MS.localRead)}`,
+        `Search, local path (NFR2 < ${NFR2_TARGETS_MS.search} ms): ${against(results.localSearch, NFR2_TARGETS_MS.search)}`,
+        `Search, AI path (NFR2 < ${NFR2_TARGETS_MS.search} ms): ${against(results.aiSearch, NFR2_TARGETS_MS.search)}; fell back ${results.aiFallbacks}`
       );
     }
     lines.push('', toClipboardReport(getBuildInfo()));
@@ -110,20 +118,29 @@ export default function BenchmarksScreen() {
           <Text variant="meta" color={theme.color.inkMute}>
             Runs against a scratch copy of the database made for the run and deleted after it —
             your own pockets are not touched. The AI search needs signal and asks the server once
-            per query.
+            per query. NFR2’s targets are judged by the p95: searches under 500 ms, local reads
+            under 300 ms. The AI search is a known exceedance — about 750 ms for the round trip,
+            falling back to the local search when it is not there.
           </Text>
           {results !== null ? (
             <>
               <InfoRow label="Migration, fresh install" value={`${Math.round(results.migrationMs)} ms`} />
               <InfoRow label="Onboarding write" value={`${Math.round(results.onboardingMs)} ms`} />
               <InfoRow label="Allocation save" value={describe(results.allocationSave)} />
-              <InfoRow label="Search, no signal" value={describe(results.localSearch)} />
+              <InfoRow
+                label="Local reads"
+                value={against(results.localReads, NFR2_TARGETS_MS.localRead)}
+              />
+              <InfoRow
+                label="Search, no signal"
+                value={against(results.localSearch, NFR2_TARGETS_MS.search)}
+              />
               <InfoRow
                 label="Search, with AI"
                 value={
                   results.aiFallbacks === 0
-                    ? describe(results.aiSearch)
-                    : `${describe(results.aiSearch)} · ${results.aiFallbacks} fell back`
+                    ? against(results.aiSearch, NFR2_TARGETS_MS.search)
+                    : `${against(results.aiSearch, NFR2_TARGETS_MS.search)} · ${results.aiFallbacks} fell back`
                 }
               />
             </>

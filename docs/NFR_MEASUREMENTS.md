@@ -9,24 +9,33 @@ entry-level Android.
 
 ## Targets
 
-**Not stated anywhere in this repository.** The code cites NFR2 (the home screen
-renders without aggregating the ledger; search latency is logged), NFR3
-(offline-first), NFR4 (credentials), NFR6 (privacy), NFR7 (100 000+ SKUs) and
-NFR8 (collision detection), but no document here gives a millisecond figure for
-any of them.
+**NFR2, from the SFEN301 deck:** search queries under **500 ms**, local database
+retrievals under **300 ms**. Supplied 2026-09-28. Until then no target existed in
+the repository and the figures were reported raw, with no pass or fail — a
+threshold chosen after measuring would have been one picked to pass.
 
-**Decided (28 Sep 2026): the figures are reported raw, with no pass or fail.**
-No threshold is set here until the SRS figures are supplied. A threshold chosen
-after the measurement would be one picked to pass, which is worse than none; the
-measured figures stand on their own. The targets go in this table when the SRS
-numbers arrive, and not before.
+Judged by the **p95**, not the median, and strictly under: a figure most runs
+beat is not the figure a student notices. Everything else here has no target in
+the deck and is reported raw.
 
 | Measure | Target | Source |
 | --- | --- | --- |
-| Cold start | — | SRS figure needed |
-| Search, both paths | — | SRS figure needed (NFR2) |
-| Allocation save | — | SRS figure needed |
-| Migration | — | SRS figure needed |
+| Search, local path | < 500 ms | Deck, NFR2 |
+| Search, AI path | < 500 ms | Deck, NFR2 — **known exceedance**, below |
+| Local reads | < 300 ms | Deck, NFR2 ("local database retrievals") |
+| Cold start | — | none in the deck |
+| Allocation save, onboarding write | — | none in the deck (writes) |
+| Migration | — | none in the deck |
+
+**The AI path is a known exceedance.** The local path is inside budget; the AI
+path costs ~750 ms and degrades to local when unavailable. Measured from a
+development machine on 2026-09-28, the `search-enrich` round trip alone was 575–999
+ms (median 749 ms, p95 999 ms, n 8), before the local search runs. It is a model
+call on Groq through an Edge Function; the app waits up to 4 s for it and then
+searches locally, so a search never waits longer than that and never fails for
+want of it. Progressively refining the local results when the AI answer lands
+was considered and not built: results reordering after they appear is a worse
+experience than a one-second wait, and it needs design the system does not have.
 
 ---
 
@@ -54,6 +63,10 @@ BR-09) and the write — with the split changing on every run.
 
 **Search, local path.** What Shop does with no signal: synonym expansion, the
 three-pass catalogue search, ranking and reasons, limited to Shop's twenty rows.
+
+**Local reads.** NFR2's "local database retrievals": the reads the screens make —
+Home's month and pockets, a pocket's lines, the Lists tab, the goals and the sync
+pill's recount — twenty times each, as one set of samples.
 
 **Search, AI path.** The same, after the `search-enrich` round trip, from the
 phone's own connection. A query that fell back to the local path is counted
@@ -90,25 +103,31 @@ come from Settings → Measure performance on the phone.
 | Migration, fresh install | | — | 1 | |
 | Onboarding write | | — | 1 | |
 | Allocation save | | | 20 | |
-| Search, local path | | | 24 | |
-| Search, AI path | | | 8 | |
+| Local reads (< 300 ms) | | | 100 | |
+| Search, local path (< 500 ms) | | | 24 | |
+| Search, AI path (< 500 ms) | | | 8 | |
 
 ### Development machine (floor only — not evidence)
 
 Measured 28 Sep 2026 by `BENCH=1 npx vitest run src/bench/local.bench.test.ts
 --silent=false`, which runs `src/bench/plan.ts` — the same work as the handset
 run — over `node:sqlite`. Machine: Intel Core i5-1155G7 (8 threads), Node
-22.17, on a busy desktop (a browser and an editor open, swap full). Three runs;
-the table gives the range of each run's median and p95.
+22.17, on a busy desktop. Three runs; the table gives the range of each run's
+median and p95.
 
-| Measure | Median | p95 | n per run |
-| --- | --- | --- | --- |
-| Migration, fresh install | 4.7–6.2 ms | 7.1–8.9 ms | 10 |
-| Onboarding write | 2.1–2.7 ms | 9.6–12 ms | 10 |
-| Allocation save | 0.7–0.9 ms | 1.0–1.4 ms | 20 |
-| Search, local path | 0.9–1.0 ms | 3.6–5.3 ms | 24 |
-| Search, AI path | not run | — | — |
-| Cold start | not run | — | — |
+| Measure | Median | p95 | n per run | NFR2 (by p95) |
+| --- | --- | --- | --- | --- |
+| Migration, fresh install | 3.8–4.2 ms | 5.7–6.5 ms | 10 | no target |
+| Onboarding write | 1.5–1.8 ms | 7.6–8.3 ms | 10 | no target |
+| Allocation save | 0.5 ms | 0.6–1.2 ms | 20 | no target |
+| Local reads | 0.2–0.3 ms | 2.2–2.8 ms | 100 | under 300 ms |
+| Search, local path | 0.5–0.6 ms | 2.6–2.7 ms | 24 | under 500 ms |
+| Search, AI path (round trip only, this machine's connection) | 749 ms | 999 ms | 8 | **over 500 ms** |
+| Cold start | not run | — | — | no target |
+
+A year of data (1 800 spends, twelve closed months) read the same way stays in
+single milliseconds on this machine: Home 0.5 ms, the Lists tab 1.1 ms, the
+sync pill's recount of a whole year left unsent 17 ms (p95 23 ms).
 
 **Why these are a floor and nothing more:**
 
@@ -120,9 +139,11 @@ the table gives the range of each run's median and p95.
   around it is not.
 - The CPU is a laptop's. The JavaScript runs in V8 under Node, not in Hermes on
   a phone.
-- There is no AI-path figure because that figure is a network round trip from a
-  student's connection, and a desk on fibre would flatter it. There is no
-  cold-start figure because there is no app launch to time.
+- The AI-path figure is this machine's connection to Groq through the Edge
+  Function, and a student's res Wi-Fi or mobile data will not be quicker; it
+  is over the target already, so it is recorded as the known exceedance above
+  rather than as a floor. There is no cold-start figure because there is no
+  app launch to time.
 
 What they are good for is a regression check. Rerun the command after changing
 the schema, the search or the allocation path, and compare with this table: a

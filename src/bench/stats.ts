@@ -43,3 +43,20 @@ export function describe(summary: Summary | null): string {
   const ms = (value: number) => `${value < 10 ? value.toFixed(1) : Math.round(value)} ms`;
   return `${ms(summary.median)} (p95 ${ms(summary.p95)}, n ${summary.n})`;
 }
+
+/**
+ * NFR2's targets, from the SFEN301 deck: search under 500 ms, local database
+ * retrievals under 300 ms. Supplied 2026-09-28; until then the figures were
+ * reported raw. Writes, migration and cold start have no target in the deck,
+ * and get none here.
+ */
+export const NFR2_TARGETS_MS = { search: 500, localRead: 300 } as const;
+
+/**
+ * Against a target, by the p95 rather than the median: a figure most runs
+ * beat is not the figure a student notices. Null with nothing to judge.
+ */
+export function verdictFor(p95: number | null, targetMs: number): 'under' | 'over' | null {
+  if (p95 === null) return null;
+  return p95 < targetMs ? 'under' : 'over';
+}

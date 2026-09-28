@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from 'vitest';
 
-import { describe, summarise } from './stats';
+import { describe, summarise, verdictFor } from './stats';
 
 group('summarise', () => {
   it('is null with nothing to summarise', () => {
@@ -28,5 +28,13 @@ group('summarise', () => {
 
   it('keeps a decimal under ten milliseconds rather than rounding to zero', () => {
     expect(describe(summarise([0.42, 0.5, 12.6]))).toBe('0.5 ms (p95 13 ms, n 3)');
+  });
+});
+
+group('NFR2 verdicts', () => {
+  it('judge by the p95, strictly under the target', () => {
+    expect(verdictFor(499, 500)).toBe('under');
+    expect(verdictFor(500, 500)).toBe('over');
+    expect(verdictFor(null, 500)).toBeNull();
   });
 });

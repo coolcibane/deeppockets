@@ -698,7 +698,7 @@ These four are built entirely from values above and have no bespoke number. They
 
 ### 7.19a Measure performance (Settings)
 
-*Added 2026-09-28.* A diagnostics screen pushed from Settings, like the build rows: two `label`-headed groups of info rows (§7.19) — cold start per launch, and the benchmark figures — a primary *Run the benchmarks* whose loading label is "Running…" (§7.3), and a secondary *Copy results*. Figures are `meta` values in the row's value slot, not money, so they take no numeric money treatment. Method and figures: `docs/NFR_MEASUREMENTS.md`.
+*Added 2026-09-28.* A diagnostics screen pushed from Settings, like the build rows: two `label`-headed groups of info rows (§7.19) — cold start per launch, and the benchmark figures — a primary *Run the benchmarks* whose loading label is "Running…" (§7.3), and a secondary *Copy results*. Figures are `meta` values in the row's value slot, not money, so they take no numeric money treatment. **NFR2's verdict rides in the value** where the deck sets a target — "0,6 ms (p95 2,7 ms, n 24) · under 500 ms" for search, and local reads against 300 ms — judged by the p95, in words and never in colour; figures the deck sets no target for stay raw. *Verdicts added 2026-09-28.* Method and figures: `docs/NFR_MEASUREMENTS.md`.
 
 ### 7.20 Period close summary
 
