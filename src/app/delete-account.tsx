@@ -25,6 +25,7 @@ import { removeAvatar } from '@/lib/avatar';
 import { deleteAccountOnServer } from '@/lib/deleteAccount';
 import { useGoBack } from '@/lib/navigation';
 import { verifyPin } from '@/lib/pin';
+import { turnSpendingAlertsOff } from '@/lib/spendingAlert';
 import { forgetRequests } from '@/lib/welfareCodes';
 import { forgetLastSync } from '@/sync/lastSync';
 import {
@@ -84,6 +85,7 @@ export default function DeleteAccountScreen() {
       removeAvatar(userId);
       forgetLastSync(userId);
       await forgetRequests(userId);
+      await turnSpendingAlertsOff();
       await signOut();
     });
   };

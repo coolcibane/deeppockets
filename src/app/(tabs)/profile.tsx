@@ -42,6 +42,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { avatarUri, chooseAvatar, removeAvatar } from '@/lib/avatar';
 import { biometricAvailable, confirmWithBiometric } from '@/lib/biometrics';
+import { replanSpendingAlert, spendingAlertsOn, turnSpendingAlertsOff, turnSpendingAlertsOn } from '@/lib/spendingAlert';
 import { forgetRequests } from '@/lib/welfareCodes';
 import { forgetLastSync } from '@/sync/lastSync';
 import { useSync } from '@/sync/SyncProvider';
@@ -155,6 +156,7 @@ export default function ProfileScreen() {
         <Section title="This phone">
           <AppearanceRows />
           <MobileDataRow />
+          <SpendingAlertRow />
           <UnlockRows
             userId={userId}
             biometricEnabled={data.student?.biometricEnabled ?? false}
@@ -361,6 +363,46 @@ function MobileDataRow() {
   );
 }
 
+/**
+ * The one notification (`domain/rules/spendingAlert.ts`): off until turned on
+ * here, which is where the permission is asked for. Denied, it stays off and
+ * says where the setting is.
+ */
+function SpendingAlertRow() {
+  const theme = useTheme();
+  const [on, setOn] = useState(spendingAlertsOn);
+  const [denied, setDenied] = useState(false);
+  return (
+    <ControlRow>
+      <Switch
+        value={on}
+        onValueChange={(next) => {
+          if (!next) {
+            setOn(false);
+            void turnSpendingAlertsOff();
+            return;
+          }
+          void turnSpendingAlertsOn().then((answer) => {
+            setDenied(answer === 'denied');
+            setOn(answer === 'on');
+          });
+        }}
+        label="Spending alerts"
+        subLine={
+          on
+            ? 'On — one notification at 18:00 when your spending will not reach payday, never more than one a day.'
+            : 'Off — Home still says it when your spending will not reach payday.'
+        }
+      />
+      {denied ? (
+        <Text variant="meta" color={theme.color.subLine}>
+          Notifications are turned off for Deep Pockets in your phone’s settings.
+        </Text>
+      ) : null}
+    </ControlRow>
+  );
+}
+
 /** Theme and motion, both properties of this phone (`lib/devicePreferences.ts`). */
 function AppearanceRows() {
   const theme = useTheme();
@@ -502,6 +544,8 @@ function StartOverRow() {
       forgetLastSync(userId);
       // FR10: the only record of whose requests they were goes with the phone's data.
       void forgetRequests(userId);
+      // A notification planned from the month just deleted must not still go.
+      void replanSpendingAlert(null);
       // Sends the student back through onboarding, rather than to a Home whose
       // pockets have just been deleted underneath it.
       reloadBudget();
