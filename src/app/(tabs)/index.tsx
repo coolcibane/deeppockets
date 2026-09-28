@@ -47,11 +47,9 @@ import {
 } from '@/domain/rules/pocketCalculations';
 import { unallocatedAmount } from '@/domain/rules/allocation';
 import { nudgeFor, type Nudge, type NudgeKind } from '@/domain/rules/nudges';
-import { plannedAlertFor } from '@/domain/rules/spendingAlert';
 import { calculateVelocity, type VelocitySnapshot } from '@/domain/rules/velocity';
 import { useAuth } from '@/lib/auth';
 import { dismissNudge, readDismissedNudges } from '@/lib/devicePreferences';
-import { replanSpendingAlert } from '@/lib/spendingAlert';
 import { markFirstScreen } from '@/lib/startupTiming';
 import {
   Button,
@@ -175,12 +173,6 @@ function Period({
         : calculateVelocity({ pockets, period: allowance.period, asOf: new Date() }),
     [allowance, pockets]
   );
-
-  // The one notification, re-planned every time the month is read: cancelled
-  // and, if the pace still does not reach payday, scheduled for 18:00.
-  useEffect(() => {
-    void replanSpendingAlert(velocity === null ? null : plannedAlertFor(velocity, new Date()));
-  }, [velocity]);
 
   // FR13: the nudge, if one is worth saying — read with the month, so a spend
   // or a move on another screen is in it when Home regains focus.
