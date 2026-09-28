@@ -102,6 +102,8 @@ export const PRIMARY_KEY: Record<SyncedTable, string> = {
 export const DELETABLE_TABLES = [
   'shopping_list_item',
   'shopping_list',
+  // FR15. After the lists: a list naming the spend is set null, not deleted.
+  'transaction_record',
   'savings_goal',
   'user_preference',
 ] as const;

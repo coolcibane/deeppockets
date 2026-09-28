@@ -17,3 +17,11 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/receipt-read/deno.json"
 entrypoint = "./functions/receipt-read/index.ts"
+
+[functions.delete-account]
+enabled = true
+# FR15. The caller's session is checked inside the function, and the user it
+# names is the one deleted; no id is taken from the body.
+verify_jwt = false
+import_map = "./functions/delete-account/deno.json"
+entrypoint = "./functions/delete-account/index.ts"

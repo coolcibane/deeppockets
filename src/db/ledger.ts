@@ -19,11 +19,12 @@
  * Everything here is synchronous, matching the driver. See `types.ts`.
  */
 
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { Money } from '../domain/money';
 import { EntryMethod, SyncStatus } from '../domain/models/enums';
 import { allowance, budgetPocket, transactionRecord } from './schema';
 import { epochMs } from './conversions';
+import { recordDeletionIn } from './syncOutbox';
 import type { Database, Readable, Transactor } from './types';
 
 /**
@@ -421,4 +422,82 @@ export function overridesFor(tx: Readable, userId: string) {
     )
     .all()
     .map((row) => row.transaction_record);
+}
+
+/**
+ * FR15: deletes a spend for good — from this phone now, and from the server
+ * on the next sync, through a `sync_deletion` row written in the same
+ * transaction. Its pocket is recomputed, here and by the server's own
+ * trigger. A list that logged it keeps its ticks and loses the link (the
+ * foreign key sets it null on both sides).
+ *
+ * # Not a sync loss (NFR8)
+ *
+ * NFR8 is about the sync machinery: a row it drops or doubles without anyone
+ * asking. A delete the student asked for is a write like any other — recorded,
+ * queued, and carried to the server in order — so it is the opposite of a
+ * lost transaction: the one outcome the student chose. Decided 2026-09-28.
+ *
+ * In a closed month, the close stands as it was recorded: what it carried or
+ * swept was worked out from the spends it saw, and it is not re-run.
+ */
+export function deleteTransaction(
+  db: Database,
+  { userId, transactionId, now = new Date() }: { userId: string; transactionId: string; now?: Date }
+): void {
+  db.transaction((tx) => {
+    const row = tx
+      .select({ pocketId: transactionRecord.pocketId })
+      .from(transactionRecord)
+      .where(eq(transactionRecord.transactionId, transactionId))
+      .get();
+    if (row === undefined) return;
+
+    tx.delete(transactionRecord).where(eq(transactionRecord.transactionId, transactionId)).run();
+    recomputeSpentAmount(tx, row.pocketId);
+    recordDeletionIn(tx, { table: 'transaction_record', rowId: transactionId, userId, now });
+  });
+}
+
+/**
+ * FR15's "delete purchase history": what each of this student's spends was
+ * for and where it was bought — `description`, `product_id`, `retailer_id` —
+ * removed from every spend, here and (by the next push) on the server. The
+ * amounts stay, because they are the budget: removing them would change what
+ * every pocket says is left. Returns how many spends it touched.
+ */
+export function deletePurchaseHistory(db: Database, userId: string, now: Date = new Date()): number {
+  return db.transaction((tx) => {
+    const ids = tx
+      .select({ id: transactionRecord.transactionId })
+      .from(transactionRecord)
+      .innerJoin(budgetPocket, eq(budgetPocket.pocketId, transactionRecord.pocketId))
+      .innerJoin(allowance, eq(allowance.allowanceId, budgetPocket.allowanceId))
+      .where(
+        and(
+          eq(allowance.userId, userId),
+          or(
+            isNotNull(transactionRecord.description),
+            isNotNull(transactionRecord.productId),
+            isNotNull(transactionRecord.retailerId)
+          )
+        )
+      )
+      .all()
+      .map((row) => row.id);
+
+    for (let i = 0; i < ids.length; i += 500) {
+      tx.update(transactionRecord)
+        .set({
+          description: null,
+          productId: null,
+          retailerId: null,
+          updatedAt: now.getTime(),
+          syncStatus: SyncStatus.pending,
+        })
+        .where(inArray(transactionRecord.transactionId, ids.slice(i, i + 500)))
+        .run();
+    }
+    return ids.length;
+  });
 }

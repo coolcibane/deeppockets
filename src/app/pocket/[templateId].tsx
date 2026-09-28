@@ -44,7 +44,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { joinNames } from '@/components/log-spend';
 import { spendLinesFrom, overrideCountIn, type SpendLine } from '@/components/pocket';
 import { useDatabase } from '@/db/DatabaseProvider';
-import { liveLinesFor, restoreTransaction, voidTransaction } from '@/db/ledger';
+import { deleteTransaction, liveLinesFor, restoreTransaction, voidTransaction } from '@/db/ledger';
 import { usePeriod } from '@/db/usePeriod';
 import type { Pocket } from '@/domain/models/pocket';
 import { RolloverPolicy } from '@/domain/models/enums';
@@ -183,6 +183,7 @@ function Detail({
   const [confirming, setConfirming] = useState<SpendLine | null>(null);
   const [voided, setVoided] = useState<{ line: SpendLine; seq: number } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const { session: detailSession } = useAuth();
   // Bumped on "Keep it", so the row that was swiped remounts closed.
   const [rowsKey, setRowsKey] = useState(0);
 
@@ -212,6 +213,26 @@ function Detail({
       onChanged();
     } catch (error) {
       setFailure(`Nothing was voided — ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  /**
+   * FR15: gone for good — here now, on the server at the next sync. Offered
+   * under the void, which stays the reversible choice. No toast: §7.8's toast
+   * always carries an action, and a deletion has none to offer. The row going
+   * and the figures moving are the confirmation.
+   */
+  const confirmDelete = () => {
+    if (confirming === null || detailSession === null) return;
+    const line = confirming;
+    setConfirming(null);
+    try {
+      deleteTransaction(database, { userId: detailSession.user.id, transactionId: line.transactionId });
+      setFailure(null);
+      setVoided(null);
+      onChanged();
+    } catch (error) {
+      setFailure(`Nothing was deleted — ${error instanceof Error ? error.message : String(error)}`);
     }
   };
 
@@ -247,7 +268,7 @@ function Detail({
       content={
         confirming === null ? undefined : (
           <Text variant="meta" color={theme.color.inkMute}>
-            {`It comes off ${pocket.name}'s spending, so ${pocket.name} has ${formatMoney(confirming.amount.cents)} more left. The line stays in the record, marked void.${
+            {`It comes off ${pocket.name}'s spending, so ${pocket.name} has ${formatMoney(confirming.amount.cents)} more left. Void keeps the line in your record, marked void, and can be undone. Delete for good removes it from this phone and the server, and cannot.${
               confirming.wasOverride
                 ? ' The money moved from another pocket to cover it stays where it was moved.'
                 : ''
@@ -273,6 +294,7 @@ function Detail({
             label={confirming === null ? 'Void' : `Void ${formatMoney(confirming.amount.cents)}`}
             onPress={confirmVoid}
           />
+          <Button size="lg" tier="quiet" critical label="Delete for good" onPress={confirmDelete} />
         </>
       }
     >

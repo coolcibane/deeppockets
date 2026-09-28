@@ -66,6 +66,19 @@ function pockets() {
 }
 
 describe('pushOutbox', () => {
+  it('carries a spend deleted for good to the server as a delete (FR15)', async () => {
+    const { deleteTransaction } = await import('../db/ledger');
+    recordSpend(db, { transactionId: 'gone', pocketId: pockets()[0].pocketId!, amount: Money.rands(5), occurredAt: NOW });
+    await pushOutbox(db, server, USER_ID);
+    expect(server.table('transaction_record').has('gone')).toBe(true);
+
+    deleteTransaction(db, { userId: USER_ID, transactionId: 'gone' });
+    const result = await pushOutbox(db, server, USER_ID);
+
+    expect(result.deleted).toBe(1);
+    expect(server.table('transaction_record').has('gone')).toBe(false);
+  });
+
   it('sends a favourite, and an un-favourite as a delete (FR14)', async () => {
     const { setFavourite } = await import('../db/preferences');
     setFavourite(db, { userId: USER_ID, type: 'STORE', key: 'ret-shoprite-berea', on: true });

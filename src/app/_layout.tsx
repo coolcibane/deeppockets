@@ -159,6 +159,7 @@ function AppStack() {
       <Stack.Screen name="favourites" />
       <Stack.Screen name="support" />
       <Stack.Screen name="support-request" />
+      <Stack.Screen name="delete-account" />
       <Stack.Screen name="goal/[goalId]" />
       <Stack.Screen name="change-pin" />
       {/*

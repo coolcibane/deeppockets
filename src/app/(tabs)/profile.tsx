@@ -27,6 +27,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBudgetReload } from '@/components/onboarding/BudgetGate';
 import { ControlRow, InfoRow, Section, paydayLine } from '@/components/profile';
 import { clearLocalData } from '@/db/budget';
+import { deletePurchaseHistory } from '@/db/ledger';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { goalViewsFor } from '@/db/goals';
 import { latestClosedAllowanceId } from '@/db/periodClose';
@@ -172,6 +173,12 @@ export default function ProfileScreen() {
             onPress={() => router.push('/settings')}
           />
           <StartOverRow />
+          <PurchaseHistoryRow />
+          <SettingRow
+            label="Delete account"
+            value="From the server and this phone"
+            onPress={() => router.push('/delete-account')}
+          />
           {__DEV__ ? (
             <SettingRow
               label="Kitchen sink"
@@ -502,6 +509,65 @@ function StartOverRow() {
       )}
       {note !== null ? (
         <Text variant="meta" color={theme.color.subLine}>
+          {note}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * FR15's "delete purchase history": what every spend was for and where it was
+ * bought, removed here and on the server; the amounts stay, so every pocket
+ * still adds up. Confirmed inline, like *Clear this phone*, because nothing
+ * on Profile opens a sheet (§7.21).
+ */
+function PurchaseHistoryRow() {
+  const theme = useTheme();
+  const database = useDatabase();
+  const { session } = useAuth();
+  const [confirming, setConfirming] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const userId = session?.user.id;
+
+  const remove = () => {
+    setConfirming(false);
+    if (userId === undefined) return;
+    try {
+      const count = deletePurchaseHistory(database, userId);
+      setNote(
+        count === 0
+          ? 'There was no purchase history to delete.'
+          : `Purchase history deleted from ${count} ${count === 1 ? 'spend' : 'spends'}. It goes from the server at the next sync.`
+      );
+    } catch (error) {
+      setNote(`Nothing was deleted — ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  return (
+    <>
+      <SettingRow
+        label="Delete purchase history"
+        value="What you bought, and where"
+        onPress={() => {
+          setNote(null);
+          setConfirming(true);
+        }}
+      />
+      {confirming ? (
+        <View style={{ rowGap: theme.spacing.space2 }}>
+          <InlineAlert
+            flavour="caution"
+            title="Delete purchase history?"
+            message="What each spend was for and where it was bought is removed from every spend, here and on the server. The amounts stay, so your pockets add up the same. It cannot be undone."
+          />
+          <Button tier="secondary" label="Keep it" onPress={() => setConfirming(false)} />
+          <Button tier="quiet" critical label="Delete purchase history" onPress={remove} />
+        </View>
+      ) : null}
+      {note !== null ? (
+        <Text variant="meta" color={theme.color.inkMute}>
           {note}
         </Text>
       ) : null}
