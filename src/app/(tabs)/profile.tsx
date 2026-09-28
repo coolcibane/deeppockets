@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBudgetReload } from '@/components/onboarding/BudgetGate';
 import { clearLocalData } from '@/db/budget';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { latestClosedAllowanceId } from '@/db/periodClose';
 import { useAuth } from '@/lib/auth';
 import { ScreenShell, SettingRow, Text, useTheme } from '@/theme';
 
@@ -25,6 +26,7 @@ export default function ProfileScreen() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
       <ScreenShell title="Profile">
         <View style={{ rowGap: theme.spacing.space2 }}>
+          <LastMonthRow />
           <SettingRow
             label="Settings"
             value="Build, account, reporting"
@@ -41,6 +43,28 @@ export default function ProfileScreen() {
         </Text>
       </ScreenShell>
     </SafeAreaView>
+  );
+}
+
+/**
+ * The last close's summary, which Home pushed once and this keeps reachable.
+ * Drawn only once a month has closed: before that there is nothing to open.
+ */
+function LastMonthRow() {
+  const database = useDatabase();
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const allowanceId = userId === undefined ? null : latestClosedAllowanceId(database, userId);
+  if (allowanceId === null) return null;
+
+  return (
+    <SettingRow
+      label="Last month"
+      value="What carried over"
+      onPress={() =>
+        router.push({ pathname: '/period-close/[allowanceId]', params: { allowanceId } })
+      }
+    />
   );
 }
 

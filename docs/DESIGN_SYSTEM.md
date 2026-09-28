@@ -688,6 +688,21 @@ These four are built entirely from values above and have no bespoke number. They
 - **Cap pill (Shop)** — `control-sm` on `sunken`, docked inside the search field's right edge, reading "Cap R35". Unset it reads "Set cap" on `violet-tint`. The cap sorts and explains; it never blocks or hides a result.
 - **Docked total bar** — `raised`, `hairline` top, no shadow, in the docked slot. Label `meta`, figure `body` 600 `ink`, updating on `spring.value`. Over-budget adds a `critical` `meta` line and a hatched meter at full width; the figure stays `ink`.
 
+### 7.20 Period close summary
+
+*Added 2026-09-28.* A month ends on the first Friday after it. The close runs when the app opens — or comes back to the foreground on a different day — into a period later than the student's latest allowance, before the app decides whether there is a month to show. There is no review step before it: every pocket's own rollover policy applies.
+
+**What the student arrives at.** The new period's allowance is the same amount as the one that closed (NSFAS pays the same each month; Profile changes it). Every pocket starts with nothing allocated, carrying in only what the close carried. A student who skipped a month is closed straight into the period they came back in; no empty months are invented between.
+
+**The summary** is pushed once, over Home, on the first open after a close, and stays reachable from Profile ("Last month"). Assembled, not drawn: no new value.
+
+- Title `<Month> closed`, intro as a `meta` `ink-mute` sentence naming the new allowance.
+- One group per outcome, in reading order — carried, swept to savings, not carried. Each is a `label` carrying the group's total, over §7.2 statement rows (`radius-none`, read down a column): pocket name, where the money went, the amount.
+- **No hero.** A hero is one balance over a meter; a close is up to three totals with no health to draw, and nothing on this screen is status.
+- A sweep into the goal the close had to make (§7.14 — a retired pocket holding money, with no goal to receive it) says so in its row, rather than presenting it as the student's goal.
+- Nothing left over is one `body` sentence, not a §7.10 empty state: the screen is not empty, and the docked bar already holds the next action.
+- Docked: primary `Split <Month>` to Allocate; quiet `Done`.
+
 ---
 
 ## 8. Accessibility

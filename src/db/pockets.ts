@@ -13,7 +13,7 @@
  * Synchronous, matching the driver. See `types.ts`.
  */
 
-import { and, asc, desc, eq, gte, lt, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, lte } from 'drizzle-orm';
 
 import { AllowancePeriod } from '../domain/dates';
 import { Money } from '../domain/money';
@@ -172,6 +172,111 @@ export function activeTemplatesFor(tx: Readable, userId: string): PocketTemplate
     .orderBy(asc(userPocketTemplate.displayOrder), asc(userPocketTemplate.templateId))
     .all()
     .map((row) => new PocketTemplate(row));
+}
+
+/**
+ * The active templates as figure-less `Pocket`s, in display order.
+ *
+ * What `closePeriod` builds the next period from, and what it reads to know a
+ * template has been retired. It needs the rollover policy, the essential flag
+ * and the display order, which `activeTemplatesFor` deliberately leaves out —
+ * that one is for drawing a template, this one is for deciding about it.
+ */
+export function activeTemplatePocketsFor(tx: Readable, userId: string): Pocket[] {
+  return tx
+    .select()
+    .from(userPocketTemplate)
+    .where(
+      and(
+        eq(userPocketTemplate.userId, userId),
+        eq(userPocketTemplate.isActive, true)
+      )
+    )
+    .orderBy(asc(userPocketTemplate.displayOrder), asc(userPocketTemplate.templateId))
+    .all()
+    .map(
+      (row) =>
+        new Pocket({
+          templateId: row.templateId,
+          name: row.name,
+          isEssential: row.isEssential,
+          colourIndex: row.colourIndex,
+          iconKey: row.iconKey,
+          displayOrder: row.displayOrder,
+          rolloverPolicy: rolloverPolicyFromWire(row.rolloverPolicy),
+        })
+    );
+}
+
+/**
+ * The student's most recent allowance, whatever period it covers, or null
+ * before onboarding.
+ *
+ * `currentAllowanceFor` asks "is there one for today"; this asks "what was the
+ * last one", which is the question a period close starts from. The two differ
+ * exactly on the day a period ends.
+ */
+export function latestAllowanceFor(tx: Readable, userId: string): CurrentAllowance | null {
+  const rows = tx
+    .select()
+    .from(allowance)
+    .where(eq(allowance.userId, userId))
+    .orderBy(desc(allowance.periodStart))
+    .limit(1)
+    .all();
+
+  const row = rows[0];
+  if (row === undefined) return null;
+  return toCurrentAllowance(row);
+}
+
+/** One allowance by id, for a screen that was handed the id. */
+export function allowanceById(tx: Readable, allowanceId: string): CurrentAllowance | null {
+  const rows = tx
+    .select()
+    .from(allowance)
+    .where(eq(allowance.allowanceId, allowanceId))
+    .limit(1)
+    .all();
+
+  const row = rows[0];
+  if (row === undefined) return null;
+  return toCurrentAllowance(row);
+}
+
+/**
+ * The allowance that followed the one ending on `periodEnd`, or null.
+ *
+ * The first one to start after it, rather than the calendar's next period: a
+ * student who did not open the app for a month is closed straight into the
+ * period they came back in, so the one that follows may not be adjacent.
+ */
+export function nextAllowanceAfter(
+  tx: Readable,
+  userId: string,
+  periodEnd: Date
+): CurrentAllowance | null {
+  const rows = tx
+    .select()
+    .from(allowance)
+    .where(and(eq(allowance.userId, userId), gt(allowance.periodStart, isoDate(periodEnd))))
+    .orderBy(asc(allowance.periodStart))
+    .limit(1)
+    .all();
+
+  const row = rows[0];
+  if (row === undefined) return null;
+  return toCurrentAllowance(row);
+}
+
+function toCurrentAllowance(row: typeof allowance.$inferSelect): CurrentAllowance {
+  return {
+    allowanceId: row.allowanceId,
+    amount: new Money(row.amountCents),
+    period: new AllowancePeriod(fromIsoDate(row.periodStart), fromIsoDate(row.periodEnd)),
+    payoutStatus: payoutStatusFromWire(row.payoutStatus),
+    isClosed: row.isClosed,
+  };
 }
 
 /**

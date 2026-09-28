@@ -26,11 +26,12 @@
  * exists, and not before.
  */
 
-import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { usePeriodCloseNotice } from '@/components/onboarding/BudgetGate';
 import { useDatabase } from '@/db/DatabaseProvider';
 import type { CurrentAllowance } from '@/db/pockets';
 import { usePeriod } from '@/db/usePeriod';
@@ -69,6 +70,26 @@ export default function HomeScreen() {
   const { session } = useAuth();
   const database = useDatabase();
   const { state, reload } = usePeriod(database, session?.user.id);
+  const { justClosed, acknowledge } = usePeriodCloseNotice();
+
+  /**
+   * The month just closed: say what happened to it, once.
+   *
+   * Pushed rather than drawn here, because the summary is a whole screen's
+   * worth of statement rows and Home's one alert slot is for the worst true
+   * thing about *this* month. Acknowledged before the push, so coming back
+   * from it does not push it again. Profile keeps a way back to it.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      if (justClosed === null) return;
+      acknowledge();
+      router.push({
+        pathname: '/period-close/[allowanceId]',
+        params: { allowanceId: justClosed.closedAllowanceId },
+      });
+    }, [justClosed, acknowledge])
+  );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>

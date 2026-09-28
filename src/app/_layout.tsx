@@ -11,7 +11,8 @@
  * Three kinds of destination sit in it:
  *
  * - `(tabs)` — the four §7.13 slots, and the only thing in the stack at rest.
- * - A pushed detail — pocket, product, list, Settings, the kitchen sink. It
+ * - A pushed detail — pocket, product, list, a closed month's summary,
+ *   Settings, the kitchen sink. It
  *   covers the tab bar, animates in with §6.2's Behaviour 6, and pops back to
  *   the tab it came from.
  * - A modal — Log spend and the override gate. Presented rather than pushed,
@@ -136,6 +137,7 @@ function AppStack() {
       <Stack.Screen name="pocket/[templateId]" />
       <Stack.Screen name="product/[productId]" />
       <Stack.Screen name="list/[listId]" />
+      <Stack.Screen name="period-close/[allowanceId]" />
       <Stack.Screen name="settings" />
       {/*
         The kitchen sink is a route in every build but only ever navigated to
