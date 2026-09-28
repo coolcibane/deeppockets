@@ -382,35 +382,59 @@ export interface StatementListProps {
   forcePressedKey?: string;
 }
 
-/** §7.2 statement rows: `radius-none`, a hairline between (the one `rule` in dark), read down a column. */
+/**
+ * §7.2 statement rows: `radius-none`, a hairline between (the one `rule` in dark), read down a column.
+ *
+ * Pressable only when there is something to press for. A row that sinks to
+ * `sunken` under the thumb and then does nothing reads as broken, and most
+ * statements — a closed month's leftovers, a product's prices — are read, not
+ * opened.
+ */
 export function StatementList({ entries, onPressEntry, forcePressedKey }: StatementListProps) {
   const theme = useTheme();
   const separator = theme.rule ?? theme.color.border;
 
+  const frame = (entry: StatementEntry, i: number, pressed: boolean) => ({
+    minHeight: theme.size.row,
+    padding: theme.spacing.space3,
+    justifyContent: 'center' as const,
+    borderRadius: theme.radius.none,
+    backgroundColor: pressed || forcePressedKey === entry.key ? theme.color.recessed : theme.color.surface,
+    borderTopWidth: i === 0 ? 0 : theme.elevation.hairlineWidth,
+    borderTopColor: separator,
+  });
+
   return (
     <View>
-      {entries.map((entry, i) => (
-        <Pressable
-          key={entry.key}
-          accessibilityRole="button"
-          accessibilityLabel={`${entry.title}, ${spokenMoney(entry.amountCents)}, ${entry.detail}`}
-          onPress={() => onPressEntry?.(entry.key)}
-          style={({ pressed }) => ({
-            minHeight: theme.size.row,
-            padding: theme.spacing.space3,
-            justifyContent: 'center',
-            borderRadius: theme.radius.none,
-            backgroundColor: pressed || forcePressedKey === entry.key ? theme.color.recessed : theme.color.surface,
-            borderTopWidth: i === 0 ? 0 : theme.elevation.hairlineWidth,
-            borderTopColor: separator,
-          })}
-        >
-          <NameAmount name={entry.title} amountCents={entry.amountCents} />
-          <Text variant="meta" color={theme.color.subLine}>
-            {entry.detail}
-          </Text>
-        </Pressable>
-      ))}
+      {entries.map((entry, i) => {
+        const label = `${entry.title}, ${spokenMoney(entry.amountCents)}, ${entry.detail}`;
+        const content = (
+          <>
+            <NameAmount name={entry.title} amountCents={entry.amountCents} />
+            <Text variant="meta" color={theme.color.subLine}>
+              {entry.detail}
+            </Text>
+          </>
+        );
+        if (onPressEntry === undefined) {
+          return (
+            <View key={entry.key} accessible accessibilityLabel={label} style={frame(entry, i, false)}>
+              {content}
+            </View>
+          );
+        }
+        return (
+          <Pressable
+            key={entry.key}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            onPress={() => onPressEntry(entry.key)}
+            style={({ pressed }) => frame(entry, i, pressed)}
+          >
+            {content}
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

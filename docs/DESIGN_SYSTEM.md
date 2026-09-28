@@ -423,7 +423,7 @@ The line is drawn in `critical-on-hero`, **not** `critical`. Light's `critical` 
 - **Pocket row** — hue disc, amount, meter.
 - **Transaction row** — hue disc, merchant (`body` 600), time + detail (`meta`), amount with demoted cents. No meter.
 - **Shop result row** — unit price leads at `body` 600 `ink` with a `meta` `ink-dim` `/L` qualifier; shelf price at `body` 600 `ink` in the far-right amount column; name, size and shop on one `meta` line; one reason line (`meta` `ink-mute` + `glyph-sm`, no ground, never coloured text). Over-cap rows keep full ink and drop their add button to secondary. **The add button is drawn only where there is somewhere to add to** — a read-only Shop renders the row without it rather than with a control that does nothing, which is the dead end §7.10 forbids; the rule about chrome staying and greying out is for a control that returns within a session, not for a feature that does not exist yet. *Added 2026-09-22.*
-- **Statement row** — `radius-none`, hairline between, read down a column.
+- **Statement row** — `radius-none`, hairline between, read down a column. Pressable only where there is something to open: a statement that is read, not opened (a closed month's leftovers, a product's prices), has no pressed state. *Added 2026-09-28.*
 - **Setting row** — label `body` 600, current value `meta` `ink-dim`, chevron `glyph-lg` 20.
 
 ### 7.3 Button
@@ -720,6 +720,15 @@ These four are built entirely from values above and have no bespoke number. They
 **A goal (FR-12) has no meter.** §2.4's health colours are the pockets', and a violet bar would be violet as status (rule 1). Its row shows what is saved as the figure and, in a `meta` line, how far that is from the target. A goal the close made for a retired pocket's balance shows the balance alone until the student gives it a target, at which point it becomes theirs. A goal holding money cannot be deleted — nothing moves saved money out of a goal — and the screen says so instead of offering the button.
 
 **Not collected yet:** a goal's target date. `savings_goal.target_date` exists, but the system has no date picker — §7.18's grid picks a day of the month, not a date — so the field is left null rather than asked for with a control nobody specified.
+
+### 7.22 Product detail
+
+*Added 2026-09-28.* Pushed from a Shop row, so back returns to Shop with its search intact. Every figure is the local catalogue, with the same distances (from Steve Biko campus, as the crow flies) and the same formatter as the row that was tapped.
+
+- The best unit price at `figure-sm` (§3.1), cents one step below, with its `/kg` qualifier at `meta` `ink-dim` exactly as the Shop row draws it; a `meta` `ink-mute` sentence says which shop and out of how many. No hero: a price has no health to put a meter under.
+- Every shop as statement rows — a table of prices, read down a column — cheapest first, ties to the nearer shop. The detail line: "Cheapest" on the first, the unit price, the distance, the shop's campus note.
+- **Price history** is a `label` and, while the catalogue ships one price per shop, one sentence saying so and when the prices were seen. Superseded prices, when a catalogue brings them, become statement rows under it. No chart is specified and none is drawn.
+- No image: §9 question 3 is still open, and the catalogue carries none.
 
 ---
 

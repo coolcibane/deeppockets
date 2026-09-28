@@ -322,3 +322,86 @@ function offersForProducts(
   }
   return offers;
 }
+
+/** One product, every shop's current price for it, and what the catalogue knows of each shop. */
+export interface ProductDetail {
+  readonly productId: string;
+  readonly name: string;
+  readonly brand: string | null;
+  readonly category: string;
+  /** Every current offer, one per shop that stocks it. */
+  readonly offers: readonly ProductOffer[];
+  /** `retailer.campus_note` by retailer id, where there is one. */
+  readonly campusNotes: ReadonlyMap<string, string>;
+  /** Superseded prices, oldest first. Empty while the catalogue ships one price per shop. */
+  readonly history: readonly PriceObservation[];
+}
+
+/** A price that has since been replaced — the raw material of a history. */
+export interface PriceObservation {
+  readonly retailerId: string;
+  readonly retailerName: string;
+  readonly price: Money;
+  readonly observedAt: Date;
+}
+
+/**
+ * Everything the product detail screen draws, or null for an id the
+ * catalogue does not hold (a link from before a catalogue update).
+ *
+ * `history` is read rather than assumed empty. The catalogue as shipped has
+ * exactly one `is_current` price per product and shop and nothing else, so
+ * today it is always empty — but the schema keeps superseded prices for
+ * exactly this, and the screen shows them the day a catalogue update brings
+ * some, without a change here.
+ */
+export function productDetailFor(tx: Readable, productId: string): ProductDetail | null {
+  const item = tx
+    .select(productColumns)
+    .from(product)
+    .where(sql`${product.productId} = ${productId}`)
+    .get();
+  if (item === undefined) return null;
+
+  const offers = offersForProducts(tx, [item]);
+  const retailerIds = [...new Set(offers.map((offer) => offer.retailerId))];
+  const campusNotes = new Map<string, string>();
+  if (retailerIds.length > 0) {
+    for (const row of tx
+      .select({ retailerId: retailer.retailerId, campusNote: retailer.campusNote })
+      .from(retailer)
+      .where(inArray(retailer.retailerId, retailerIds))
+      .all()) {
+      if (row.campusNote !== null) campusNotes.set(row.retailerId, row.campusNote);
+    }
+  }
+
+  const history = tx
+    .select({
+      retailerId: retailer.retailerId,
+      retailerName: retailer.name,
+      priceCents: productPrice.priceCents,
+      observedAt: productPrice.observedAt,
+    })
+    .from(productPrice)
+    .innerJoin(retailer, sql`${productPrice.retailerId} = ${retailer.retailerId}`)
+    .where(sql`${productPrice.productId} = ${productId} AND NOT ${productPrice.isCurrent}`)
+    .orderBy(productPrice.observedAt)
+    .all()
+    .map((row) => ({
+      retailerId: row.retailerId,
+      retailerName: row.retailerName,
+      price: new Money(row.priceCents),
+      observedAt: fromEpochMs(row.observedAt),
+    }));
+
+  return {
+    productId: item.productId,
+    name: item.name,
+    brand: item.brand,
+    category: item.category,
+    offers,
+    campusNotes,
+    history,
+  };
+}

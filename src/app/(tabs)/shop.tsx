@@ -2,9 +2,8 @@
  * Shop — what a thing actually costs, per kilogram, near campus.
  *
  * The screen FR-06 was written for, and the only one in the app that leaves
- * the handset. Read-only in this phase: it finds, compares and explains, and
- * there is nothing to tap through to and nothing to add to a list. That is
- * stated on the screen rather than implied by rows that do nothing.
+ * the handset. It finds, compares and explains; a row opens the product at
+ * every shop that sells it.
  *
  * # Two paths, one of which must be visible
  *
@@ -23,7 +22,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -263,17 +262,23 @@ function Results({
             detail={`${offer.name} · ${offer.retailerName}`}
             reason={reason}
             overCap={overCap}
+            // Pushed, so back returns here with the search intact.
+            onPress={() =>
+              router.push({
+                pathname: '/product/[productId]',
+                params: { productId: offer.productId, name: offer.name },
+              })
+            }
           />
         );
       })}
 
       {result.results.length > 0 ? (
-        // Said plainly rather than implied by rows that do nothing when
-        // pressed. §7.10's rule about dead ends applies to the absence of an
-        // action as much as to a broken one.
+        // Said plainly rather than implied by a missing button. §7.10's rule
+        // about dead ends applies to the absence of an action as much as to a
+        // broken one.
         <Text variant="meta" color={theme.color.subLine}>
-          Prices only for now — there is nothing to open and nothing to add to a
-          list yet.
+          Tap a price to see it at every shop. There are no lists to add to yet.
         </Text>
       ) : null}
     </>
