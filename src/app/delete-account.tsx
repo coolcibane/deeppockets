@@ -24,7 +24,8 @@ import { useAuth } from '@/lib/auth';
 import { removeAvatar } from '@/lib/avatar';
 import { deleteAccountOnServer } from '@/lib/deleteAccount';
 import { useGoBack } from '@/lib/navigation';
-import { verifyPin } from '@/lib/pin';
+import { checkPin } from '@/lib/pin';
+import { pinWarning, wrongPinsSoFar } from '@/lib/pinAttempts';
 import { turnSpendingAlertsOff } from '@/lib/spendingAlert';
 import { forgetRequests } from '@/lib/welfareCodes';
 import { forgetLastSync } from '@/sync/lastSync';
@@ -54,6 +55,7 @@ export default function DeleteAccountScreen() {
   const [shakeKey, setShakeKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [wrong, setWrong] = useState(wrongPinsSoFar);
 
   const digit = (value: string) => {
     if (busy || student === null || userId === undefined) return;
@@ -63,20 +65,25 @@ export default function DeleteAccountScreen() {
 
     setBusy(true);
     setFailure(null);
-    void verifyPin(next, student.pinHash).then(async (right) => {
+    void checkPin(next, student.pinHash).then(async (answer) => {
       setEntry('');
-      if (!right) {
+      if (answer === 'tooMany') {
+        await signOut();
+        return;
+      }
+      if (answer === 'wrong') {
         setBusy(false);
+        setWrong(wrongPinsSoFar());
         setShakeKey((key) => key + 1);
         return;
       }
-      const answer = await deleteAccountOnServer();
-      if (!answer.ok) {
+      const deleted = await deleteAccountOnServer();
+      if (!deleted.ok) {
         setBusy(false);
         setFailure(
-          answer.offline
+          deleted.offline
             ? 'There was no signal, so nothing was deleted — here or on the server.'
-            : `Nothing was deleted — ${answer.message}`
+            : `Nothing was deleted — ${deleted.message}`
         );
         return;
       }
@@ -103,6 +110,11 @@ export default function DeleteAccountScreen() {
         <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
           <PinDots filled={entry.length} shakeKey={shakeKey} />
         </View>
+        {pinWarning(wrong) !== null ? (
+          <Text variant="meta" color={theme.color.subLine}>
+            {pinWarning(wrong)}
+          </Text>
+        ) : null}
         <PinKeypad
           onDigit={digit}
           onDelete={() => {

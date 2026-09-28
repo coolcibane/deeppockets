@@ -25,7 +25,9 @@ import { studentFor, type Student } from '@/db/student';
 import { markUnlocked, unlockedThisLaunch, type UnlockedBy } from '@/lib/appLock';
 import { useAuth } from '@/lib/auth';
 import { biometricAvailable, confirmWithBiometric } from '@/lib/biometrics';
-import { verifyPin } from '@/lib/pin';
+import { checkPin, hashPin, needsRehash } from '@/lib/pin';
+import { pinWarning, wrongPinsSoFar } from '@/lib/pinAttempts';
+import { updatePinHash } from '@/db/student';
 import { markFirstScreen } from '@/lib/startupTiming';
 import {
   Button,
@@ -71,11 +73,13 @@ function LockScreen({
   onUnlock: (by: UnlockedBy) => void;
 }) {
   const theme = useTheme();
+  const database = useDatabase();
   const { signOut } = useAuth();
   const [entry, setEntry] = useState('');
   const [checking, setChecking] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [sensor, setSensor] = useState(false);
+  const [wrong, setWrong] = useState(wrongPinsSoFar);
 
   // The lock is a cold start's first usable screen when there is a PIN to ask
   // for — and the time it takes the student to type it is theirs, not ours.
@@ -108,13 +112,27 @@ function LockScreen({
     if (next.length < PIN_LENGTH) return;
 
     setChecking(true);
-    void verifyPin(next, student.pinHash).then((right) => {
-      if (right) {
+    void checkPin(next, student.pinHash).then(async (answer) => {
+      if (answer === 'right') {
+        // NFR4: a PIN stored the old way, or at a lower cost, is replaced now
+        // that the right one is in hand. Nothing is lost if it fails.
+        if (needsRehash(student.pinHash)) {
+          try {
+            updatePinHash(database, { userId: student.userId, pinHash: await hashPin(next) });
+          } catch {
+            // The old hash still opens the app.
+          }
+        }
         onUnlock('pin');
+        return;
+      }
+      if (answer === 'tooMany') {
+        await signOut();
         return;
       }
       setChecking(false);
       setEntry('');
+      setWrong(wrongPinsSoFar());
       setShakeKey((key) => key + 1);
     });
   };
@@ -129,6 +147,11 @@ function LockScreen({
         <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
           <PinDots filled={entry.length} shakeKey={shakeKey} />
         </View>
+        {pinWarning(wrong) !== null ? (
+          <Text variant="meta" color={theme.color.subLine}>
+            {pinWarning(wrong)}
+          </Text>
+        ) : null}
 
         <PinKeypad
           onDigit={digit}

@@ -26,7 +26,8 @@ import { studentFor, updatePinHash } from '@/db/student';
 import { unlockedThisLaunch } from '@/lib/appLock';
 import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
-import { hashPin, verifyPin } from '@/lib/pin';
+import { checkPin, hashPin } from '@/lib/pin';
+import { pinWarning, wrongPinsSoFar } from '@/lib/pinAttempts';
 import { Button, PinDots, PinKeypad, ScreenShell, Text, useTheme } from '@/theme';
 
 const PROMPT = {
@@ -39,7 +40,7 @@ const PROMPT = {
 export default function ChangePinScreen() {
   const theme = useTheme();
   const database = useDatabase();
-  const { session } = useAuth();
+  const { session, signOut } = useAuth();
   const goBack = useGoBack('/profile');
   const userId = session?.user.id;
 
@@ -51,15 +52,22 @@ export default function ChangePinScreen() {
     startPinChange({ needsCurrent: unlockedThisLaunch() !== 'password' })
   );
   const [failure, setFailure] = useState<string | null>(null);
+  const [wrong, setWrong] = useState(wrongPinsSoFar);
 
   const digit = (value: string) => {
     const { state: next, checkCurrent } = typePinDigit(state, value);
     setState(next);
 
     if (checkCurrent !== null && student !== null) {
-      void verifyPin(checkCurrent, student.pinHash).then((right) =>
-        setState((current) => currentChecked(current, right))
-      );
+      void checkPin(checkCurrent, student.pinHash).then((answer) => {
+        // NFR4: the fifth wrong PIN in a row signs out, here as on the lock.
+        if (answer === 'tooMany') {
+          void signOut();
+          return;
+        }
+        setWrong(wrongPinsSoFar());
+        setState((current) => currentChecked(current, answer === 'right'));
+      });
       return;
     }
 
@@ -91,6 +99,11 @@ export default function ChangePinScreen() {
             <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
               <PinDots filled={state.entry.length} shakeKey={state.shakeKey} />
             </View>
+            {state.step === 'current' && pinWarning(wrong) !== null ? (
+              <Text variant="meta" color={theme.color.subLine}>
+                {pinWarning(wrong)}
+              </Text>
+            ) : null}
             <PinKeypad onDigit={digit} onDelete={() => setState((s) => deletePinDigit(s))} />
           </>
         )}

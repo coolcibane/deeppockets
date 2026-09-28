@@ -37,6 +37,7 @@ import { runShopSearch } from '@/components/shop/shopSearch';
 import migrations from '@/db/migrations/migrations';
 import { schema } from '@/db/schema';
 import type { Database } from '@/db/types';
+import { PIN_ITERATIONS, derivePinHash, matchesPinHash } from '@/lib/pinHash';
 import { enrichSearch } from '@/lib/searchEnrich';
 import { layout } from '@/theme';
 import {
@@ -70,6 +71,13 @@ export interface BenchResults {
   readonly aiSearch: Summary | null;
   /** AI-path queries that fell back to local and so did not measure the AI path. */
   readonly aiFallbacks: number;
+  /**
+   * NFR4: one PIN check (salted PBKDF2 at `PIN_ITERATIONS`), which the lock
+   * runs on every cold start. No target in the deck; this is what tunes the
+   * iteration count.
+   */
+  readonly pinCheck: Summary | null;
+  readonly pinIterations: number;
 }
 
 export async function runBenchmarks(onStep: (step: string) => void): Promise<BenchResults> {
@@ -96,6 +104,16 @@ export async function runBenchmarks(onStep: (step: string) => void): Promise<Ben
     onStep('Searching with no signal');
     const local = timeLocalSearches(db, now, RESULT_LIMIT);
 
+    onStep('Checking a PIN');
+    const salt = new Uint8Array(16).fill(1);
+    const stored = await derivePinHash('0000', salt);
+    const pinChecks: number[] = [];
+    for (let run = 0; run < 3; run += 1) {
+      const started = now();
+      await matchesPinHash('0000', stored);
+      pinChecks.push(now() - started);
+    }
+
     onStep('Searching with the AI step');
     const ai: number[] = [];
     let aiFallbacks = 0;
@@ -117,6 +135,8 @@ export async function runBenchmarks(onStep: (step: string) => void): Promise<Ben
       localSearch: summarise(local),
       aiSearch: summarise(ai),
       aiFallbacks,
+      pinCheck: summarise(pinChecks),
+      pinIterations: PIN_ITERATIONS,
     };
   } finally {
     client.closeSync();

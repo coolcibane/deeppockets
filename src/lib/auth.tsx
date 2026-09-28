@@ -53,6 +53,7 @@ import {
 } from 'react';
 
 import { lockAgain, markUnlocked } from './appLock';
+import { clearWrongPins } from './pinAttempts';
 import { supabase } from './supabase';
 
 interface AuthState {
@@ -146,8 +147,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error !== null) return { error: error.message };
 
         // The password outranks the PIN, so the lock does not ask for one on
-        // top of it — and this is the way back for a forgotten PIN.
+        // top of it — and this is the way back for a forgotten PIN, and for
+        // the five-wrong-PINs sign-out, whose count it clears (NFR4).
         markUnlocked('password');
+        clearWrongPins();
         if (data.session !== null) {
           setSession(data.session);
           setIsLoading(false);

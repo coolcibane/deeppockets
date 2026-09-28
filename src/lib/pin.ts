@@ -2,40 +2,50 @@
  * NFR4. A PIN is never stored in plaintext, and this is the only place one is
  * turned into something that can be.
  *
- * SHA-256 is what this project can justify without pulling a native
- * key-derivation dependency into a student build. It is not what a bank would
- * ship: a four-digit PIN has ten thousand possibilities, and a plain hash of
- * one falls to a lookup table in milliseconds.
+ * Salted PBKDF2-SHA256 since 2026-09-28 (`pinHash.ts` has the format and what
+ * it does and does not buy); it was an unsalted SHA-256 before, and those
+ * still verify and are replaced on the next right PIN (`needsRehash`). The
+ * hash is local-only (`schema.ts`): the PIN unlocks nothing on the server.
  *
- * What holds it up here is where the hash lives. `app_user.pin_hash` is
- * local-only on purpose (see `schema.ts`) — the database never leaves the
- * handset, and the PIN unlocks nothing on the server. Someone who can read the
- * hash is someone holding an unlocked phone, and they have the app open
- * already. If that ever changes — if the hash is ever synced, or if the PIN
- * comes to authorise anything remote — this is the function to replace, and it
- * is deliberately the only one.
- *
- * Asynchronous because `expo-crypto` offers no synchronous digest. That is why
- * hashing happens in the screen and `createStudent` takes a hash: nothing in
- * the data layer is async, and it has no way to tell a hash from a PIN, so it
- * must never be handed one.
+ * Asynchronous because the key derivation yields to the UI as it runs. That is
+ * also why hashing happens in the screen and `createStudent` takes a hash:
+ * nothing in the data layer is async, and it has no way to tell a hash from a
+ * PIN, so it must never be handed one.
  */
 
 import * as Crypto from 'expo-crypto';
+
+import { clearWrongPins, MAX_WRONG_PINS, recordWrongPin } from './pinAttempts';
+import { PIN_SALT_BYTES, derivePinHash, matchesPinHash } from './pinHash';
+
+export { needsRehash } from './pinHash';
 
 export async function hashPin(pin: string): Promise<string> {
   if (pin.length === 0) {
     throw new RangeError('there is no hash of no PIN');
   }
-  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, pin);
+  return derivePinHash(pin, Crypto.getRandomBytes(PIN_SALT_BYTES));
 }
 
 /**
  * Whether `pin` is the PIN `storedHash` was made from. The one comparison in
- * the app: the lock, the override (BR-05) and Change PIN all ask here, so a
- * change of hashing is a change to this file and nowhere else.
+ * the app, so a change of hashing is a change to `pinHash.ts` and nowhere
+ * else. Screens that take a PIN use `checkPin`, which also counts.
  */
 export async function verifyPin(pin: string, storedHash: string): Promise<boolean> {
-  if (pin.length === 0) return false;
-  return (await hashPin(pin)) === storedHash;
+  return matchesPinHash(pin, storedHash);
+}
+
+/**
+ * A PIN typed on any screen — the lock, the override, Change PIN, Delete
+ * account — checked and counted. `tooMany` is the fifth wrong PIN in a row,
+ * across all of them and across restarts; the caller signs the student out,
+ * and the password is the way back (NFR4, agreed 2026-09-28).
+ */
+export async function checkPin(pin: string, storedHash: string): Promise<'right' | 'wrong' | 'tooMany'> {
+  if (await verifyPin(pin, storedHash)) {
+    clearWrongPins();
+    return 'right';
+  }
+  return recordWrongPin() >= MAX_WRONG_PINS ? 'tooMany' : 'wrong';
 }

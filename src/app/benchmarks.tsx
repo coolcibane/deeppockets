@@ -95,7 +95,8 @@ export default function BenchmarksScreen() {
         `Allocation save: ${describe(results.allocationSave)}`,
         `Local reads (NFR2 < ${NFR2_TARGETS_MS.localRead} ms): ${against(results.localReads, NFR2_TARGETS_MS.localRead)}`,
         `Search, local path (NFR2 < ${NFR2_TARGETS_MS.search} ms): ${against(results.localSearch, NFR2_TARGETS_MS.search)}`,
-        `Search, AI path (NFR2 < ${NFR2_TARGETS_MS.search} ms): ${against(results.aiSearch, NFR2_TARGETS_MS.search)}; fell back ${results.aiFallbacks}`
+        `Search, AI path (NFR2 < ${NFR2_TARGETS_MS.search} ms): ${against(results.aiSearch, NFR2_TARGETS_MS.search)}; fell back ${results.aiFallbacks}`,
+        `PIN check (PBKDF2, ${results.pinIterations} iterations): ${describe(results.pinCheck)}`
       );
     }
     if (scale !== null) {
@@ -170,6 +171,7 @@ export default function BenchmarksScreen() {
                     : `${against(results.aiSearch, NFR2_TARGETS_MS.search)} · ${results.aiFallbacks} fell back`
                 }
               />
+              <InfoRow label="PIN check" value={describe(results.pinCheck)} />
             </>
           ) : null}
           {running !== null ? (

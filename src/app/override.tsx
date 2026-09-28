@@ -86,7 +86,8 @@ import {
 import { consentReasonFor, joinNames, overrideReasonFor } from '@/components/log-spend';
 import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
-import { verifyPin } from '@/lib/pin';
+import { checkPin } from '@/lib/pin';
+import { pinWarning, wrongPinsSoFar } from '@/lib/pinAttempts';
 import {
   Button,
   DockedBarSurface,
@@ -182,12 +183,13 @@ function Gate({
 }) {
   const theme = useTheme();
   const database = useDatabase();
-  const { session } = useAuth();
+  const { session, signOut } = useAuth();
   const [progress, setProgress] = useState<OverrideProgress>(UNSTARTED);
   const [failure, setFailure] = useState<string | null>(null);
   const [pinEntry, setPinEntry] = useState('');
   const [pinShake, setPinShake] = useState(0);
   const [checkingPin, setCheckingPin] = useState(false);
+  const [wrongPins, setWrongPins] = useState(wrongPinsSoFar);
   const student = useMemo(
     () => (session === null ? null : studentFor(database, session.user.id)),
     [database, session]
@@ -310,15 +312,21 @@ function Gate({
     if (next.length < PIN_LENGTH) return;
 
     setCheckingPin(true);
-    void verifyPin(next, student.pinHash).then((right) => {
+    void checkPin(next, student.pinHash).then((answer) => {
       setCheckingPin(false);
       setPinEntry('');
-      if (right) {
+      if (answer === 'right') {
         const confirmed = confirmPin(progress);
         setProgress(confirmed);
         write(confirmed);
         return;
       }
+      // NFR4: the fifth wrong PIN in a row signs out, wherever it was typed.
+      if (answer === 'tooMany') {
+        void signOut();
+        return;
+      }
+      setWrongPins(wrongPinsSoFar());
       setPinShake((key) => key + 1);
     });
   };
@@ -407,6 +415,11 @@ function Gate({
           <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
             <PinDots filled={pinEntry.length} shakeKey={pinShake} />
           </View>
+          {pinWarning(wrongPins) !== null ? (
+            <Text variant="meta" color={theme.color.subLine}>
+              {pinWarning(wrongPins)}
+            </Text>
+          ) : null}
           <PinKeypad
             onDigit={pinDigit}
             onDelete={() => {
