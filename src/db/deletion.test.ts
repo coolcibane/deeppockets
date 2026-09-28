@@ -110,3 +110,28 @@ describe('deletePurchaseHistory (FR15)', () => {
     expect(spendRow('theirs')!.description).toBe('Taxi');
   });
 });
+
+describe('dailySpendsBefore (FR13)', () => {
+  it('totals each whole day before today, oldest first, leaving voids and today out', async () => {
+    const { dailySpendsBefore, voidTransaction } = await import('./ledger');
+    const groceries = onboard('naledi');
+    const at = (day: number, hour = 12) => new Date(2025, 8, day, hour);
+    recordSpend(db, { transactionId: 'd17', pocketId: groceries.pocketId!, amount: Money.rands(30), occurredAt: at(17) });
+    recordSpend(db, { transactionId: 'd19a', pocketId: groceries.pocketId!, amount: Money.rands(10), occurredAt: at(19, 9) });
+    recordSpend(db, { transactionId: 'd19b', pocketId: groceries.pocketId!, amount: Money.rands(5), occurredAt: at(19, 20) });
+    recordSpend(db, { transactionId: 'd19v', pocketId: groceries.pocketId!, amount: Money.rands(99), occurredAt: at(19, 21) });
+    voidTransaction(db, 'd19v');
+    recordSpend(db, { transactionId: 'today', pocketId: groceries.pocketId!, amount: Money.rands(50), occurredAt: at(20, 8) });
+
+    const allowance = currentAllowanceFor(db, 'naledi', NOW)!;
+    const days = dailySpendsBefore(db, {
+      allowanceId: allowance.allowanceId,
+      periodStart: allowance.period.start,
+      asOf: NOW,
+      days: 7,
+    });
+
+    // 13th to 19th September.
+    expect(days.map((m) => m.cents / 100)).toEqual([0, 0, 0, 0, 30, 0, 15]);
+  });
+});

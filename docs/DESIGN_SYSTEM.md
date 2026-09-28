@@ -835,6 +835,18 @@ Onboarding step 1's closing line now says what sync made true: "Your pockets and
 
 **A user-initiated delete is not a sync loss (NFR8).** NFR8's collision detection guards against rows the sync machinery loses or doubles without anyone asking. A delete the student asked for is a write like any other — recorded in `sync_deletion` in the same transaction and carried to the server in order — so it is the opposite of a lost transaction: the outcome the student chose. This is also the exception to "the client never deletes server data" (decided the same day): that rule is about resets and conflicts, where deleting would be the app's guess; here it is the student's instruction.
 
+### 7.31 Nudges (FR13)
+
+*Added 2026-09-28. **Wording pending approval** — the three texts below are the drafts sent before shipping.* One short observation about the month, in Home's single alert slot, **lowest priority of all**: it shows only when no over, locked, pace or unplaced-money alert has anything to say. `informational`, never `caution` — it is an observation, not a warning. Its one action acts on it; beneath the alert a quiet *Not today* puts that nudge away until tomorrow (§7.11 allows one action, so the dismissal sits outside it). In the app only; notifications are separate.
+
+| Nudge | When | Title | Message | Action |
+| --- | --- | --- | --- | --- |
+| Ahead of the month | A funded pocket under a quarter, not empty, with more than half the month left | "Takeaways is ahead of the month" | "R45,00 left with 18 days to go. A small move from a pocket with room now is easier than finding it later." | Adjust split |
+| A steady week | Each of the last seven whole days under today's daily amount, and something logged | "A steady week" | "Seven days under your daily amount. You're R140,00 ahead — at month end that could go to Laptop." | Goals |
+| Spare near payday | Three days or fewer left, and money in pockets set to carry over | "3 days to payday, R210,00 to spare" | "Whatever is left carries into next month. If you'd rather save it, a pocket can sweep into Laptop instead." | Pocket settings |
+
+Order when more than one is true: ahead of the month, spare near payday, steady week. The goal named is the default sweep goal, else the first goal the student set; with none, "a savings goal". **Non-shaming is the rule the wording is tested against:** each states a fact the student can check and what it makes possible; none says overspent, careful, should or too much.
+
 ---
 
 ## 8. Accessibility

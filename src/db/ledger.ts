@@ -501,3 +501,42 @@ export function deletePurchaseHistory(db: Database, userId: string, now: Date = 
     return ids.length;
   });
 }
+
+/**
+ * What was spent on each of the `days` whole days before `asOf`, oldest
+ * first, in one period — FR13's "steady week". Voided spends count as nothing,
+ * as everywhere else. Days before the period started are left out, so the
+ * result is shorter than `days` early in a month.
+ */
+export function dailySpendsBefore(
+  tx: Readable,
+  { allowanceId, periodStart, asOf, days }: { allowanceId: string; periodStart: Date; asOf: Date; days: number }
+): Money[] {
+  const today = new Date(asOf.getFullYear(), asOf.getMonth(), asOf.getDate());
+  const firstDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() - days);
+  const from = firstDay < periodStart ? periodStart : firstDay;
+
+  const rows = tx
+    .select({ occurredAt: transactionRecord.occurredAt, amountCents: transactionRecord.amountCents })
+    .from(transactionRecord)
+    .innerJoin(budgetPocket, eq(budgetPocket.pocketId, transactionRecord.pocketId))
+    .where(
+      and(
+        eq(budgetPocket.allowanceId, allowanceId),
+        isNull(transactionRecord.voidedAt),
+        sql`${transactionRecord.occurredAt} >= ${from.getTime()}`,
+        sql`${transactionRecord.occurredAt} < ${today.getTime()}`
+      )
+    )
+    .all();
+
+  const totals: Money[] = [];
+  for (let day = new Date(from); day < today; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
+    const start = day.getTime();
+    const end = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
+    totals.push(
+      new Money(rows.filter((row) => row.occurredAt >= start && row.occurredAt < end).reduce((sum, row) => sum + row.amountCents, 0))
+    );
+  }
+  return totals;
+}

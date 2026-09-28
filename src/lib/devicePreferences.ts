@@ -78,3 +78,26 @@ export function writeShopPocket(userId: string, templateId: string): void {
     // A choice not remembered falls back to the first essential pocket.
   }
 }
+
+/** FR13: nudges put away today, per student. Tomorrow they may show again. */
+const nudgeKey = (userId: string) => `deep-pockets.nudges-dismissed.${userId}`;
+
+export function readDismissedNudges(userId: string, today: string): string[] {
+  try {
+    const raw = Storage.getItemSync(nudgeKey(userId));
+    if (raw === null) return [];
+    const saved = JSON.parse(raw) as { day: string; kinds: string[] };
+    return saved.day === today ? saved.kinds : [];
+  } catch {
+    return [];
+  }
+}
+
+export function dismissNudge(userId: string, today: string, kind: string): void {
+  try {
+    const kinds = [...new Set([...readDismissedNudges(userId, today), kind])];
+    Storage.setItemSync(nudgeKey(userId), JSON.stringify({ day: today, kinds }));
+  } catch {
+    // Not remembered: the nudge shows again next time Home is read.
+  }
+}

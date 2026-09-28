@@ -26,13 +26,16 @@
  */
 
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { usePeriodCloseNotice } from '@/components/onboarding/BudgetGate';
 import { HeaderSyncPill } from '@/components/sync/HeaderSyncPill';
+import { isoDate } from '@/db/conversions';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { goalViewsFor } from '@/db/goals';
+import { dailySpendsBefore } from '@/db/ledger';
 import type { CurrentAllowance } from '@/db/pockets';
 import { usePeriod } from '@/db/usePeriod';
 import type { Pocket } from '@/domain/models/pocket';
@@ -43,10 +46,13 @@ import {
   isLockedIn,
 } from '@/domain/rules/pocketCalculations';
 import { unallocatedAmount } from '@/domain/rules/allocation';
+import { STEADY_WEEK_DAYS, nudgeFor, type Nudge, type NudgeKind } from '@/domain/rules/nudges';
 import { calculateVelocity, type VelocitySnapshot } from '@/domain/rules/velocity';
 import { useAuth } from '@/lib/auth';
+import { dismissNudge, readDismissedNudges } from '@/lib/devicePreferences';
 import { markFirstScreen } from '@/lib/startupTiming';
 import {
+  Button,
   InlineAlert,
   MAX_SKELETON_ROWS,
   NothingState,
@@ -156,6 +162,9 @@ function Period({
   allowance: CurrentAllowance | null;
   pockets: Pocket[];
 }) {
+  const database = useDatabase();
+  const { session } = useAuth();
+  const userId = session?.user.id;
   const total = useMemo(() => calculateTotal(pockets), [pockets]);
   const velocity = useMemo(
     () =>
@@ -164,6 +173,33 @@ function Period({
         : calculateVelocity({ pockets, period: allowance.period, asOf: new Date() }),
     [allowance, pockets]
   );
+
+  // FR13: the nudge, if one is worth saying — read with the month, so a spend
+  // or a move on another screen is in it when Home regains focus.
+  const [dismissVersion, setDismissVersion] = useState(0);
+  const nudge = useMemo(() => {
+    if (allowance === null || velocity === null || userId === undefined) return null;
+    const now = new Date();
+    const today = isoDate(now);
+    const goals = goalViewsFor(database, userId).map((view) => view.goal);
+    const goal = goals.find((g) => g.isDefaultSweep) ?? goals.find((g) => !g.isSystem) ?? null;
+    return nudgeFor({
+      pockets,
+      period: allowance.period,
+      dailyBudget: velocity.dailyBudget,
+      daysRemaining: velocity.daysRemaining,
+      lastWeek: dailySpendsBefore(database, {
+        allowanceId: allowance.allowanceId,
+        periodStart: allowance.period.start,
+        asOf: now,
+        days: STEADY_WEEK_DAYS,
+      }),
+      goalName: goal?.name ?? null,
+      dismissed: new Set(readDismissedNudges(userId, today) as NudgeKind[]),
+    });
+    // `dismissVersion` is the re-read after "Not today".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowance, pockets, velocity, database, userId, dismissVersion]);
 
   // No allowance covering today: there is no money and no period, so there is
   // no hero to bear. The plain §7.10 empty state.
@@ -193,6 +229,12 @@ function Period({
         total={total}
         velocity={velocity}
         allowance={allowance}
+        nudge={nudge}
+        onDismissNudge={(kind) => {
+          if (userId === undefined) return;
+          dismissNudge(userId, isoDate(new Date()), kind);
+          setDismissVersion((v) => v + 1);
+        }}
       />
 
       {pockets.length === 0 ? (
@@ -288,12 +330,18 @@ function Alert({
   total,
   velocity,
   allowance,
+  nudge,
+  onDismissNudge,
 }: {
   pockets: Pocket[];
   total: Total;
   velocity: VelocitySnapshot;
   allowance: CurrentAllowance;
+  /** FR13, lowest of all: only when nothing above has something to say. */
+  nudge: Nudge | null;
+  onDismissNudge: (kind: NudgeKind) => void;
 }) {
+  const theme = useTheme();
   const days = `${velocity.daysRemaining} ${velocity.daysRemaining === 1 ? 'day' : 'days'}`;
   const adjust = { label: 'Adjust split', onPress: () => router.push('/allocate') };
 
@@ -373,6 +421,30 @@ function Alert({
     );
   }
 
+  // FR13's nudge: informational, never caution — it is an observation, not a
+  // warning. Its one action acts on it; "Not today" puts it away until
+  // tomorrow, beneath the alert rather than in it (§7.11 allows one action).
+  if (nudge !== null) {
+    return (
+      <View style={{ rowGap: theme.spacing.space1 }}>
+        <InlineAlert
+          flavour="informational"
+          title={nudge.title}
+          message={nudge.message}
+          action={{ label: NUDGE_ACTION[nudge.action].label, onPress: () => router.push(NUDGE_ACTION[nudge.action].href) }}
+        />
+        <Button tier="quiet" label="Not today" onPress={() => onDismissNudge(nudge.kind)} />
+      </View>
+    );
+  }
+
   return null;
 }
+
+/** Where a nudge's action goes, and what it says. */
+const NUDGE_ACTION = {
+  adjustSplit: { label: 'Adjust split', href: '/allocate' },
+  goals: { label: 'Goals', href: '/goals' },
+  pocketSettings: { label: 'Pocket settings', href: '/pockets' },
+} as const;
 
