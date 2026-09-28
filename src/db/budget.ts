@@ -43,8 +43,15 @@ import {
   SyncStatus,
 } from '../domain/models/enums';
 import { Pocket } from '../domain/models/pocket';
-import { DEFAULT_POCKET_ICON_KEY } from '../domain/models/pocketTemplate';
 import {
+  DEFAULT_POCKET_ICON_KEY,
+  pocketNameRefusalMessage,
+  refusePocketName,
+  type PocketNameRefusal,
+} from '../domain/models/pocketTemplate';
+import {
+  MAXIMUM_POCKETS,
+  MINIMUM_POCKETS,
   validateAllocation,
   type AllocationValidation,
 } from '../domain/rules/allocation';
@@ -544,4 +551,239 @@ export function saveAllocationIn(
       }
     }
   }
+}
+
+/**
+ * An allowance amount that the split already on it would exceed.
+ *
+ * BR-01 holds in both directions: a split may not outgrow its allowance, and
+ * an allowance may not shrink under its split. Allocate reports rather than
+ * blocks (§7.6), but that is a student mid-decision; here the split is already
+ * saved, and an allowance below it would leave every figure on Home adding up
+ * to more money than there is. The screen says by how much and offers Allocate.
+ */
+export class AllowanceBelowSplit extends Error {
+  readonly allocated: Money;
+  readonly available: Money;
+
+  constructor(allocated: Money, available: Money) {
+    super(
+      `${allocated.format()} is already split across your pockets, which is more than ` +
+        `${available.format()}. Take some out of them first.`
+    );
+    this.name = 'AllowanceBelowSplit';
+    this.allocated = allocated;
+    this.available = available;
+  }
+}
+
+/**
+ * Changes what this period's allowance is.
+ *
+ * The next period repeats whatever this one says when it closes
+ * (`closeElapsedPeriod`), so this is also how a student tells the app their
+ * allowance has changed for good. Carried-in money counts towards what the
+ * split may use, exactly as BR-01 counts it.
+ */
+export function updateAllowanceAmount(
+  db: Database,
+  {
+    allowanceId,
+    amount,
+    now = new Date(),
+  }: { allowanceId: string; amount: Money; now?: Date }
+): void {
+  if (!amount.isPositive) {
+    throw new RangeError('an allowance must be a positive amount');
+  }
+
+  db.transaction((tx) => {
+    const found = tx
+      .select({ allowanceId: allowance.allowanceId })
+      .from(allowance)
+      .where(eq(allowance.allowanceId, allowanceId))
+      .get();
+    if (found === undefined) {
+      throw new RangeError(`no allowance ${allowanceId} to change`);
+    }
+
+    const rows = tx
+      .select({
+        allocatedAmount: budgetPocket.allocatedAmount,
+        carriedInAmount: budgetPocket.carriedInAmount,
+      })
+      .from(budgetPocket)
+      .where(eq(budgetPocket.allowanceId, allowanceId))
+      .all();
+    const allocated = Money.sum(rows.map((row) => new Money(row.allocatedAmount)));
+    const carried = Money.sum(rows.map((row) => new Money(row.carriedInAmount)));
+    const available = amount.add(carried);
+    if (allocated.gt(available)) throw new AllowanceBelowSplit(allocated, available);
+
+    const at = now.getTime();
+    tx.update(allowance)
+      .set({ amountCents: amount.cents, syncStatus: SyncStatus.pending, updatedAt: at })
+      .where(eq(allowance.allowanceId, allowanceId))
+      .run();
+  });
+}
+
+/** A pocket name the student cannot have, with the reason in their words. */
+export class PocketNameRefused extends Error {
+  readonly refusal: PocketNameRefusal;
+
+  constructor(refusal: PocketNameRefusal) {
+    super(pocketNameRefusalMessage(refusal));
+    this.name = 'PocketNameRefused';
+    this.refusal = refusal;
+  }
+}
+
+/** What Profile may change about a pocket. Anything left out stays as it is. */
+export interface TemplateChanges {
+  readonly name?: string;
+  readonly iconKey?: string;
+  readonly colourIndex?: number;
+  readonly isEssential?: boolean;
+  readonly rolloverPolicy?: RolloverPolicy;
+}
+
+/**
+ * Edits a pocket's configuration — its name and look, whether it is essential,
+ * and what happens to what is left of it at close.
+ *
+ * Every period's `budget_pocket` reads these from the template, so a change
+ * shows everywhere at once, this month included, and the pocket keeps its
+ * history. The name is checked against every template the student has,
+ * retired ones too: `idx_template_user_name` covers them all, and a retired
+ * "Groceries" would otherwise fail the write rather than the field.
+ */
+export function updateTemplate(
+  db: Database,
+  {
+    userId,
+    templateId,
+    changes,
+    now = new Date(),
+  }: { userId: string; templateId: string; changes: TemplateChanges; now?: Date }
+): void {
+  db.transaction((tx) => {
+    const templates = tx
+      .select({ templateId: userPocketTemplate.templateId, name: userPocketTemplate.name })
+      .from(userPocketTemplate)
+      .where(eq(userPocketTemplate.userId, userId))
+      .all();
+    if (!templates.some((row) => row.templateId === templateId)) {
+      throw new RangeError(`no pocket ${templateId} for this student`);
+    }
+
+    let name: string | undefined;
+    if (changes.name !== undefined) {
+      const others = templates.filter((row) => row.templateId !== templateId).map((row) => row.name);
+      const refusal = refusePocketName(changes.name, others);
+      if (refusal !== null) throw new PocketNameRefused(refusal);
+      name = changes.name.trim();
+    }
+    if (
+      changes.colourIndex !== undefined &&
+      (!Number.isInteger(changes.colourIndex) || changes.colourIndex < 0 || changes.colourIndex > 9)
+    ) {
+      throw new RangeError(
+        `colourIndex is an index into the ten-hue ramp, not ${changes.colourIndex}`
+      );
+    }
+
+    tx.update(userPocketTemplate)
+      .set({
+        ...(name === undefined ? {} : { name }),
+        ...(changes.iconKey === undefined ? {} : { iconKey: changes.iconKey }),
+        ...(changes.colourIndex === undefined ? {} : { colourIndex: changes.colourIndex }),
+        ...(changes.isEssential === undefined ? {} : { isEssential: changes.isEssential }),
+        ...(changes.rolloverPolicy === undefined
+          ? {}
+          : { rolloverPolicy: changes.rolloverPolicy }),
+        syncStatus: SyncStatus.pending,
+        updatedAt: now.getTime(),
+      })
+      .where(eq(userPocketTemplate.templateId, templateId))
+      .run();
+  });
+}
+
+/** BR-09 said no to an archive or a restore. */
+export class PocketCountRefused extends Error {
+  readonly limit: number;
+
+  constructor(message: string, limit: number) {
+    super(message);
+    this.name = 'PocketCountRefused';
+    this.limit = limit;
+  }
+}
+
+/**
+ * Retires a pocket.
+ *
+ * Retired, not deleted: deleting a template cascades through every period's
+ * pocket into the ledger. This month keeps its row and its money; at close,
+ * whatever is left is swept to savings rather than carried (`closePeriod`), and
+ * no pocket is made for it next month.
+ *
+ * BR-09's floor is checked here because this is the write that could break it.
+ */
+export function archiveTemplate(
+  db: Database,
+  { userId, templateId, now = new Date() }: { userId: string; templateId: string; now?: Date }
+): void {
+  setTemplateActive(db, { userId, templateId, active: false, now });
+}
+
+/** Brings a retired pocket back. BR-09's ceiling is the check. */
+export function restoreTemplate(
+  db: Database,
+  { userId, templateId, now = new Date() }: { userId: string; templateId: string; now?: Date }
+): void {
+  setTemplateActive(db, { userId, templateId, active: true, now });
+}
+
+function setTemplateActive(
+  db: Database,
+  {
+    userId,
+    templateId,
+    active,
+    now,
+  }: { userId: string; templateId: string; active: boolean; now: Date }
+): void {
+  db.transaction((tx) => {
+    const templates = tx
+      .select({ templateId: userPocketTemplate.templateId, isActive: userPocketTemplate.isActive })
+      .from(userPocketTemplate)
+      .where(eq(userPocketTemplate.userId, userId))
+      .all();
+    const target = templates.find((row) => row.templateId === templateId);
+    if (target === undefined) {
+      throw new RangeError(`no pocket ${templateId} for this student`);
+    }
+    if (target.isActive === active) return;
+
+    const activeCount = templates.filter((row) => row.isActive).length;
+    if (!active && activeCount <= MINIMUM_POCKETS) {
+      throw new PocketCountRefused(
+        `Keep at least ${MINIMUM_POCKETS} pockets. Bring another one back before retiring this one.`,
+        MINIMUM_POCKETS
+      );
+    }
+    if (active && activeCount >= MAXIMUM_POCKETS) {
+      throw new PocketCountRefused(
+        `You already have ${MAXIMUM_POCKETS} pockets, which is the most there can be. Retire one first.`,
+        MAXIMUM_POCKETS
+      );
+    }
+
+    tx.update(userPocketTemplate)
+      .set({ isActive: active, syncStatus: SyncStatus.pending, updatedAt: now.getTime() })
+      .where(eq(userPocketTemplate.templateId, templateId))
+      .run();
+  });
 }

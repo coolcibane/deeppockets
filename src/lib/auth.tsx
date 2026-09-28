@@ -52,6 +52,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { lockAgain, markUnlocked } from './appLock';
 import { supabase } from './supabase';
 
 interface AuthState {
@@ -144,6 +145,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         if (error !== null) return { error: error.message };
 
+        // The password outranks the PIN, so the lock does not ask for one on
+        // top of it — and this is the way back for a forgotten PIN.
+        markUnlocked('password');
         if (data.session !== null) {
           setSession(data.session);
           setIsLoading(false);
@@ -157,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
        * student looking at their own Home screen with no session behind it.
        */
       async signOut() {
+        lockAgain();
         await supabase.auth.signOut();
         setSession(null);
         setIsLoading(false);

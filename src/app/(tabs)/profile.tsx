@@ -1,70 +1,393 @@
 /**
- * Profile.
+ * Profile — the student, their month's settings, and this phone's.
  *
- * The hub itself is not built. What is here is the part that has to be: the
- * routes that used to be tabs of their own and would otherwise be unreachable
- * now that §7.13 fixes the bar at four slots — plus, in development only, the
- * two actions that put a month of rows on the phone and take them off again.
+ * Four groups, in the order a student reaches for them: the money (allowance,
+ * payday, last month), the pockets and goals that divide and receive it, this
+ * phone (theme, motion, unlock), and the rest (build diagnostics, starting
+ * over). Every destination is pushed, so back returns here.
+ *
+ * # Nothing opens a sheet
+ *
+ * Editing the name is inline, under its card, like Shop's cap: §7.7's scrim is
+ * drawn inside the screen, and on a tab the bar is its sibling — a sheet here
+ * would dim the content and leave the tab bar lit and tappable behind it.
+ *
+ * # Re-read on focus
+ *
+ * Every figure here is changed by a screen pushed from here, so coming back is
+ * exactly when they are stale. Reads are synchronous (the driver is), so the
+ * re-read is a render, not a loading state.
  */
 
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBudgetReload } from '@/components/onboarding/BudgetGate';
+import { ControlRow, InfoRow, Section, paydayLine } from '@/components/profile';
 import { clearLocalData } from '@/db/budget';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { goalViewsFor } from '@/db/goals';
 import { latestClosedAllowanceId } from '@/db/periodClose';
+import { allTemplatesFor, currentAllowanceFor } from '@/db/pockets';
+import { setBiometricEnabled, studentFor, updateDisplayName } from '@/db/student';
+import { useAppearance } from '@/lib/appearance';
+import type { ThemePreference } from '@/lib/devicePreferences';
 import { useAuth } from '@/lib/auth';
-import { ScreenShell, SettingRow, Text, useTheme } from '@/theme';
+import { avatarUri, chooseAvatar, removeAvatar } from '@/lib/avatar';
+import { biometricAvailable, confirmWithBiometric } from '@/lib/biometrics';
+import {
+  Avatar,
+  Button,
+  ScreenShell,
+  SegmentedControl,
+  SettingRow,
+  Switch,
+  Text,
+  TextField,
+  formatMoney,
+  useTheme,
+} from '@/theme';
+
+const THEME_SEGMENTS: readonly { value: ThemePreference; label: string }[] = [
+  { value: 'system', label: 'Phone' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
 
 export default function ProfileScreen() {
   const theme = useTheme();
+  const database = useDatabase();
+  const { session } = useAuth();
+  const userId = session?.user.id;
+
+  const [version, setVersion] = useState(0);
+  useFocusEffect(useCallback(() => setVersion((v) => v + 1), []));
+
+  const data = useMemo(() => {
+    if (userId === undefined) return null;
+    const templates = allTemplatesFor(database, userId);
+    return {
+      student: studentFor(database, userId),
+      allowance: currentAllowanceFor(database, userId, new Date()),
+      activeCount: templates.filter((t) => t.isActive).length,
+      retiredCount: templates.filter((t) => !t.isActive).length,
+      goalCount: goalViewsFor(database, userId).length,
+      lastClosed: latestClosedAllowanceId(database, userId),
+      avatar: avatarUri(userId),
+    };
+    // `version` is the re-read on focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [database, userId, version]);
+
+  if (data === null || userId === undefined) return null;
+  const reread = () => setVersion((v) => v + 1);
+  const lastClosed = data.lastClosed;
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
       <ScreenShell title="Profile">
-        <View style={{ rowGap: theme.spacing.space2 }}>
-          <LastMonthRow />
+        <Identity
+          userId={userId}
+          email={session?.user.email ?? null}
+          displayName={data.student?.displayName ?? ''}
+          avatar={data.avatar}
+          onChanged={reread}
+        />
+
+        <Section title="Your money">
+          <SettingRow
+            label="Allowance"
+            value={data.allowance === null ? 'Not set' : formatMoney(data.allowance.amount.cents)}
+            onPress={() => router.push('/allowance')}
+          />
+          <InfoRow label="Payday" value={paydayLine(new Date())} />
+          {lastClosed !== null ? (
+            <SettingRow
+              label="Last month"
+              value="What carried over"
+              onPress={() =>
+                router.push({
+                  pathname: '/period-close/[allowanceId]',
+                  params: { allowanceId: lastClosed },
+                })
+              }
+            />
+          ) : null}
+        </Section>
+
+        <Section title="Pockets and goals">
+          <SettingRow
+            label="Pockets"
+            value={
+              data.retiredCount === 0
+                ? `${data.activeCount} in use`
+                : `${data.activeCount} in use · ${data.retiredCount} retired`
+            }
+            onPress={() => router.push('/pockets')}
+          />
+          <SettingRow
+            label="Savings goals"
+            value={
+              data.goalCount === 0
+                ? 'None yet'
+                : `${data.goalCount} ${data.goalCount === 1 ? 'goal' : 'goals'}`
+            }
+            onPress={() => router.push('/goals')}
+          />
+        </Section>
+
+        <Section title="This phone">
+          <AppearanceRows />
+          <UnlockRows
+            userId={userId}
+            biometricEnabled={data.student?.biometricEnabled ?? false}
+            onChanged={reread}
+          />
+        </Section>
+
+        <Section title="More">
           <SettingRow
             label="Settings"
             value="Build, account, reporting"
-            // Pushed, so back returns to Profile. It used to be a tab, which
-            // is why back from it landed on Home.
             onPress={() => router.push('/settings')}
           />
           <StartOverRow />
-          {__DEV__ ? <DevRows /> : null}
-        </View>
-
-        <Text variant="meta" color={theme.color.subLine}>
-          The rest of Profile — your allowance, your payday, your pockets — arrives in this phase.
-        </Text>
+          {__DEV__ ? (
+            <SettingRow
+              label="Kitchen sink"
+              value="Every component, every state"
+              onPress={() => router.push('/kitchen-sink')}
+            />
+          ) : null}
+        </Section>
       </ScreenShell>
     </SafeAreaView>
   );
 }
 
 /**
- * The last close's summary, which Home pushed once and this keeps reachable.
- * Drawn only once a month has closed: before that there is nothing to open.
+ * The student: their photo, their name, the account they signed in with.
+ *
+ * The photo is §7.19's avatar, tapped to choose one; it never leaves the phone
+ * (`lib/avatar.ts`). The name edits inline, under the card.
  */
-function LastMonthRow() {
+function Identity({
+  userId,
+  email,
+  displayName,
+  avatar,
+  onChanged,
+}: {
+  userId: string;
+  email: string | null;
+  displayName: string;
+  avatar: string | null;
+  onChanged: () => void;
+}) {
+  const theme = useTheme();
   const database = useDatabase();
-  const { session } = useAuth();
-  const userId = session?.user.id;
-  const allowanceId = userId === undefined ? null : latestClosedAllowanceId(database, userId);
-  if (allowanceId === null) return null;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(displayName);
+  const [note, setNote] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
+
+  const pick = async () => {
+    setNote(null);
+    try {
+      const result = await chooseAvatar(userId);
+      if (result === 'denied') {
+        setNote(
+          'Deep Pockets was not allowed to see your photos. You can allow it in your phone’s settings.'
+        );
+      }
+      onChanged();
+    } catch (error) {
+      setNote(`Your photo was not changed — ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  const save = () => {
+    try {
+      updateDisplayName(database, { userId, displayName: draft });
+      setEditing(false);
+      setNameError(undefined);
+      onChanged();
+    } catch (error) {
+      setNameError(error instanceof Error ? error.message : String(error));
+    }
+  };
 
   return (
-    <SettingRow
-      label="Last month"
-      value="What carried over"
-      onPress={() =>
-        router.push({ pathname: '/period-close/[allowanceId]', params: { allowanceId } })
-      }
-    />
+    <View style={{ rowGap: theme.spacing.space2 }}>
+      <ControlRow>
+        <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: theme.spacing.space3 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={avatar === null ? 'Add a photo' : 'Change your photo'}
+            onPress={() => void pick()}
+          >
+            <Avatar source={avatar === null ? undefined : { uri: avatar }} accessibilityLabel={displayName} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text weight={600} numberOfLines={1}>
+              {displayName}
+            </Text>
+            {email !== null ? (
+              <Text variant="meta" color={theme.color.subLine} numberOfLines={1}>
+                {email}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      </ControlRow>
+
+      {editing ? (
+        <View style={{ rowGap: theme.spacing.space2 }}>
+          <TextField
+            label="Your name"
+            value={draft}
+            onChangeText={(text) => {
+              setDraft(text);
+              setNameError(undefined);
+            }}
+            helper="Shown on your own screens only."
+            error={nameError}
+          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: theme.spacing.space2 }}>
+            <View style={{ flex: 1 }}>
+              <Button label="Save name" disabled={draft.trim().length === 0} onPress={save} />
+            </View>
+            <Button
+              label="Cancel"
+              tier="quiet"
+              onPress={() => {
+                setEditing(false);
+                setDraft(displayName);
+                setNameError(undefined);
+              }}
+            />
+          </View>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', columnGap: theme.spacing.space2 }}>
+          <Button
+            label="Change name"
+            tier="quiet"
+            onPress={() => {
+              setDraft(displayName);
+              setEditing(true);
+            }}
+          />
+          {avatar !== null ? (
+            <Button
+              label="Remove photo"
+              tier="quiet"
+              onPress={() => {
+                removeAvatar(userId);
+                onChanged();
+              }}
+            />
+          ) : null}
+        </View>
+      )}
+
+      {note !== null ? (
+        <Text variant="meta" color={theme.color.subLine}>
+          {note}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** Theme and motion, both properties of this phone (`lib/devicePreferences.ts`). */
+function AppearanceRows() {
+  const theme = useTheme();
+  const { theme: chosen, setTheme, motion, setMotion } = useAppearance();
+
+  return (
+    <>
+      <ControlRow>
+        <Text weight={600}>Theme</Text>
+        <SegmentedControl segments={THEME_SEGMENTS} value={chosen} onChange={setTheme} />
+        <Text variant="meta" color={theme.color.subLine}>
+          {chosen === 'system'
+            ? `Following your phone, which is set to ${theme.scheme}.`
+            : `Stays ${chosen}, whatever your phone is set to.`}
+        </Text>
+      </ControlRow>
+      <ControlRow>
+        <Switch
+          value={motion === 'reduce'}
+          onValueChange={(on) => setMotion(on ? 'reduce' : 'system')}
+          label="Reduce motion"
+          // §7.15: every off state carries its consequence.
+          subLine={
+            motion === 'reduce'
+              ? 'On — screens fade rather than slide, and nothing bounces.'
+              : 'Off — follows your phone’s own setting.'
+          }
+        />
+      </ControlRow>
+    </>
+  );
+}
+
+/**
+ * The biometric switch and the PIN.
+ *
+ * The switch is drawn only where the phone can do it, as onboarding's is, and
+ * turning it on asks for the fingerprint first: a switch that says on for a
+ * sensor that then refuses is a lock the student cannot open the quick way.
+ */
+function UnlockRows({
+  userId,
+  biometricEnabled,
+  onChanged,
+}: {
+  userId: string;
+  biometricEnabled: boolean;
+  onChanged: () => void;
+}) {
+  const database = useDatabase();
+  const [sensor, setSensor] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void biometricAvailable().then((available) => {
+      if (active) setSensor(available);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const toggle = async (on: boolean) => {
+    if (on && !(await confirmWithBiometric('Turn on fingerprint or face unlock'))) return;
+    setBiometricEnabled(database, { userId, enabled: on });
+    onChanged();
+  };
+
+  return (
+    <>
+      {sensor ? (
+        <ControlRow>
+          <Switch
+            value={biometricEnabled}
+            onValueChange={(on) => void toggle(on)}
+            label="Unlock with fingerprint or face"
+            subLine={
+              biometricEnabled
+                ? 'On — your PIN still works too.'
+                : 'Off — the app asks for your PIN each time it opens.'
+            }
+          />
+        </ControlRow>
+      ) : null}
+      <SettingRow label="Change PIN" value="Four digits" onPress={() => router.push('/change-pin')} />
+    </>
   );
 }
 
@@ -74,13 +397,14 @@ function LastMonthRow() {
  * Not a development affordance, which is why it is outside `__DEV__`: there is
  * no server copy of any of this (NFR3), so deleting the local data is the only
  * way a student can start again — and it is how the empty states and
- * onboarding are reached on a handset for a demo.
+ * onboarding are reached on a handset for a demo. The photo goes with it.
  *
  * One delete, cascading from `app_user`. `useBudgetReload` is what makes the
  * gate look again afterwards: without it this screen would be left sitting
  * over a database whose rows it has just removed.
  */
 function StartOverRow() {
+  const theme = useTheme();
   const database = useDatabase();
   const { session } = useAuth();
   const reloadBudget = useBudgetReload();
@@ -94,6 +418,7 @@ function StartOverRow() {
     }
     try {
       clearLocalData(database, userId);
+      removeAvatar(userId);
       // Sends the student back through onboarding, rather than to a Home whose
       // pockets have just been deleted underneath it.
       reloadBudget();
@@ -104,39 +429,12 @@ function StartOverRow() {
 
   return (
     <>
-      <SettingRow
-        label="Clear all local data"
-        value="Start over from onboarding"
-        onPress={clear}
-      />
-      {note !== null ? <DevNote text={note} /> : null}
+      <SettingRow label="Clear all local data" value="Start over from onboarding" onPress={clear} />
+      {note !== null ? (
+        <Text variant="meta" color={theme.color.subLine}>
+          {note}
+        </Text>
+      ) : null}
     </>
-  );
-}
-
-/**
- * Development only: `__DEV__` is false in a publish, so this never renders.
- *
- * `Seed a demo month` and `src/db/devSeed.ts` are gone with it. They existed
- * because onboarding was built last and nothing else could write an allowance,
- * so there was no way to see Home in any state but empty. Onboarding writes a
- * real month now, and a seeded one is a second, lesser path to the same place.
- */
-function DevRows() {
-  return (
-    <SettingRow
-      label="Kitchen sink"
-      value="Every component, every state"
-      onPress={() => router.push('/kitchen-sink')}
-    />
-  );
-}
-
-function DevNote({ text }: { text: string }) {
-  const theme = useTheme();
-  return (
-    <Text variant="meta" color={theme.color.subLine}>
-      {text}
-    </Text>
   );
 }

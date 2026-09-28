@@ -37,13 +37,14 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { AppLock } from '@/components/lock/AppLock';
 import { LoginScreen } from '@/components/login-screen';
 import { BudgetGate } from '@/components/onboarding/BudgetGate';
 import { DatabaseProvider } from '@/db/DatabaseProvider';
+import { AppearanceProvider } from '@/lib/appearance';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { initSentry, Sentry } from '@/lib/sentry';
 import {
-  ThemeProvider,
   pagePushInterpolator,
   pagePushSpec,
   useArchivoFonts,
@@ -90,10 +91,15 @@ function RootNavigator() {
   // outside the stack because onboarding is not a destination: a student with
   // no allowance has nothing for the tabs to draw, so they get the five steps
   // instead of a Home that would be empty.
+  //
+  // `AppLock` inside it, because the PIN it asks for is chosen in onboarding:
+  // there is nothing to lock until there is a student.
   return (
     <DatabaseProvider fallback={<Ground />}>
       <BudgetGate fallback={<Ground />}>
-        <AppStack />
+        <AppLock>
+          <AppStack />
+        </AppLock>
       </BudgetGate>
     </DatabaseProvider>
   );
@@ -139,6 +145,12 @@ function AppStack() {
       <Stack.Screen name="list/[listId]" />
       <Stack.Screen name="period-close/[allowanceId]" />
       <Stack.Screen name="settings" />
+      <Stack.Screen name="allowance" />
+      <Stack.Screen name="pockets" />
+      <Stack.Screen name="pocket-edit/[templateId]" />
+      <Stack.Screen name="goals" />
+      <Stack.Screen name="goal/[goalId]" />
+      <Stack.Screen name="change-pin" />
       {/*
         The kitchen sink is a route in every build but only ever navigated to
         from Profile, which hides its row outside development. Registering it
@@ -199,13 +211,14 @@ function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider>
+      {/* The theme the student chose in Profile, or the phone's. */}
+      <AppearanceProvider>
         <NavigationTheme>
           <AuthProvider>
             {isReady ? <RootNavigator /> : <Ground />}
           </AuthProvider>
         </NavigationTheme>
-      </ThemeProvider>
+      </AppearanceProvider>
     </GestureHandlerRootView>
   );
 }

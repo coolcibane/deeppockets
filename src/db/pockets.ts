@@ -208,6 +208,42 @@ export function activeTemplatePocketsFor(tx: Readable, userId: string): Pocket[]
     );
 }
 
+/** A template and whether it is still in use, for Profile's pocket list. */
+export interface TemplateEntry {
+  readonly pocket: Pocket;
+  readonly isActive: boolean;
+}
+
+/**
+ * Every template the student has ever made, active first and then retired,
+ * each in display order. What Profile lists: a retired pocket is still the
+ * student's, and bringing one back has to start from seeing it.
+ */
+export function allTemplatesFor(tx: Readable, userId: string): TemplateEntry[] {
+  return tx
+    .select()
+    .from(userPocketTemplate)
+    .where(eq(userPocketTemplate.userId, userId))
+    .orderBy(
+      desc(userPocketTemplate.isActive),
+      asc(userPocketTemplate.displayOrder),
+      asc(userPocketTemplate.templateId)
+    )
+    .all()
+    .map((row) => ({
+      isActive: row.isActive,
+      pocket: new Pocket({
+        templateId: row.templateId,
+        name: row.name,
+        isEssential: row.isEssential,
+        colourIndex: row.colourIndex,
+        iconKey: row.iconKey,
+        displayOrder: row.displayOrder,
+        rolloverPolicy: rolloverPolicyFromWire(row.rolloverPolicy),
+      }),
+    }));
+}
+
 /**
  * The student's most recent allowance, whatever period it covers, or null
  * before onboarding.

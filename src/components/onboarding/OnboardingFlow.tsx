@@ -42,6 +42,7 @@ import {
   suggestionsFor,
 } from '@/domain/models/pocketCatalogue';
 import { MAXIMUM_POCKETS, MINIMUM_POCKETS } from '@/domain/rules/allocation';
+import { markUnlocked } from '@/lib/appLock';
 import { hashPin } from '@/lib/pin';
 import { AllowanceStep } from './AllowanceStep';
 import { PinStep } from './PinStep';
@@ -191,6 +192,9 @@ export function OnboardingFlow({
         amount: new Money(amountCents),
       });
 
+      // They set the PIN a moment ago; the lock asking for it now would be a
+      // test, not a lock.
+      markUnlocked('onboarding');
       onComplete();
     } catch (error) {
       // Nothing was written — `writeOnboarding` is one transaction — so the

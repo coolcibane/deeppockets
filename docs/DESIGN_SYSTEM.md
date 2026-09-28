@@ -4,7 +4,7 @@ Implementation target: React Native + Expo Go. Reanimated, Moti, react-native-sv
 
 This document is the whole system. If a value is not here, it does not exist. Where an earlier note, screen or comment disagrees with this document, this document wins.
 
-App context: a student allowance app for South Africa, built to be read on an entry-level Android in daylight. Light theme is the default; dark theme is a parallel set of values, not a filter.
+App context: a student allowance app for South Africa, built to be read on an entry-level Android in daylight. Light theme is the default; dark theme is a parallel set of values, not a filter. The app follows the phone's theme unless the student picks one in Profile (Phone / Light / Dark — *added 2026-09-28*); the choice is a property of the phone, read before the first frame so the login screen is never drawn in the wrong one.
 
 ---
 
@@ -328,6 +328,8 @@ RN: implement `edge-light` as a 1px absolutely-positioned `View` on the top edge
 ## 6. Motion
 
 Reduce-motion is read from `AccessibilityInfo.isReduceMotionEnabled()` plus its change subscription, held in one context, and every behaviour below has a reduced variant. Under reduce-motion, translate and scale drop out; opacity and duration stay, so nothing becomes invisible or instant enough to miss.
+
+Profile adds one switch, *Reduce motion*, which forces the reduced variants on (*added 2026-09-28*). Off, the app follows the phone. There is deliberately no switch the other way: the phone's setting is an accessibility choice, and an app switch that overrode it upwards would let someone else's tap show full motion to a student who needs it reduced.
 
 ### 6.1 Tokens
 
@@ -666,6 +668,8 @@ A checked item keeps full ink — no strike-through. It is still in the trolley 
 **Wrong PIN** — the dot row shakes (behaviour 1) then clears. No red, no copy.
 The primary stays disabled until four digits are in.
 
+**The lock** *(added 2026-09-28)*. The PIN is asked for on every cold start, and at no other time — returning from the background does not re-lock. Three things count as unlocking instead: signing in with the password (the account credential outranks the device one), finishing onboarding (the PIN was set seconds ago), and the fingerprint or face where the student turned it on. The biometric prompt opens by itself once, refuses the phone's own passcode as a fallback (it is not this app's PIN), and cancelling it leaves the keypad. Under the keypad: the biometric retry as a secondary button, then a quiet "Forgot your PIN? Sign out" — the password is the way back, and after it Profile's *Change PIN* skips the old PIN. Changing the PIN is the same dots and keypad: current, new, new again; a mismatch on the confirmation starts the new PIN over.
+
 ### 7.18 Day picker (payday)
 
 A 1–31 grid, not a calendar: no month navigation, no weekday headers, no year — the thing it picks is a recurring day of the month.
@@ -684,7 +688,9 @@ These four are built entirely from values above and have no bespoke number. They
 - **Sync pill** — `sunken` + `radius-pill` + `control-sm` + `meta` + `glyph-sm`. States: synced ("Synced 14:02"), offline (wifi-off glyph), syncing (refresh-cw turning once every `900ms` on `ease-linear`).
 - **Onboarding progress** — five `bar` 6 segments, `space-1` gaps, filled in `violet`, unfilled in `track`. Forward only.
 - **Circular icon button** — 36 or 52 square, `radius-pill`, `violet-tint` ground with a `violet` `glyph-lg` for actions, or `sunken` with an `ink-mute` glyph for neutral. Pressed goes one step darker.
-- **Avatar** — `control-lg` 52 circular. Fallback is a `sunken` ground with an `ink-mute` `glyph-xl` person glyph — **never initials on a hue** (a hue behind text is not allowed).
+- **Avatar** — `control-lg` 52 circular. Fallback is a `sunken` ground with an `ink-mute` `glyph-xl` person glyph — **never initials on a hue** (a hue behind text is not allowed). Tapped in Profile, it opens the photo library with a square crop; the photo is kept on the phone only and never uploaded. *Added 2026-09-28.*
+- **Info row** — a setting row (§7.2) with no chevron and no press: label `body` 600, value `meta` `ink-dim` right-aligned. For a fact with nothing to set, like payday (§7.18). A chevron promises somewhere to go. *Added 2026-09-28.*
+- **Control row** — a switch or segmented control given a row's card: `raised` + `hairline`, `radius-card`, `row` 68 minimum, `space-3` padding, the control and its sub-line stacked. So a list of settings reads as one list rather than rows with loose controls between them. *Added 2026-09-28.*
 - **Cap pill (Shop)** — `control-sm` on `sunken`, docked inside the search field's right edge, reading "Cap R35". Unset it reads "Set cap" on `violet-tint`. The cap sorts and explains; it never blocks or hides a result.
 - **Docked total bar** — `raised`, `hairline` top, no shadow, in the docked slot. Label `meta`, figure `body` 600 `ink`, updating on `spring.value`. Over-budget adds a `critical` `meta` line and a hatched meter at full width; the figure stays `ink`.
 
@@ -702,6 +708,18 @@ These four are built entirely from values above and have no bespoke number. They
 - A sweep into the goal the close had to make (§7.14 — a retired pocket holding money, with no goal to receive it) says so in its row, rather than presenting it as the student's goal.
 - Nothing left over is one `body` sentence, not a §7.10 empty state: the screen is not empty, and the docked bar already holds the next action.
 - Docked: primary `Split <Month>` to Allocate; quiet `Done`.
+
+### 7.21 Profile
+
+*Added 2026-09-28.* Four groups, each a `label` over its rows, in the order a student reaches for them: **Your money** (Allowance, Payday as an info row, Last month once one has closed), **Pockets and goals**, **This phone** (Theme, Reduce motion, the biometric switch where the phone can do it, Change PIN), **More** (Settings — build diagnostics, pushed — and Clear all local data). The student's photo and name sit above, on a control row; the name edits inline under it. Nothing on Profile opens a sheet: on a tab, §7.7's scrim is drawn inside the screen and the tab bar stays lit beside it (the same reason Shop's cap is inline).
+
+**Allowance** is one §7.5 field. It cannot drop below what the pockets already hold: the field names the shortfall as it is typed, the save shakes, and a quiet *Adjust split* opens Allocate. Whatever it says is what the next month opens with.
+
+**A pocket's settings** are the §7.14 picker (its button saves name and look together), then the rollover policy as a segmented control — *Keep · Save · Let go* — with the sentence under it saying where the money actually goes, then *Essential* as a switch. Both save as they are set. *Retire* is last and lowest, quiet in `critical` ink; a retired pocket keeps this month's row and money, and its disc drops to `track-pressed` in Profile's list, like an unfunded row's.
+
+**A goal (FR-12) has no meter.** §2.4's health colours are the pockets', and a violet bar would be violet as status (rule 1). Its row shows what is saved as the figure and, in a `meta` line, how far that is from the target. A goal the close made for a retired pocket's balance shows the balance alone until the student gives it a target, at which point it becomes theirs. A goal holding money cannot be deleted — nothing moves saved money out of a goal — and the screen says so instead of offering the button.
+
+**Not collected yet:** a goal's target date. `savings_goal.target_date` exists, but the system has no date picker — §7.18's grid picks a day of the month, not a date — so the field is left null rather than asked for with a control nobody specified.
 
 ---
 

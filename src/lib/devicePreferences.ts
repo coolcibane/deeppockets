@@ -1,0 +1,61 @@
+/**
+ * How the app looks and moves on this phone: the two preferences Profile sets
+ * that are properties of a handset rather than of an account.
+ *
+ * Not in the app database, because the theme is needed before that database
+ * exists — the login screen is drawn before anyone is signed in and before a
+ * migration has run, and it has to be drawn in the student's chosen theme or
+ * it flashes the wrong one on every launch. `expo-sqlite/kv-store` is a
+ * separate SQLite file with synchronous reads, so the first frame already
+ * knows. It is not the keychain: neither of these is a secret.
+ *
+ * Neither syncs. A theme chosen for a cracked phone in daylight is not a
+ * preference for the next phone.
+ */
+
+import Storage from 'expo-sqlite/kv-store';
+
+/** Light, dark, or whatever the phone is set to. */
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+/**
+ * Motion: follow the phone's reduce-motion setting, or always reduce.
+ *
+ * There is deliberately no "always full motion". The phone's setting is an
+ * accessibility choice (§6), and an app switch that overrides it upwards
+ * would let a student who needs reduced motion be shown full motion by a tap
+ * someone else made on their phone.
+ */
+export type MotionPreference = 'system' | 'reduce';
+
+const THEME_KEY = 'deep-pockets.theme';
+const MOTION_KEY = 'deep-pockets.motion';
+
+/**
+ * Reads are wrapped because a preference that cannot be read must not stop
+ * the app drawing: the phone's own settings are always a correct fallback.
+ */
+export function readThemePreference(): ThemePreference {
+  try {
+    const value = Storage.getItemSync(THEME_KEY);
+    return value === 'light' || value === 'dark' ? value : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+export function writeThemePreference(value: ThemePreference): void {
+  Storage.setItemSync(THEME_KEY, value);
+}
+
+export function readMotionPreference(): MotionPreference {
+  try {
+    return Storage.getItemSync(MOTION_KEY) === 'reduce' ? 'reduce' : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+export function writeMotionPreference(value: MotionPreference): void {
+  Storage.setItemSync(MOTION_KEY, value);
+}
