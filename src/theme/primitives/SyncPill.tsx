@@ -8,7 +8,12 @@ import { Icon } from './Icon';
 import { Text } from './Text';
 
 export interface SyncPillProps {
-  state: 'synced' | 'offline' | 'syncing';
+  /**
+   * §7.19's three, plus `attention`: rows the server refused or holds a newer
+   * copy of. Not in the doc — assembled from existing parts and flagged in
+   * `derived.ts` (`syncPillAttention`) for a decision.
+   */
+  state: 'synced' | 'offline' | 'syncing' | 'attention';
   /** "Synced 14:02", or the age of cached data when offline. */
   label: string;
 }
@@ -33,6 +38,7 @@ export function SyncPill({ state, label }: SyncPillProps) {
       }}
     >
       {state === 'offline' ? <Icon name="wifi-off" size="sm" color={ink} /> : null}
+      {state === 'attention' ? <Icon name={layout.syncPillAttentionGlyph} size="sm" color={ink} /> : null}
       {state === 'syncing' ? (
         <Animated.View style={style}>
           <Icon name="refresh-cw" size="sm" color={ink} />

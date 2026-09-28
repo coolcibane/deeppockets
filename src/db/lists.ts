@@ -37,6 +37,7 @@ import type { Pocket } from '../domain/models/pocket';
 import { listTotals, type ListTotals } from '../domain/rules/shoppingList';
 import { offerForList } from './catalogue';
 import { newId } from './client';
+import { recordDeletionIn } from './syncOutbox';
 import { fromEpochMsOrNull } from './conversions';
 import { currentAllowanceFor, pocketsIn } from './pockets';
 import {
@@ -362,11 +363,15 @@ export function updateList(
   });
 }
 
-/** Deletes a list and its lines. The spend it became, if any, is untouched. */
+/**
+ * Deletes a list and its lines. The spend it became, if any, is untouched.
+ * One tombstone for the list: the server's own cascade takes its lines.
+ */
 export function deleteList(db: Database, { userId, listId }: { userId: string; listId: string }): void {
   db.transaction((tx) => {
     requireList(tx, userId, listId);
     tx.delete(shoppingList).where(eq(shoppingList.listId, listId)).run();
+    recordDeletionIn(tx, { table: 'shopping_list', rowId: listId, userId });
   });
 }
 
@@ -527,6 +532,7 @@ export function removeItem(
   db.transaction((tx) => {
     const { listId } = requireItem(tx, userId, itemId);
     tx.delete(shoppingListItem).where(eq(shoppingListItem.itemId, itemId)).run();
+    recordDeletionIn(tx, { table: 'shopping_list_item', rowId: itemId, userId, now });
     touchList(tx, listId, now.getTime());
   });
 }

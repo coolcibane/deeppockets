@@ -28,6 +28,8 @@
 --     supabase/migrations/20260916090000_pocket_template_icon_key.sql
 --   * shopping_list, shopping_list_item + RLS     — see
 --     supabase/migrations/20260928100000_shopping_lists.sql (section 5b)
+--   * updated_at on every table the app pushes    — see
+--     supabase/migrations/20260928110000_sync_updated_at.sql
 --
 -- Conventions:
 --   * All money is BIGINT cents. Never float, never numeric.

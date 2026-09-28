@@ -99,6 +99,10 @@ export const derived = {
     rowHealthGlyph: note('sm', 'That a pocket row shows its health glyph beside the meter was decided 2026-09-15 (§8); its size was not. glyph-sm, the step beside a meta line — the meter is 6 tall, so nothing larger sits level with it.'),
     rowHealthGlyphGap: note(spacing.space1, 'Health glyph → meter: "icon-to-label".'),
     shopReasonGlyph: note('info', 'The shop reason line’s glyph-sm is unnamed.'),
+    syncPillAttentionGlyph: note(
+      'triangle-alert',
+      'NEEDS A DECISION (2026-09-28). §7.19 gives the sync pill three states — synced, offline, syncing — and none for rows the server refused or holds a newer copy of, which the push can produce and must not hide under "Synced". Filled from existing parts only: the same pill, the interface set’s triangle-alert (§7.11’s alert glyph) at glyph-sm, in the pill’s own ink — no health colour, because the pill is not a pocket and the words carry it ("2 not synced"). Tapping the pill opens Settings, where the student resolves it.',
+    ),
     shopResultLimit: note(20, 'NEW NUMBER: §7 gives no list any length. Twenty, because a Shop result list is ranked by unit price and everything past the top is what the ranking already judged the worse buy — a student scrolling to row forty is reading answers the app put there last on purpose. Bounded too: the list renders into one ScrollView on an entry-level Android.'),
     swipeWord: note('meta', 'Type step for the word on the swipe panel (weight 600).'),
     swipePanelRadius: note(radius.card, 'Matches the row it sits behind.'),

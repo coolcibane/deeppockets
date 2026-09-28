@@ -22,7 +22,8 @@
  *
  * # Local-only columns
  *
- * Four columns exist here and have no counterpart in `schema_v4.sql`.
+ * Four columns exist here and have no counterpart in `schema_v4.sql`, and one
+ * table: `sync_deletion`, the push's record of deletes (see it below).
  *
  * `app_user.pin_hash` and `app_user.biometric_enabled` are local-only *on
  * purpose*, and must stay that way. They are the device unlock, not the
@@ -70,6 +71,7 @@ import {
   check,
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -661,6 +663,30 @@ export const shoppingListItem = sqliteTable(
 );
 
 /**
+ * `sync_deletion`. Local-only: the rows this phone has deleted and the server
+ * has not yet been told about.
+ *
+ * Every other table tells the push what to send by its own `sync_status`, but
+ * a deleted row has no row left to carry one. So a delete that the server
+ * should hear about — a list, a list line, a goal — writes one of these in the
+ * same transaction, and the push sends the DELETE and removes it.
+ *
+ * Not written by "Clear all local data": that is this phone starting over,
+ * and says nothing about what the account should keep.
+ */
+export const syncDeletion = sqliteTable(
+  'sync_deletion',
+  {
+    tableName: text('table_name').notNull(),
+    rowId: text('row_id').notNull(),
+    /** Whose row it was, so a second student on the same phone never pushes it. */
+    userId: text('user_id').notNull(),
+    deletedAt: integer('deleted_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.tableName, table.rowId] })]
+);
+
+/**
  * The retail catalogue — `retailer`, `product`, `product_price`.
  *
  * Section 4 of `schema_v4.sql`, ported to SQLite and, unlike every other table
@@ -796,6 +822,7 @@ export const schema = {
   transactionRecord,
   shoppingList,
   shoppingListItem,
+  syncDeletion,
   retailer,
   product,
   productPrice,

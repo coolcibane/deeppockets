@@ -42,6 +42,7 @@ import { LoginScreen } from '@/components/login-screen';
 import { BudgetGate } from '@/components/onboarding/BudgetGate';
 import { DatabaseProvider } from '@/db/DatabaseProvider';
 import { AppearanceProvider } from '@/lib/appearance';
+import { SyncProvider } from '@/sync/SyncProvider';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { initSentry, Sentry } from '@/lib/sentry';
 import {
@@ -93,12 +94,15 @@ function RootNavigator() {
   // instead of a Home that would be empty.
   //
   // `AppLock` inside it, because the PIN it asks for is chosen in onboarding:
-  // there is nothing to lock until there is a student.
+  // there is nothing to lock until there is a student. `SyncProvider` inside
+  // that: nothing is pushed for a phone nobody has unlocked.
   return (
     <DatabaseProvider fallback={<Ground />}>
       <BudgetGate fallback={<Ground />}>
         <AppLock>
-          <AppStack />
+          <SyncProvider>
+            <AppStack />
+          </SyncProvider>
         </AppLock>
       </BudgetGate>
     </DatabaseProvider>

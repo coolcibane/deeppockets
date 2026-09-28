@@ -685,7 +685,7 @@ The cells touch: seven 44s make 308, which fits inside the 328 a 360dp screen le
 These four are built entirely from values above and have no bespoke number. They are specified here so a second implementer cannot drift.
 
 - **Segmented control** — `sunken` track at `radius-pill`, selected pill `raised` + `hairline`, labels `meta` 600 (`ink` selected, `ink-dim` otherwise), height `control-sm` 36.
-- **Sync pill** — `sunken` + `radius-pill` + `control-sm` + `meta` + `glyph-sm`. States: synced ("Synced 14:02"), offline (wifi-off glyph), syncing (refresh-cw turning once every `900ms` on `ease-linear`).
+- **Sync pill** — `sunken` + `radius-pill` + `control-sm` + `meta` + `glyph-sm`. States: synced ("Synced 14:02"), offline (wifi-off glyph), syncing (refresh-cw turning once every `900ms` on `ease-linear`). A fourth, *attention* — rows the server refused or holds a newer copy of — is drawn from existing parts pending a decision: see §9, question 6. The pill sits in Home's header and opens Settings; its hit box widens to 44. *Added 2026-09-28.*
 - **Onboarding progress** — five `bar` 6 segments, `space-1` gaps, filled in `violet`, unfilled in `track`. Forward only.
 - **Circular icon button** — 36 or 52 square, `radius-pill`, `violet-tint` ground with a `violet` `glyph-lg` for actions, or `sunken` with an `ink-mute` glyph for neutral. Pressed goes one step darker.
 - **Avatar** — `control-lg` 52 circular. Fallback is a `sunken` ground with an `ink-mute` `glyph-xl` person glyph — **never initials on a hue** (a hue behind text is not allowed). Tapped in Profile, it opens the photo library with a square crop; the photo is kept on the phone only and never uploaded. *Added 2026-09-28.*
@@ -747,6 +747,18 @@ These four are built entirely from values above and have no bespoke number. They
 
 **Deleting a list** is quiet and `critical`, last, and asks once in words before it goes; the spend a logged list became is not touched.
 
+### 7.24 Sync
+
+*Added 2026-09-28.* The phone is the truth the app runs on (NFR3); the server is told afterwards, and nothing on any screen waits for it.
+
+**When.** On opening (once the lock is open), on returning to the foreground, whenever the student moves to another screen — which is when a write has just finished — and on a tap of the pill or *Sync now*. No timer.
+
+**What the pill says.** "Synced 14:02"; "Syncing" while a push runs; "Offline · 3 to send" when the server cannot be reached; "4 to send" when rows wait for any other reason; and "2 not synced" (§9, question 6) when rows are stuck. It never says *Synced* over a waiting or stuck row.
+
+**Conflicts.** Last writer wins, by the time of the student's own change. A row whose server copy is newer — the same student on another phone — is not overwritten: it is marked, the pill says so, and Settings offers *Keep this phone's versions*. A row the server refuses is marked the same way, and Settings shows the server's reason beside what kind of row it was ("A spend").
+
+**Settings' Sync group** carries the pill's state in a sentence, the refusals, the two buttons, and a **server check**: with the account's own session it asks how many accounts it can read (one — its own) and tries to write into another account (refused by row-level security). It is how RLS is shown from inside the app rather than the SQL console.
+
 ---
 
 ## 8. Accessibility
@@ -798,4 +810,5 @@ Desaturated, the four bars still rank by pattern alone, and the greyscale ladder
 3. **Product images.** A 1:1 `radius-card` placeholder on `sunken` with a `glyph-xl` is specified, but whether photos ship at all is undecided: packshots arrive at unknown crops and colours that this palette cannot govern, and the Shop rows work without them.
 4. **Oversized figures.** Two steps above `display` (a 64px hero and a 72px entry figure) were explored for one-number screens. They are not in the scale. If they are wanted, they enter as `hero-64` and `entry-72`, used once per screen and nowhere else.
 5. ~~**Empty-hero wording in dark mode.**~~ **Resolved 2026-09-15:** the dark hero re-labels too. See §7.10.
+6. **The sync pill's fourth state.** *Opened 2026-09-28.* §7.19 specifies synced, offline and syncing. The push can also leave rows the server refused or holds a newer copy of, and the pill must not call those synced. Until decided, *attention* is the same pill with the interface set's `triangle-alert` at `glyph-sm` in the pill's own ink and the words "2 not synced" — no health colour, since the pill is not a pocket. Recorded in `derived.ts` as `syncPillAttentionGlyph`.
 

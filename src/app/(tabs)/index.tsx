@@ -19,11 +19,10 @@
  *
  * # Offline
  *
- * Home has no offline state, and that is not an omission. It reads the local
- * database and nothing else, so it behaves identically with the radio off; and
- * there is no sync engine yet, so a §7.19 sync pill reading "Synced 14:02"
- * would be a claim the app cannot make. The pill belongs here the day pushing
- * exists, and not before.
+ * Home reads the local database and nothing else, so it behaves identically
+ * with the radio off. What changes offline is only whether the phone's writes
+ * have reached the server, and §7.19's sync pill in the header says that —
+ * "Synced 14:02", "Offline · 3 to send" — and opens Settings' sync rows.
  */
 
 import { router, useFocusEffect } from 'expo-router';
@@ -32,6 +31,7 @@ import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { usePeriodCloseNotice } from '@/components/onboarding/BudgetGate';
+import { HeaderSyncPill } from '@/components/sync/HeaderSyncPill';
 import { useDatabase } from '@/db/DatabaseProvider';
 import type { CurrentAllowance } from '@/db/pockets';
 import { usePeriod } from '@/db/usePeriod';
@@ -110,7 +110,7 @@ export default function HomeScreen() {
  */
 function Loading() {
   return (
-    <ScreenShell title="Home">
+    <ScreenShell title="Home" headerAccessory={<HeaderSyncPill />}>
       {Array.from({ length: MAX_SKELETON_ROWS }, (_, index) => (
         <SkeletonRow key={index} loaded={false}>
           <View style={{ height: 0 }} />
@@ -126,7 +126,7 @@ function Loading() {
  */
 function Failed({ error, onRetry }: { error: Error; onRetry: () => void }) {
   return (
-    <ScreenShell title="Home">
+    <ScreenShell title="Home" headerAccessory={<HeaderSyncPill />}>
       <NothingState
         variant="error"
         icon="triangle-alert"
@@ -158,7 +158,7 @@ function Period({
   // no hero to bear. The plain §7.10 empty state.
   if (allowance === null || velocity === null) {
     return (
-      <ScreenShell title="Home">
+      <ScreenShell title="Home" headerAccessory={<HeaderSyncPill />}>
         <NothingState
           variant="empty"
           icon="piggy-bank"
@@ -172,7 +172,11 @@ function Period({
   }
 
   return (
-    <ScreenShell title="Home" hero={heroFor(total, velocity, pockets.length > 0)}>
+    <ScreenShell
+      title="Home"
+      headerAccessory={<HeaderSyncPill />}
+      hero={heroFor(total, velocity, pockets.length > 0)}
+    >
       <Alert
         pockets={pockets}
         total={total}

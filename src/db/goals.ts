@@ -29,6 +29,7 @@ import { Money } from '../domain/money';
 import { SyncStatus } from '../domain/models/enums';
 import { SavingsGoal } from '../domain/models/pocket';
 import { newId } from './client';
+import { recordDeletionIn } from './syncOutbox';
 import { fromEpochMsOrNull, fromIsoDateOrNull } from './conversions';
 import { savingsGoal } from './schema';
 import type { Database, Readable, Transactor } from './types';
@@ -290,6 +291,7 @@ export function deleteGoal(
     }
 
     tx.delete(savingsGoal).where(eq(savingsGoal.goalId, goalId)).run();
+    recordDeletionIn(tx, { table: 'savings_goal', rowId: goalId, userId, now });
 
     if (row.isDefaultSweep) {
       const next = tx

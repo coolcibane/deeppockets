@@ -15,6 +15,10 @@ import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/lib/auth';
+import { runServerCheck, type ServerCheck } from '@/sync/serverCheck';
+import { useSync } from '@/sync/SyncProvider';
+import { pillFor, syncSentence } from '@/sync/syncWords';
+import type { SyncedTable } from '@/db/syncOutbox';
 import { getBuildInfo, toClipboardReport } from '@/lib/buildInfo';
 import { useGoBack } from '@/lib/navigation';
 import { isSentryEnabled, sendTestError } from '@/lib/sentry';
@@ -126,7 +130,18 @@ export default function SettingsScreen() {
     checkSupabaseReachable().then(setSupabaseStatus);
   }, []);
 
-  useEffect(checkBackend, [checkBackend]);
+  // On arrival, only the answer is set: the state already starts at
+  // "checking", so setting it again from the effect would be a second render
+  // for nothing. `checkBackend` is the re-check, from a tap.
+  useEffect(() => {
+    let active = true;
+    void checkSupabaseReachable().then((status) => {
+      if (active) setSupabaseStatus(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [testErrorSent, setTestErrorSent] = useState(false);
 
@@ -175,6 +190,8 @@ export default function SettingsScreen() {
           </Text>
         </Group>
 
+        <SyncGroup />
+
         <View style={{ rowGap: theme.spacing.space2 }}>
           <Button
             label="Copy build info"
@@ -210,5 +227,96 @@ export default function SettingsScreen() {
         <Button tier="quiet" label="Sign out" onPress={signOut} />
       </ScreenShell>
     </SafeAreaView>
+  );
+}
+
+/** What a table's rows are, in the student's words. */
+const ROW_KIND: Record<SyncedTable, string> = {
+  app_user: 'Your name',
+  user_pocket_template: 'A pocket',
+  allowance: 'An allowance',
+  savings_goal: 'A goal',
+  budget_pocket: 'A month’s split',
+  transaction_record: 'A spend',
+  pocket_rollover: 'A month’s close',
+  shopping_list: 'A list',
+  shopping_list_item: 'A list item',
+};
+
+/**
+ * The push, in full: what the header pill says, what it cannot fit, and the
+ * two things a student can do about it.
+ *
+ * The server check is row-level security shown from inside the app. It asks
+ * the server, with this account's own session, how many accounts it can see,
+ * and tries to write into an account that is not this one — see
+ * `sync/serverCheck.ts` for why that write can never land anywhere.
+ */
+function SyncGroup() {
+  const theme = useTheme();
+  const sync = useSync();
+  const pill = pillFor(sync);
+  const [check, setCheck] = useState<ServerCheck | 'checking' | null>(null);
+
+  const runCheck = useCallback(() => {
+    setCheck('checking');
+    void runServerCheck().then(setCheck);
+  }, []);
+
+  const checkLines =
+    check === null || check === 'checking'
+      ? null
+      : {
+          read:
+            check.visibleAccounts === null
+              ? 'no answer'
+              : `${check.visibleAccounts} ${check.visibleAccounts === 1 ? 'account — this one' : 'accounts'}`,
+          write:
+            check.foreignWrite === 'refused-by-rls'
+              ? 'refused by row-level security'
+              : check.foreignWrite === 'refused-otherwise'
+                ? `refused — ${check.detail}`
+                : check.foreignWrite === 'accepted'
+                  ? 'ACCEPTED — report this'
+                  : 'no answer',
+        };
+
+  return (
+    <Group title="Sync">
+      <InfoRow label="Status" value={pill.label} onPress={sync.syncNow} />
+      <Text variant="meta" color={theme.color.inkMute}>
+        {syncSentence(sync)}
+      </Text>
+      {sync.rejected.map((row) => (
+        <InfoRow key={`${row.table}-${row.id}`} label={ROW_KIND[row.table]} value={row.message} />
+      ))}
+      {sync.failure !== null ? (
+        <Text variant="meta" color={theme.color.inkMute}>
+          {`The last attempt stopped: ${sync.failure}`}
+        </Text>
+      ) : null}
+      {sync.counts.conflicts > 0 ? (
+        <>
+          <Button tier="secondary" label="Keep this phone’s versions" onPress={sync.keepPhoneVersions} />
+          <Text variant="meta" color={theme.color.inkMute}>
+            Sends this phone’s copy of each one again, over whatever the server has. A change the
+            server refused for a reason above will be refused again until that reason is fixed.
+          </Text>
+        </>
+      ) : null}
+      <Button tier="secondary" label="Sync now" onPress={sync.syncNow} />
+
+      <InfoRow
+        label="Server check"
+        value={check === 'checking' ? 'checking…' : check === null ? 'Tap to run' : 'Done — tap to run again'}
+        onPress={runCheck}
+      />
+      {checkLines !== null ? (
+        <>
+          <InfoRow label="Accounts you can read" value={checkLines.read} />
+          <InfoRow label="Writing into another account" value={checkLines.write} />
+        </>
+      ) : null}
+    </Group>
   );
 }
