@@ -29,3 +29,13 @@ export async function hashPin(pin: string): Promise<string> {
   }
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, pin);
 }
+
+/**
+ * Whether `pin` is the PIN `storedHash` was made from. The one comparison in
+ * the app: the lock, the override (BR-05) and Change PIN all ask here, so a
+ * change of hashing is a change to this file and nowhere else.
+ */
+export async function verifyPin(pin: string, storedHash: string): Promise<boolean> {
+  if (pin.length === 0) return false;
+  return (await hashPin(pin)) === storedHash;
+}

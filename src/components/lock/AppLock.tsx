@@ -25,7 +25,7 @@ import { studentFor, type Student } from '@/db/student';
 import { markUnlocked, unlockedThisLaunch, type UnlockedBy } from '@/lib/appLock';
 import { useAuth } from '@/lib/auth';
 import { biometricAvailable, confirmWithBiometric } from '@/lib/biometrics';
-import { hashPin } from '@/lib/pin';
+import { verifyPin } from '@/lib/pin';
 import { markFirstScreen } from '@/lib/startupTiming';
 import {
   Button,
@@ -108,8 +108,8 @@ function LockScreen({
     if (next.length < PIN_LENGTH) return;
 
     setChecking(true);
-    void hashPin(next).then((hash) => {
-      if (hash === student.pinHash) {
+    void verifyPin(next, student.pinHash).then((right) => {
+      if (right) {
         onUnlock('pin');
         return;
       }

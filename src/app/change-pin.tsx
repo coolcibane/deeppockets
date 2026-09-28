@@ -26,7 +26,7 @@ import { studentFor, updatePinHash } from '@/db/student';
 import { unlockedThisLaunch } from '@/lib/appLock';
 import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
-import { hashPin } from '@/lib/pin';
+import { hashPin, verifyPin } from '@/lib/pin';
 import { Button, PinDots, PinKeypad, ScreenShell, Text, useTheme } from '@/theme';
 
 const PROMPT = {
@@ -57,8 +57,8 @@ export default function ChangePinScreen() {
     setState(next);
 
     if (checkCurrent !== null && student !== null) {
-      void hashPin(checkCurrent).then((hash) =>
-        setState((current) => currentChecked(current, hash === student.pinHash))
+      void verifyPin(checkCurrent, student.pinHash).then((right) =>
+        setState((current) => currentChecked(current, right))
       );
       return;
     }

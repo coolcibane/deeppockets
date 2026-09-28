@@ -5,7 +5,8 @@
  * the pocket holds — is the cost, then nominating the pocket the shortfall
  * comes out of. A **consent** override — a non-essential pocket FR5 has
  * locked, with the money for this spend — is the cost, naming the essential
- * pocket at risk, then a confirmation; nothing moves.
+ * pocket at risk, then a confirmation; nothing moves. Either way the PIN
+ * comes last (BR-05: a manual passcode), and only then is the write earned.
  *
  * `spendAuthorisation.ts` already decides *that* an override is needed and
  * what could fund it — `authoriseSpend`, `surplusPocketsFrom`,
@@ -54,6 +55,8 @@ export const OverrideStep = {
   source: 'source',
   /** Consent: saying yes to the trade-off. */
   confirm: 'confirm',
+  /** BR-05: the PIN, last, for either kind. */
+  pin: 'pin',
 } as const;
 export type OverrideStep = (typeof OverrideStep)[keyof typeof OverrideStep];
 
@@ -70,6 +73,11 @@ export interface OverrideProgress {
    * and `beginAt` is the only thing that sets it.
    */
   readonly acknowledgedAt: Date | null;
+  /**
+   * Set when the right PIN was entered on the last step (BR-05: a manual
+   * passcode). Same reasoning as `acknowledgedAt`: only `confirmPin` sets it.
+   */
+  readonly pinConfirmedAt: Date | null;
 }
 
 /** A gate that has just opened: step one, nothing acknowledged. */
@@ -77,6 +85,7 @@ export const UNSTARTED: OverrideProgress = {
   step: OverrideStep.cost,
   sourceTemplateId: null,
   acknowledgedAt: null,
+  pinConfirmedAt: null,
 };
 
 /**
@@ -94,9 +103,14 @@ export function acknowledgeCost(
 ): OverrideProgress {
   return {
     ...progress,
-    step: kind === OverrideKind.transfer ? OverrideStep.source : OverrideStep.confirm,
+    step: stepTwoOf(kind),
     acknowledgedAt: now,
+    pinConfirmedAt: null,
   };
+}
+
+function stepTwoOf(kind: OverrideKind): OverrideStep {
+  return kind === OverrideKind.transfer ? OverrideStep.source : OverrideStep.confirm;
 }
 
 /** Nominating a source on step two. */
@@ -115,33 +129,71 @@ export function backToCost(): OverrideProgress {
   return UNSTARTED;
 }
 
+/** What a gate is deciding: its kind, and for a transfer what could fund it. */
+export interface OverrideContext {
+  readonly kind: OverrideKind;
+  readonly sources: readonly SurplusPocket[];
+  readonly transferAmount: Money;
+}
+
 /**
- * Whether the override may now be written.
- *
- * Both steps, in order. For a transfer, also a source that can cover the
- * shortfall (`transferAmount`). This is the single question the screen's
- * confirm is gated on, and the only place `overrideConfirmed` is earned.
+ * Both steps done, whichever step the gate is showing: the cost seen, and for
+ * a transfer a source chosen that can cover the shortfall.
  */
-export function canOverride(
+function stepsComplete(
   progress: OverrideProgress,
-  {
-    kind,
-    sources,
-    transferAmount,
-  }: { kind: OverrideKind; sources: readonly SurplusPocket[]; transferAmount: Money }
+  { kind, sources, transferAmount }: OverrideContext
 ): boolean {
   if (progress.acknowledgedAt === null) return false;
+  if (kind === OverrideKind.consent) return true;
 
-  if (kind === OverrideKind.consent) return progress.step === OverrideStep.confirm;
-
-  if (progress.step !== OverrideStep.source) return false;
   if (progress.sourceTemplateId === null) return false;
   if (!transferAmount.isPositive) return false;
-
   const source = sources.find(
     (candidate) => candidate.templateId === progress.sourceTemplateId
   );
   return source !== undefined && source.surplus.gte(transferAmount);
+}
+
+/** Whether step two's action may open the PIN: both steps done, on step two. */
+export function readyForPin(progress: OverrideProgress, context: OverrideContext): boolean {
+  return progress.step === stepTwoOf(context.kind) && stepsComplete(progress, context);
+}
+
+/** Step two's action: on to the PIN. */
+export function askForPin(progress: OverrideProgress, context: OverrideContext): OverrideProgress {
+  if (!readyForPin(progress, context)) {
+    throw new Error('the PIN is asked for only once both steps are done');
+  }
+  return { ...progress, step: OverrideStep.pin, pinConfirmedAt: null };
+}
+
+/** The right PIN, entered on the PIN step. The screen checks the PIN; this records it. */
+export function confirmPin(progress: OverrideProgress, now: Date = new Date()): OverrideProgress {
+  if (progress.step !== OverrideStep.pin) {
+    throw new Error('a PIN confirms nothing before the PIN step');
+  }
+  return { ...progress, pinConfirmedAt: now };
+}
+
+/** Back from the PIN to step two, keeping the choice and forgetting the PIN. */
+export function backFromPin(progress: OverrideProgress, kind: OverrideKind): OverrideProgress {
+  return { ...progress, step: stepTwoOf(kind), pinConfirmedAt: null };
+}
+
+/**
+ * Whether the override may now be written.
+ *
+ * Both steps, in order, then the PIN (BR-05). For a transfer, a source that
+ * can cover the shortfall. This is the single question the screen's write is
+ * gated on, and the only place `overrideConfirmed` is earned.
+ */
+export function canOverride(progress: OverrideProgress, context: OverrideContext): boolean {
+  return (
+    progress.step === OverrideStep.pin &&
+    progress.pinConfirmedAt !== null &&
+    stepsComplete(progress, context)
+  );
 }
 
 /** What the rest of the month looks like once this spend has happened. */

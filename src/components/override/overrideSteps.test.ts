@@ -14,10 +14,14 @@ import {
   OverrideStep,
   UNSTARTED,
   acknowledgeCost,
+  askForPin,
+  backFromPin,
   backToCost,
   canOverride,
   chooseSource,
+  confirmPin,
   monthAfter,
+  readyForPin,
 } from './overrideSteps';
 
 function pocket(
@@ -91,9 +95,10 @@ describe('the two steps, in order — transfer', () => {
   it('will not confirm from step one, however complete it looks', () => {
     // The shape of a finished gate, without the acknowledgement that earns it.
     const forged = {
-      step: OverrideStep.source,
+      step: OverrideStep.pin,
       sourceTemplateId: 'tpl-social',
       acknowledgedAt: null,
+      pinConfirmedAt: new Date(),
     };
 
     expect(canOverride(forged, TRANSFER)).toBe(false);
@@ -108,10 +113,12 @@ describe('the two steps, in order — transfer', () => {
 
     expect(seen.step).toBe(OverrideStep.source);
     expect(seen.acknowledgedAt).not.toBeNull();
-    expect(canOverride(seen, TRANSFER)).toBe(false);
+    expect(readyForPin(seen, TRANSFER)).toBe(false);
 
     const chosen = chooseSource(seen, 'tpl-social');
-    expect(canOverride(chosen, TRANSFER)).toBe(true);
+    expect(readyForPin(chosen, TRANSFER)).toBe(true);
+    // Both steps done is not yet an override: the PIN is last (BR-05).
+    expect(canOverride(chosen, TRANSFER)).toBe(false);
   });
 
   it('starts over when the student backs out', () => {
@@ -130,21 +137,55 @@ describe('the two steps, in order — consent', () => {
     const seen = acknowledgeCost(UNSTARTED, OverrideKind.consent);
 
     expect(seen.step).toBe(OverrideStep.confirm);
-    expect(canOverride(seen, CONSENT)).toBe(true);
+    expect(readyForPin(seen, CONSENT)).toBe(true);
     expect(() => chooseSource(seen, 'tpl-laundry')).toThrow();
   });
 
-  it('will not confirm without the cost having been seen', () => {
-    const forged = { step: OverrideStep.confirm, sourceTemplateId: null, acknowledgedAt: null };
+  it('will not reach the PIN without the cost having been seen', () => {
+    const forged = { step: OverrideStep.confirm, sourceTemplateId: null, acknowledgedAt: null, pinConfirmedAt: null };
 
-    expect(canOverride(forged, CONSENT)).toBe(false);
-    expect(canOverride(UNSTARTED, CONSENT)).toBe(false);
+    expect(readyForPin(forged, CONSENT)).toBe(false);
+    expect(() => askForPin(forged, CONSENT)).toThrow();
   });
 
   it('is not a transfer: a consent confirmation does not earn a transfer', () => {
     const seen = acknowledgeCost(UNSTARTED, OverrideKind.consent);
 
-    expect(canOverride(seen, TRANSFER)).toBe(false);
+    expect(readyForPin(seen, TRANSFER)).toBe(false);
+  });
+});
+
+describe('the PIN, last (BR-05)', () => {
+  const consentAtPin = askForPin(acknowledgeCost(UNSTARTED, OverrideKind.consent), CONSENT);
+  const transferAtPin = askForPin(
+    chooseSource(acknowledgeCost(UNSTARTED, OverrideKind.transfer), 'tpl-social'),
+    TRANSFER
+  );
+
+  it('is asked for only once both steps are done', () => {
+    expect(() => askForPin(acknowledgeCost(UNSTARTED, OverrideKind.transfer), TRANSFER)).toThrow();
+    expect(consentAtPin.step).toBe(OverrideStep.pin);
+    expect(transferAtPin.step).toBe(OverrideStep.pin);
+  });
+
+  it('earns the override only once confirmed, for either kind', () => {
+    expect(canOverride(consentAtPin, CONSENT)).toBe(false);
+    expect(canOverride(confirmPin(consentAtPin), CONSENT)).toBe(true);
+    expect(canOverride(transferAtPin, TRANSFER)).toBe(false);
+    expect(canOverride(confirmPin(transferAtPin), TRANSFER)).toBe(true);
+  });
+
+  it('cannot be confirmed before the PIN step', () => {
+    expect(() => confirmPin(acknowledgeCost(UNSTARTED, OverrideKind.consent))).toThrow();
+  });
+
+  it('going back from the PIN keeps the choice and forgets the PIN', () => {
+    const back = backFromPin(confirmPin(transferAtPin), OverrideKind.transfer);
+
+    expect(back.step).toBe(OverrideStep.source);
+    expect(back.sourceTemplateId).toBe('tpl-social');
+    expect(back.pinConfirmedAt).toBeNull();
+    expect(canOverride(back, TRANSFER)).toBe(false);
   });
 });
 
@@ -155,21 +196,21 @@ describe('the source has to be able to cover the shortfall', () => {
     // Laundry has R350 spare.
     const chosen = chooseSource(ready, 'tpl-laundry');
 
-    expect(canOverride(chosen, { ...TRANSFER, transferAmount: Money.rands(350) })).toBe(true);
-    expect(canOverride(chosen, { ...TRANSFER, transferAmount: Money.rands(351) })).toBe(false);
+    expect(readyForPin(chosen, { ...TRANSFER, transferAmount: Money.rands(350) })).toBe(true);
+    expect(readyForPin(chosen, { ...TRANSFER, transferAmount: Money.rands(351) })).toBe(false);
   });
 
   it('refuses a pocket that is not on offer', () => {
     // The short pocket cannot fund itself, so it is not among the sources.
     const chosen = chooseSource(ready, 'tpl-groceries');
 
-    expect(canOverride(chosen, TRANSFER)).toBe(false);
+    expect(readyForPin(chosen, TRANSFER)).toBe(false);
   });
 
   it('refuses a transfer of nothing', () => {
     const chosen = chooseSource(ready, 'tpl-social');
 
-    expect(canOverride(chosen, { ...TRANSFER, transferAmount: Money.zero })).toBe(false);
+    expect(readyForPin(chosen, { ...TRANSFER, transferAmount: Money.zero })).toBe(false);
   });
 });
 
@@ -300,7 +341,7 @@ describe('when nothing can fund it', () => {
 
     expect(answer.hasNoSources).toBe(true);
     expect(
-      canOverride(chooseSource(acknowledgeCost(UNSTARTED, OverrideKind.transfer), 'tpl-broke'), {
+      readyForPin(chooseSource(acknowledgeCost(UNSTARTED, OverrideKind.transfer), 'tpl-broke'), {
         kind: OverrideKind.transfer,
         sources: answer.sources,
         transferAmount: answer.shortfall,

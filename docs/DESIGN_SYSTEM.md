@@ -805,6 +805,7 @@ Onboarding step 1's closing line now says what sync made true: "Your pockets and
 - *Step one, the cost:* "What this costs the rest of the month" — each essential pocket at risk first ("Groceries has R30,00 left"), then the spend, what is left for how many days, the per-day figure and how much it drops. "Nothing has been spent or moved yet." Action: *Spend R… anyway*.
 - *Step two, transfer:* "Where does the rest come from?" — healthy pockets with surplus, richest first; the pocket chosen gives up the **shortfall**, so the spent pocket ends at exactly nothing. Action: *Move R… from Printing*.
 - *Step two, consent:* "Spend it from Takeaways?" — what comes out, what it leaves, and that the essential pocket stays under a tenth until money is moved in. Action: *Spend R… from Takeaways*.
+- *Last, the PIN (BR-05, a manual passcode):* "Enter your PIN", a line saying what it authorises ("To move R20,00 from Printing and spend R80,00 from Takeaways."), §7.17's dots and keypad. The fourth digit of the right PIN is the write; a wrong one shakes and clears, no copy, no red. No fingerprint here: the deck asks for a passcode typed by hand. *Back* returns to step two with the choice kept. *Added 2026-09-28.*
 
 **Logged.** Every override spend carries `was_override` and a reason: "Moved R20,00 from Printing" or "Spent while Groceries was under a tenth". Pocket lines mark them "Override".
 

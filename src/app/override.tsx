@@ -55,10 +55,15 @@ import {
   SourceChoice,
   UNSTARTED,
   acknowledgeCost,
+  askForPin,
+  backFromPin,
   backToCost,
   canOverride,
   chooseSource,
+  confirmPin,
   monthAfter,
+  readyForPin,
+  type OverrideContext,
   type OverrideProgress,
 } from '@/components/override';
 import { saveAllocationIn } from '@/db/budget';
@@ -66,6 +71,7 @@ import { newId } from '@/db/client';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { recordSpendIn } from '@/db/ledger';
 import { markListLoggedIn } from '@/db/lists';
+import { studentFor } from '@/db/student';
 import { usePeriod } from '@/db/usePeriod';
 import type { CurrentAllowance } from '@/db/pockets';
 import { Money } from '@/domain/money';
@@ -80,11 +86,15 @@ import {
 import { consentReasonFor, joinNames, overrideReasonFor } from '@/components/log-spend';
 import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
+import { verifyPin } from '@/lib/pin';
 import {
   Button,
   DockedBarSurface,
   InlineAlert,
   NothingState,
+  PinDots,
+  PinKeypad,
+  PIN_LENGTH,
   ScreenShell,
   Surface,
   Text,
@@ -175,6 +185,13 @@ function Gate({
   const { session } = useAuth();
   const [progress, setProgress] = useState<OverrideProgress>(UNSTARTED);
   const [failure, setFailure] = useState<string | null>(null);
+  const [pinEntry, setPinEntry] = useState('');
+  const [pinShake, setPinShake] = useState(0);
+  const [checkingPin, setCheckingPin] = useState(false);
+  const student = useMemo(
+    () => (session === null ? null : studentFor(database, session.user.id)),
+    [database, session]
+  );
 
   const authorisation = authoriseSpend({ pocket, amount, allPockets: pockets });
 
@@ -223,14 +240,12 @@ function Gate({
     progress.sourceTemplateId === null
       ? null
       : (pockets.find((entry) => entry.templateId === progress.sourceTemplateId) ?? null);
-  const ready = canOverride(progress, {
-    kind,
-    sources: authorisation.sources,
-    transferAmount,
-  });
+  const context: OverrideContext = { kind, sources: authorisation.sources, transferAmount };
+  const stepTwoDone = readyForPin(progress, context);
 
-  const confirm = () => {
-    if (!ready || allowance === null || (transfer && source === null)) return;
+  /** Written only from a progress the PIN has confirmed — see `canOverride`. */
+  const write = (confirmed: OverrideProgress) => {
+    if (!canOverride(confirmed, context) || allowance === null || (transfer && source === null)) return;
 
     try {
       const moved =
@@ -287,7 +302,29 @@ function Gate({
     }
   };
 
+  /** BR-05: the fourth digit is the submit; a wrong PIN shakes and clears (§7.17). */
+  const pinDigit = (value: string) => {
+    if (checkingPin || student === null) return;
+    const next = `${pinEntry}${value}`;
+    setPinEntry(next);
+    if (next.length < PIN_LENGTH) return;
+
+    setCheckingPin(true);
+    void verifyPin(next, student.pinHash).then((right) => {
+      setCheckingPin(false);
+      setPinEntry('');
+      if (right) {
+        const confirmed = confirmPin(progress);
+        setProgress(confirmed);
+        write(confirmed);
+        return;
+      }
+      setPinShake((key) => key + 1);
+    });
+  };
+
   const onCost = progress.step === OverrideStep.cost;
+  const onPin = progress.step === OverrideStep.pin;
 
   return (
     <ScreenShell
@@ -306,23 +343,38 @@ function Gate({
             <Button
               label={onCost ? 'Not now' : 'Back'}
               tier="secondary"
-              onPress={onCost ? onBack : () => setProgress(backToCost())}
-            />
-            <Button
-              tier="quiet"
-              critical
-              label={
+              onPress={
                 onCost
-                  ? `Spend ${amount.format()} anyway`
-                  : !transfer
-                    ? `Spend ${amount.format()} from ${pocket.name}`
-                    : source === null
-                      ? 'Choose where it comes from'
-                      : `Move ${transferAmount.format()} from ${source.name}`
+                  ? onBack
+                  : onPin
+                    ? () => {
+                        setPinEntry('');
+                        setProgress(backFromPin(progress, kind));
+                      }
+                    : () => setProgress(backToCost())
               }
-              disabled={onCost ? false : !ready}
-              onPress={onCost ? () => setProgress(acknowledgeCost(progress, kind)) : confirm}
             />
+            {onPin ? null : (
+              <Button
+                tier="quiet"
+                critical
+                label={
+                  onCost
+                    ? `Spend ${amount.format()} anyway`
+                    : !transfer
+                      ? `Spend ${amount.format()} from ${pocket.name}`
+                      : source === null
+                        ? 'Choose where it comes from'
+                        : `Move ${transferAmount.format()} from ${source.name}`
+                }
+                disabled={onCost ? false : !stepTwoDone}
+                onPress={
+                  onCost
+                    ? () => setProgress(acknowledgeCost(progress, kind))
+                    : () => setProgress(askForPin(progress, context))
+                }
+              />
+            )}
           </DockedBarSurface>
         ) : (
           <Toast
@@ -344,7 +396,25 @@ function Gate({
         message={refusalFor(authorisation, pocket)}
       />
 
-      {onCost ? (
+      {onPin ? (
+        <>
+          <Text variant="heading">Enter your PIN</Text>
+          <Text variant="meta" color={theme.color.subLine}>
+            {transfer && source !== null
+              ? `To move ${formatMoney(transferAmount.cents)} from ${source.name} and spend ${formatMoney(amount.cents)} from ${pocket.name}.`
+              : `To spend ${formatMoney(amount.cents)} from ${pocket.name}.`}
+          </Text>
+          <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
+            <PinDots filled={pinEntry.length} shakeKey={pinShake} />
+          </View>
+          <PinKeypad
+            onDigit={pinDigit}
+            onDelete={() => {
+              if (!checkingPin) setPinEntry((current) => current.slice(0, -1));
+            }}
+          />
+        </>
+      ) : onCost ? (
         <Cost
           pocket={pocket}
           amount={amount}
