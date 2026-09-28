@@ -42,6 +42,7 @@ import { usePeriod } from '@/db/usePeriod';
 import type { Pocket } from '@/domain/models/pocket';
 import { readShopPocket, writeShopPocket } from '@/lib/devicePreferences';
 import { catalogueCategories, catalogueRetailers, catalogueSize } from '@/db/catalogue';
+import { purchaseAffinityFor } from '@/db/preferences';
 import { SearchFilter } from '@/domain/rules/productSearch';
 import { addOfferToList, openListsFor } from '@/db/lists';
 import { useAuth } from '@/lib/auth';
@@ -166,11 +167,13 @@ export default function ShopScreen() {
           capCents: cap ?? null,
           pocket,
           filters: narrowed,
+          // FR14, read per search so a favourite set on Profile counts at once.
+          affinity: userId === undefined ? undefined : purchaseAffinityFor(database, userId),
           limit: layout.shopResultLimit,
         }),
       });
     },
-    [database]
+    [database, userId]
   );
 
   /**
@@ -189,6 +192,7 @@ export default function ShopScreen() {
         capCents: capCents ?? null,
         pocket,
         filters: narrowed,
+        affinity: userId === undefined ? undefined : purchaseAffinityFor(database, userId),
         limit: layout.shopResultLimit,
       }),
     });

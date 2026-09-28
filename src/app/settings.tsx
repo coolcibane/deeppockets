@@ -274,6 +274,7 @@ export default function SettingsScreen() {
 /** What a table's rows are, in the student's words. */
 const ROW_KIND: Record<SyncedTable, string> = {
   app_user: 'Your name',
+  user_preference: 'A favourite or an answer',
   user_pocket_template: 'A pocket',
   allowance: 'An allowance',
   savings_goal: 'A goal',

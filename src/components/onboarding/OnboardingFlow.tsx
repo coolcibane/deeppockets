@@ -16,9 +16,10 @@
  *
  * # What the steps collect, and what is kept
  *
- * The questionnaire's answers are not stored. They choose which pockets get
- * proposed, and what is written is the set the student confirmed — as
- * templates they have seen and can change. See `pocketCatalogue.ts`.
+ * The questionnaire's answers choose which pockets get proposed, and what is
+ * written is the set the student confirmed — as templates they have seen and
+ * can change. The answers are kept too, as `QUESTIONNAIRE` preferences (FR14,
+ * `db/preferences.ts`), but nothing re-derives suggestions from them.
  *
  * Suggestions are `PocketTemplate`-shaped, never `Pocket`: there are no
  * figures until step 4, and a zeroed `Pocket` reads as unfunded, health
@@ -192,6 +193,7 @@ export function OnboardingFlow({
         biometricEnabled: biometric,
         pockets: chosenPockets,
         amount: new Money(amountCents),
+        answers,
       });
 
       // They set the PIN a moment ago; the lock asking for it now would be a

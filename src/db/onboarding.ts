@@ -44,6 +44,7 @@ import {
   createTemplateIn,
   saveAllocationIn,
 } from './budget';
+import { saveAnswersIn } from './preferences';
 import type { Database } from './types';
 
 /** One pocket as the student left the suggested-pockets step. */
@@ -64,6 +65,8 @@ export interface OnboardingDraft {
   readonly biometricEnabled: boolean;
   readonly pockets: readonly ChosenPocket[];
   readonly amount: Money;
+  /** The questionnaire's answers, question id to option id (FR14). */
+  readonly answers?: Readonly<Record<string, string>>;
   readonly asOf?: Date;
 }
 
@@ -96,6 +99,7 @@ export function writeOnboarding(
     biometricEnabled,
     pockets,
     amount,
+    answers = {},
     asOf = new Date(),
   }: OnboardingDraft
 ): OnboardingResult {
@@ -139,6 +143,7 @@ export function writeOnboarding(
     });
 
     completeOnboardingIn(tx, userId, { now: asOf });
+    saveAnswersIn(tx, { userId, answers, now: asOf });
 
     return { allowanceId, templateIds };
   });

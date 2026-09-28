@@ -139,6 +139,11 @@ export default function ProfileScreen() {
             }
             onPress={() => router.push('/goals')}
           />
+          <SettingRow
+            label="Favourite shops and aisles"
+            value="Shop leans towards them"
+            onPress={() => router.push('/favourites')}
+          />
         </Section>
 
         <Section title="This phone">

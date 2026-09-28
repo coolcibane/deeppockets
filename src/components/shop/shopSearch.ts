@@ -48,7 +48,7 @@ import {
   SearchFilters,
   type ProductOffer,
 } from '../../domain/rules/productSearch';
-import { rankOffers, type RankedOffer } from '../../domain/rules/recommendation';
+import { PurchaseAffinity, rankOffers, type RankedOffer } from '../../domain/rules/recommendation';
 import { reasonsFor } from '../../domain/rules/shopReason';
 import { searchCatalogue } from '../../db/catalogue';
 import type { Readable } from '../../db/types';
@@ -161,6 +161,7 @@ export function runShopSearch(
     capCents,
     pocket = null,
     filters = NO_FILTERS,
+    affinity = PurchaseAffinity.none,
     limit,
   }: {
     query: string;
@@ -175,6 +176,11 @@ export function runShopSearch(
     pocket?: Pocket | null;
     /** FR16. Narrow, then sort; the cap still splits what fits from what does not. */
     filters?: ShopFilters;
+    /**
+     * FR14: favourite shops and aisles and past buys (`purchaseAffinityFor`),
+     * for the history term — a tenth of the score, so it breaks ties only.
+     */
+    affinity?: PurchaseAffinity;
     /**
      * How many rows the caller has room for.
      *
@@ -219,7 +225,7 @@ export function runShopSearch(
       filteredOutBy: banded.length === 0 ? SearchFilter.packSize : outcome.primaryBlocker,
     };
   }
-  const byValue = rankOffers({ offers: outcome.kept, pocket, textScores });
+  const byValue = rankOffers({ offers: outcome.kept, pocket, affinity, textScores });
 
   // FR16's sort, stable over the value ranking: "Nearest" and "Lowest price"
   // re-order by one figure and fall back to value on a tie.

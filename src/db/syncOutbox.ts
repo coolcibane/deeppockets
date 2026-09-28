@@ -48,6 +48,7 @@ import {
   syncDeletion,
   transactionRecord,
   userPocketTemplate,
+  userPreference,
 } from './schema';
 import type { Readable, Transactor } from './types';
 
@@ -71,6 +72,7 @@ const iso = (ms: number | null): string | null => (ms === null ? null : new Date
  */
 export const SYNCED_TABLES = [
   'app_user',
+  'user_preference',
   'user_pocket_template',
   'allowance',
   'savings_goal',
@@ -85,6 +87,7 @@ export type SyncedTable = (typeof SYNCED_TABLES)[number];
 /** Each table's primary key column on the server. */
 export const PRIMARY_KEY: Record<SyncedTable, string> = {
   app_user: 'user_id',
+  user_preference: 'preference_id',
   user_pocket_template: 'template_id',
   allowance: 'allowance_id',
   savings_goal: 'goal_id',
@@ -96,7 +99,12 @@ export const PRIMARY_KEY: Record<SyncedTable, string> = {
 };
 
 /** Tables a local delete can reach the server for, children before parents. */
-export const DELETABLE_TABLES = ['shopping_list_item', 'shopping_list', 'savings_goal'] as const;
+export const DELETABLE_TABLES = [
+  'shopping_list_item',
+  'shopping_list',
+  'savings_goal',
+  'user_preference',
+] as const;
 export type DeletableTable = (typeof DELETABLE_TABLES)[number];
 
 // Ownership chains, as SQL conditions — the RLS policies' own joins.
@@ -122,6 +130,26 @@ export function pendingRows(tx: Readable, userId: string): Map<SyncedTable, Outb
           user_id: r.userId,
           display_name: r.displayName,
           onboarded_at: iso(r.onboardedAt),
+          created_at: iso(r.createdAt),
+          updated_at: iso(r.updatedAt),
+        },
+      }))
+  );
+
+  out.set(
+    'user_preference',
+    tx.select().from(userPreference)
+      .where(and(eq(userPreference.userId, userId), eq(userPreference.syncStatus, pending)))
+      .all()
+      .map((r) => ({
+        id: r.preferenceId,
+        updatedAt: r.updatedAt,
+        row: {
+          preference_id: r.preferenceId,
+          user_id: r.userId,
+          pref_type: r.prefType,
+          pref_key: r.prefKey,
+          pref_value: r.prefValue,
           created_at: iso(r.createdAt),
           updated_at: iso(r.updatedAt),
         },
@@ -353,6 +381,7 @@ export function conflictsFor(tx: Readable, userId: string): ConflictRow[] {
   const push = (table: SyncedTable, ids: string[]) => ids.forEach((id) => out.push({ table, id }));
 
   push('app_user', tx.select({ id: appUser.userId }).from(appUser).where(and(eq(appUser.userId, userId), eq(appUser.syncStatus, conflict))).all().map((r) => r.id));
+  push('user_preference', tx.select({ id: userPreference.preferenceId }).from(userPreference).where(and(eq(userPreference.userId, userId), eq(userPreference.syncStatus, conflict))).all().map((r) => r.id));
   push('user_pocket_template', tx.select({ id: userPocketTemplate.templateId }).from(userPocketTemplate).where(and(eq(userPocketTemplate.userId, userId), eq(userPocketTemplate.syncStatus, conflict))).all().map((r) => r.id));
   push('allowance', tx.select({ id: allowance.allowanceId }).from(allowance).where(and(eq(allowance.userId, userId), eq(allowance.syncStatus, conflict))).all().map((r) => r.id));
   push('savings_goal', tx.select({ id: savingsGoal.goalId }).from(savingsGoal).where(and(eq(savingsGoal.userId, userId), eq(savingsGoal.syncStatus, conflict))).all().map((r) => r.id));
@@ -375,6 +404,7 @@ export function conflictsFor(tx: Readable, userId: string): ConflictRow[] {
 function tableFor(table: SyncedTable) {
   switch (table) {
     case 'app_user': return { t: appUser, pk: appUser.userId, status: appUser.syncStatus, at: appUser.updatedAt };
+    case 'user_preference': return { t: userPreference, pk: userPreference.preferenceId, status: userPreference.syncStatus, at: userPreference.updatedAt };
     case 'user_pocket_template': return { t: userPocketTemplate, pk: userPocketTemplate.templateId, status: userPocketTemplate.syncStatus, at: userPocketTemplate.updatedAt };
     case 'allowance': return { t: allowance, pk: allowance.allowanceId, status: allowance.syncStatus, at: allowance.updatedAt };
     case 'savings_goal': return { t: savingsGoal, pk: savingsGoal.goalId, status: savingsGoal.syncStatus, at: savingsGoal.updatedAt };
@@ -588,6 +618,21 @@ export function replaceWithServerCopy(
       syncStatus: synced,
     })
     .run();
+
+  for (const row of rows('user_preference')) {
+    tx.insert(userPreference)
+      .values({
+        preferenceId: text(row.preference_id),
+        userId,
+        prefType: text(row.pref_type),
+        prefKey: text(row.pref_key),
+        prefValue: text(row.pref_value),
+        createdAt: createdAt(row),
+        updatedAt: updatedAt(row),
+        syncStatus: synced,
+      })
+      .run();
+  }
 
   for (const row of rows('user_pocket_template')) {
     tx.insert(userPocketTemplate)

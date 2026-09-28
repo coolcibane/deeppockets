@@ -151,25 +151,33 @@ export class RankedOffer {
   }
 }
 
-/** What the student has bought before, reduced to what ranking needs. */
+/**
+ * What the student has bought before and what they have said they like,
+ * reduced to what ranking needs (FR14): brands and shops from past spends,
+ * plus favourite shops and aisles from Profile.
+ */
 export class PurchaseAffinity {
   readonly brands: ReadonlySet<string>;
   readonly retailerIds: ReadonlySet<string>;
+  /** Favourite aisles, by catalogue category. */
+  readonly categories: ReadonlySet<string>;
 
   constructor(
     props: {
       brands?: ReadonlySet<string>;
       retailerIds?: ReadonlySet<string>;
+      categories?: ReadonlySet<string>;
     } = {}
   ) {
     this.brands = props.brands ?? new Set();
     this.retailerIds = props.retailerIds ?? new Set();
+    this.categories = props.categories ?? new Set();
   }
 
   static readonly none = new PurchaseAffinity();
 
   get isEmpty(): boolean {
-    return this.brands.size === 0 && this.retailerIds.size === 0;
+    return this.brands.size === 0 && this.retailerIds.size === 0 && this.categories.size === 0;
   }
 }
 
@@ -368,12 +376,18 @@ function scoreDistance(km: number): number {
 }
 
 /** A modest lift for something familiar. */
+/**
+ * The history term, 0..1 inside its tenth of the score. A known brand counts
+ * most, a known or favourite shop next; a favourite aisle (FR14) counts as
+ * much as a shop. Capped at 1, so the whole term can still only break a tie.
+ */
 function scoreHistory(offer: ProductOffer, affinity: PurchaseAffinity): number {
   if (affinity.isEmpty) return 0;
   let score = 0;
   const brand = offer.brand;
   if (brand !== null && affinity.brands.has(brand)) score += 0.6;
   if (affinity.retailerIds.has(offer.retailerId)) score += 0.4;
+  if (offer.category !== null && affinity.categories.has(offer.category)) score += 0.4;
   return clamp01(score);
 }
 

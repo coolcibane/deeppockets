@@ -66,6 +66,21 @@ function pockets() {
 }
 
 describe('pushOutbox', () => {
+  it('sends a favourite, and an un-favourite as a delete (FR14)', async () => {
+    const { setFavourite } = await import('../db/preferences');
+    setFavourite(db, { userId: USER_ID, type: 'STORE', key: 'ret-shoprite-berea', on: true });
+    await pushOutbox(db, server, USER_ID);
+    expect([...server.table('user_preference').values()].map((row) => row.pref_key)).toEqual([
+      'ret-shoprite-berea',
+    ]);
+
+    setFavourite(db, { userId: USER_ID, type: 'STORE', key: 'ret-shoprite-berea', on: false });
+    const result = await pushOutbox(db, server, USER_ID);
+
+    expect(result.deleted).toBe(1);
+    expect(server.table('user_preference').size).toBe(0);
+  });
+
   it('sends a whole onboarded month in foreign-key order, then has nothing left', async () => {
     const result = await pushOutbox(db, server, USER_ID);
 

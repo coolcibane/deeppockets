@@ -477,3 +477,17 @@ describe('findCheaperAlternatives', () => {
     expect(unitPriceSaving(cheap, oil)).toBeNull();
   });
 });
+
+describe('FR14 — a favourite aisle', () => {
+  it('breaks a tie between two equally good offers, and nothing more', () => {
+    const a = OfferBuilder.named('Rice 2kg').id('rice-a').category('Staples').rands(40).kmFromCampus(1.2).build();
+    const b = OfferBuilder.named('Rice 2kg').id('rice-b').category('Pantry').rands(40).kmFromCampus(1.2).build();
+
+    const plain = rankOffers({ offers: [a, b] });
+    const liked = rankOffers({ offers: [a, b], affinity: new PurchaseAffinity({ categories: new Set(['Pantry']) }) });
+
+    expect(plain[0].score).toBeCloseTo(plain[1].score);
+    expect(liked[0].offer.priceId).toBe('rice-b');
+    expect(liked[0].historyScore).toBeGreaterThan(0);
+  });
+});

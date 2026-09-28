@@ -12,13 +12,13 @@
  * deliberately does not have that table. Nothing writes to it, nothing queries
  * across it, and a row of it changing means shipping a new build anyway — so a
  * table would buy a migration for every added suggestion and give nothing
- * back. `user_preference`, where that build stored the answers, is server-side
- * for the same kind of reason.
+ * back.
  *
- * The answers are therefore not stored at all. They exist to choose a starting
- * set, and what gets persisted is the set itself, as templates the student
- * has seen and can change. Re-deriving suggestions from answers months later
- * is not something any screen does.
+ * The answers exist to choose a starting set, and what shapes the budget is
+ * the set itself, as templates the student has seen and can change. They are
+ * kept as `QUESTIONNAIRE` preferences since FR14 (`db/preferences.ts`), but
+ * re-deriving suggestions from them months later is not something any screen
+ * does.
  *
  * # Identity
  *

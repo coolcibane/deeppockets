@@ -18,7 +18,9 @@
  *   system and a lost phone must not carry it.
  * - `shared_ledger*` — inherently multi-user, so there is no single-device
  *   copy that is correct.
- * - `user_preference`, `search_query_log` — server-side.
+ * - `search_query_log` — server-side, and nothing writes it yet.
+ *   (`user_preference` is here since FR14: favourites and onboarding's
+ *   answers, synced.)
  *
  * # Local-only columns
  *
@@ -82,6 +84,7 @@ import {
   EntryMethod,
   PackUnit,
   PayoutStatus,
+  PreferenceType,
   RetailerType,
   RolloverAction,
   RolloverPolicy,
@@ -662,6 +665,37 @@ export const shoppingListItem = sqliteTable(
     check('list_item_quantity_positive', sql`quantity > 0`),
     check('list_item_price_positive', sql`price_cents IS NULL OR price_cents > 0`),
     check('list_item_sync_status', inEnum('sync_status', syncStatusValues)),
+  ]
+);
+
+/**
+ * `user_preference` (FR14) — schema_v4's table, now written by the app.
+ *
+ * Three kinds of row today: a favourite shop (`STORE`, `pref_key` the bundled
+ * catalogue's retailer id), a favourite aisle (`CATEGORY`, `pref_key` the
+ * category name), and onboarding's answers (`QUESTIONNAIRE`, `pref_key` the
+ * question id, `pref_value` the option id). Favourites feed `rankOffers`'
+ * history term (a tenth of the score); the answers are kept, not re-read.
+ * One row per student, type and key, as on the server. Un-favouriting deletes
+ * the row and tells the server through `sync_deletion`.
+ */
+export const userPreference = sqliteTable(
+  'user_preference',
+  {
+    preferenceId: text('preference_id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => appUser.userId, { onDelete: 'cascade' }),
+    prefType: text('pref_type').notNull(),
+    prefKey: text('pref_key').notNull(),
+    prefValue: text('pref_value').notNull(),
+    createdAt: integer('created_at').notNull(),
+    ...syncColumns,
+  },
+  (table) => [
+    uniqueIndex('idx_preference_unique_per_user').on(table.userId, table.prefType, table.prefKey),
+    check('preference_type_known', inEnum('pref_type', Object.values(PreferenceType))),
+    check('preference_sync_status', inEnum('sync_status', syncStatusValues)),
   ]
 );
 

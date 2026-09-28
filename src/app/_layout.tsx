@@ -156,6 +156,7 @@ function AppStack() {
       <Stack.Screen name="pockets" />
       <Stack.Screen name="pocket-edit/[templateId]" />
       <Stack.Screen name="goals" />
+      <Stack.Screen name="favourites" />
       <Stack.Screen name="goal/[goalId]" />
       <Stack.Screen name="change-pin" />
       {/*

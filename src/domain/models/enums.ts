@@ -131,6 +131,8 @@ export const PreferenceType = {
   store: 'STORE',
   hobby: 'HOBBY',
   questionnaire: 'QUESTIONNAIRE',
+  /** A favourite aisle (FR14). Added 2026-09-28 with a server migration. */
+  category: 'CATEGORY',
 } as const;
 export type PreferenceType =
   (typeof PreferenceType)[keyof typeof PreferenceType];

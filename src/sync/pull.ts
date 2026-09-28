@@ -119,6 +119,7 @@ export async function fetchServerCopy(backend: SyncBackend, userId: string): Pro
   const own = (table: SyncedTable) => backend.rowsWhere(table, 'user_id', [userId]);
 
   const appUser = await own('app_user');
+  const preferences = await own('user_preference');
   const templates = await own('user_pocket_template');
   const allowances = await own('allowance');
   const goals = await own('savings_goal');
@@ -131,6 +132,7 @@ export async function fetchServerCopy(backend: SyncBackend, userId: string): Pro
 
   return new Map<SyncedTable, readonly ServerRow[]>([
     ['app_user', appUser],
+    ['user_preference', preferences],
     ['user_pocket_template', templates],
     ['allowance', allowances],
     ['savings_goal', goals],

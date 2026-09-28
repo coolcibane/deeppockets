@@ -32,6 +32,8 @@
 --     supabase/migrations/20260928110000_sync_updated_at.sql
 --   * product_price.is_sponsored (FR9)            — see
 --     supabase/migrations/20260928120000_sponsored_offers.sql
+--   * user_preference CATEGORY type + updated_at (FR14) — see
+--     supabase/migrations/20260928130000_user_preference_sync.sql
 --
 -- Conventions:
 --   * All money is BIGINT cents. Never float, never numeric.
@@ -85,7 +87,7 @@ create table user_preference (
   preference_id  uuid primary key default gen_random_uuid(),
   user_id        uuid not null references app_user(user_id) on delete cascade,
   pref_type      text not null
-                 check (pref_type in ('STYLE','COLOUR','STORE','HOBBY','QUESTIONNAIRE')),
+                 check (pref_type in ('STYLE','COLOUR','STORE','HOBBY','QUESTIONNAIRE','CATEGORY')),
   pref_key       text not null,
   pref_value     text not null,
   created_at     timestamptz not null default now(),

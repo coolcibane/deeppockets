@@ -86,6 +86,7 @@ export class FakeServer implements SyncBackend {
   private foreignKeys(table: string, row: ServerRow): string | null {
     const needs: [string, unknown][] = {
       app_user: [],
+      user_preference: [['app_user', row.user_id]],
       user_pocket_template: [['app_user', row.user_id]],
       allowance: [['app_user', row.user_id]],
       savings_goal: [['app_user', row.user_id]],
