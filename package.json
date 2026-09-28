@@ -61,7 +61,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "check:catalogue-live": "LIVE_DRIFT=1 vitest run src/db/catalogueDrift.test.ts"
   },
   "private": true
 }

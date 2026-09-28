@@ -50,6 +50,13 @@
       "when": 1790597956276,
       "tag": "0006_user_preference",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1790606430116,
+      "tag": "0007_catalogue_scientific_calculator",
+      "breakpoints": true
     }
   ]
 }

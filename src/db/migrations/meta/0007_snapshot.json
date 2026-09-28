@@ -1,0 +1,1722 @@
+{
+  "id": "89487208-0dd5-4b94-ade4-a1617a45c67d",
+  "prevId": "21234d83-7fd5-4014-861d-180651d7fa33",
+  "version": "6",
+  "dialect": "sqlite",
+  "tables": {
+    "allowance": {
+      "name": "allowance",
+      "columns": {
+        "allowance_id": {
+          "name": "allowance_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period_start": {
+          "name": "period_start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "period_end": {
+          "name": "period_end",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payout_status": {
+          "name": "payout_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'ACTIVE'"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'MANUAL'"
+        },
+        "is_closed": {
+          "name": "is_closed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "disbursed_on": {
+          "name": "disbursed_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_allowance_one_per_period": {
+          "name": "idx_allowance_one_per_period",
+          "columns": [
+            "user_id",
+            "period_start"
+          ],
+          "isUnique": true
+        },
+        "idx_allowance_user_period": {
+          "name": "idx_allowance_user_period",
+          "columns": [
+            "user_id",
+            "period_start"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "allowance_user_id_app_user_user_id_fk": {
+          "name": "allowance_user_id_app_user_user_id_fk",
+          "tableFrom": "allowance",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "app_user",
+          "columnsTo": [
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "allowance_amount_positive": {
+          "name": "allowance_amount_positive",
+          "value": "amount_cents > 0"
+        },
+        "allowance_period_ordered": {
+          "name": "allowance_period_ordered",
+          "value": "period_end > period_start"
+        },
+        "allowance_payout_status": {
+          "name": "allowance_payout_status",
+          "value": "payout_status IN ('ACTIVE','PENDING','DELAYED')"
+        },
+        "allowance_source": {
+          "name": "allowance_source",
+          "value": "source IN ('MANUAL','IMPORTED')"
+        },
+        "allowance_sync_status": {
+          "name": "allowance_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    },
+    "app_user": {
+      "name": "app_user",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pin_hash": {
+          "name": "pin_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "biometric_enabled": {
+          "name": "biometric_enabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "onboarded_at": {
+          "name": "onboarded_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "app_user_display_name_length": {
+          "name": "app_user_display_name_length",
+          "value": "length(display_name) BETWEEN 1 AND 60"
+        },
+        "app_user_sync_status": {
+          "name": "app_user_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    },
+    "budget_pocket": {
+      "name": "budget_pocket",
+      "columns": {
+        "pocket_id": {
+          "name": "pocket_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "allowance_id": {
+          "name": "allowance_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "template_id": {
+          "name": "template_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "allocated_amount": {
+          "name": "allocated_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "carried_in_amount": {
+          "name": "carried_in_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "spent_amount": {
+          "name": "spent_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_pocket_allowance_template": {
+          "name": "idx_pocket_allowance_template",
+          "columns": [
+            "allowance_id",
+            "template_id"
+          ],
+          "isUnique": true
+        },
+        "idx_pocket_allowance": {
+          "name": "idx_pocket_allowance",
+          "columns": [
+            "allowance_id"
+          ],
+          "isUnique": false
+        },
+        "idx_pocket_template": {
+          "name": "idx_pocket_template",
+          "columns": [
+            "template_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "budget_pocket_allowance_id_allowance_allowance_id_fk": {
+          "name": "budget_pocket_allowance_id_allowance_allowance_id_fk",
+          "tableFrom": "budget_pocket",
+          "columnsFrom": [
+            "allowance_id"
+          ],
+          "tableTo": "allowance",
+          "columnsTo": [
+            "allowance_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "budget_pocket_template_id_user_pocket_template_template_id_fk": {
+          "name": "budget_pocket_template_id_user_pocket_template_template_id_fk",
+          "tableFrom": "budget_pocket",
+          "columnsFrom": [
+            "template_id"
+          ],
+          "tableTo": "user_pocket_template",
+          "columnsTo": [
+            "template_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "pocket_allocated_non_negative": {
+          "name": "pocket_allocated_non_negative",
+          "value": "allocated_amount >= 0"
+        },
+        "pocket_carried_in_non_negative": {
+          "name": "pocket_carried_in_non_negative",
+          "value": "carried_in_amount >= 0"
+        },
+        "pocket_spent_non_negative": {
+          "name": "pocket_spent_non_negative",
+          "value": "spent_amount >= 0"
+        },
+        "pocket_sync_status": {
+          "name": "pocket_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    },
+    "pocket_rollover": {
+      "name": "pocket_rollover",
+      "columns": {
+        "rollover_id": {
+          "name": "rollover_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_pocket_id": {
+          "name": "from_pocket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_pocket_id": {
+          "name": "to_pocket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "to_goal_id": {
+          "name": "to_goal_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "action_taken": {
+          "name": "action_taken",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "was_user_override": {
+          "name": "was_user_override",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_rollover_from": {
+          "name": "idx_rollover_from",
+          "columns": [
+            "from_pocket_id"
+          ],
+          "isUnique": true
+        },
+        "idx_rollover_to": {
+          "name": "idx_rollover_to",
+          "columns": [
+            "to_pocket_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "pocket_rollover_from_pocket_id_budget_pocket_pocket_id_fk": {
+          "name": "pocket_rollover_from_pocket_id_budget_pocket_pocket_id_fk",
+          "tableFrom": "pocket_rollover",
+          "columnsFrom": [
+            "from_pocket_id"
+          ],
+          "tableTo": "budget_pocket",
+          "columnsTo": [
+            "pocket_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "pocket_rollover_to_pocket_id_budget_pocket_pocket_id_fk": {
+          "name": "pocket_rollover_to_pocket_id_budget_pocket_pocket_id_fk",
+          "tableFrom": "pocket_rollover",
+          "columnsFrom": [
+            "to_pocket_id"
+          ],
+          "tableTo": "budget_pocket",
+          "columnsTo": [
+            "pocket_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "pocket_rollover_to_goal_id_savings_goal_goal_id_fk": {
+          "name": "pocket_rollover_to_goal_id_savings_goal_goal_id_fk",
+          "tableFrom": "pocket_rollover",
+          "columnsFrom": [
+            "to_goal_id"
+          ],
+          "tableTo": "savings_goal",
+          "columnsTo": [
+            "goal_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "rollover_amount_positive": {
+          "name": "rollover_amount_positive",
+          "value": "amount_cents > 0"
+        },
+        "rollover_action_taken": {
+          "name": "rollover_action_taken",
+          "value": "action_taken IN ('CARRY_OVER','SWEEP_TO_SAVINGS','RESET')"
+        },
+        "rollover_destination_matches_action": {
+          "name": "rollover_destination_matches_action",
+          "value": "(action_taken = 'CARRY_OVER'       AND to_pocket_id IS NOT NULL AND to_goal_id IS NULL)\n       OR (action_taken = 'SWEEP_TO_SAVINGS' AND to_goal_id   IS NOT NULL AND to_pocket_id IS NULL)\n       OR (action_taken = 'RESET'            AND to_pocket_id IS NULL     AND to_goal_id IS NULL)"
+        },
+        "rollover_distinct_pockets": {
+          "name": "rollover_distinct_pockets",
+          "value": "to_pocket_id IS NULL OR from_pocket_id <> to_pocket_id"
+        },
+        "rollover_sync_status": {
+          "name": "rollover_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    },
+    "product": {
+      "name": "product",
+      "columns": {
+        "product_id": {
+          "name": "product_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "brand": {
+          "name": "brand",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pack_size": {
+          "name": "pack_size",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pack_unit": {
+          "name": "pack_unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "search_text": {
+          "name": "search_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "canonical_key": {
+          "name": "canonical_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_product_category": {
+          "name": "idx_product_category",
+          "columns": [
+            "category"
+          ],
+          "isUnique": false
+        },
+        "idx_product_canonical": {
+          "name": "idx_product_canonical",
+          "columns": [
+            "canonical_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "product_pack_unit_known": {
+          "name": "product_pack_unit_known",
+          "value": "pack_unit IS NULL OR pack_unit IN ('KG','L','UNIT')"
+        },
+        "product_pack_size_positive": {
+          "name": "product_pack_size_positive",
+          "value": "pack_size IS NULL OR pack_size > 0"
+        },
+        "product_pack_size_complete": {
+          "name": "product_pack_size_complete",
+          "value": "(pack_size IS NULL AND pack_unit IS NULL) OR (pack_size IS NOT NULL AND pack_unit IS NOT NULL)"
+        }
+      }
+    },
+    "product_price": {
+      "name": "product_price",
+      "columns": {
+        "price_id": {
+          "name": "price_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "retailer_id": {
+          "name": "retailer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price_cents": {
+          "name": "price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "observed_at": {
+          "name": "observed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_current": {
+          "name": "is_current",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "is_sponsored": {
+          "name": "is_sponsored",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        }
+      },
+      "indexes": {
+        "idx_price_product": {
+          "name": "idx_price_product",
+          "columns": [
+            "product_id"
+          ],
+          "isUnique": false
+        },
+        "idx_price_one_current_per_pair": {
+          "name": "idx_price_one_current_per_pair",
+          "columns": [
+            "product_id",
+            "retailer_id"
+          ],
+          "where": "is_current",
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "product_price_product_id_product_product_id_fk": {
+          "name": "product_price_product_id_product_product_id_fk",
+          "tableFrom": "product_price",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "tableTo": "product",
+          "columnsTo": [
+            "product_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "product_price_retailer_id_retailer_retailer_id_fk": {
+          "name": "product_price_retailer_id_retailer_retailer_id_fk",
+          "tableFrom": "product_price",
+          "columnsFrom": [
+            "retailer_id"
+          ],
+          "tableTo": "retailer",
+          "columnsTo": [
+            "retailer_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "price_positive": {
+          "name": "price_positive",
+          "value": "price_cents > 0"
+        }
+      }
+    },
+    "retailer": {
+      "name": "retailer",
+      "columns": {
+        "retailer_id": {
+          "name": "retailer_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "retailer_type": {
+          "name": "retailer_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'CHAIN'"
+        },
+        "latitude": {
+          "name": "latitude",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "longitude": {
+          "name": "longitude",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "campus_note": {
+          "name": "campus_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "retailer_name_unique": {
+          "name": "retailer_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "retailer_type_known": {
+          "name": "retailer_type_known",
+          "value": "retailer_type IN ('CHAIN','TUCKSHOP')"
+        }
+      }
+    },
+    "savings_goal": {
+      "name": "savings_goal",
+      "columns": {
+        "goal_id": {
+          "name": "goal_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_amount": {
+          "name": "target_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "saved_amount": {
+          "name": "saved_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "is_default_sweep": {
+          "name": "is_default_sweep",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "is_system": {
+          "name": "is_system",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "target_date": {
+          "name": "target_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "achieved_at": {
+          "name": "achieved_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_goal_user": {
+          "name": "idx_goal_user",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        },
+        "idx_goal_one_default_per_user": {
+          "name": "idx_goal_one_default_per_user",
+          "columns": [
+            "user_id"
+          ],
+          "where": "is_default_sweep",
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "savings_goal_user_id_app_user_user_id_fk": {
+          "name": "savings_goal_user_id_app_user_user_id_fk",
+          "tableFrom": "savings_goal",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "app_user",
+          "columnsTo": [
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "goal_name_length": {
+          "name": "goal_name_length",
+          "value": "length(name) BETWEEN 1 AND 60"
+        },
+        "goal_target_positive": {
+          "name": "goal_target_positive",
+          "value": "target_amount > 0"
+        },
+        "goal_saved_non_negative": {
+          "name": "goal_saved_non_negative",
+          "value": "saved_amount >= 0"
+        },
+        "goal_sync_status": {
+          "name": "goal_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    },
+    "shopping_list": {
+      "name": "shopping_list",
+      "columns": {
+        "list_id": {
+          "name": "list_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "template_id": {
+          "name": "template_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "logged_transaction_id": {
+          "name": "logged_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "logged_at": {
+          "name": "logged_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_list_user": {
+          "name": "idx_list_user",
+          "columns": [
+            "user_id",
+            "logged_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "shopping_list_user_id_app_user_user_id_fk": {
+          "name": "shopping_list_user_id_app_user_user_id_fk",
+          "tableFrom": "shopping_list",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "app_user",
+          "columnsTo": [
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "shopping_list_template_id_user_pocket_template_template_id_fk": {
+          "name": "shopping_list_template_id_user_pocket_template_template_id_fk",
+          "tableFrom": "shopping_list",
+          "columnsFrom": [
+            "template_id"
+          ],
+          "tableTo": "user_pocket_template",
+          "columnsTo": [
+            "template_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "shopping_list_logged_transaction_id_transaction_record_transaction_id_fk": {
+          "name": "shopping_list_logged_transaction_id_transaction_record_transaction_id_fk",
+          "tableFrom": "shopping_list",
+          "columnsFrom": [
+            "logged_transaction_id"
+          ],
+          "tableTo": "transaction_record",
+          "columnsTo": [
+            "transaction_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "list_name_length": {
+          "name": "list_name_length",
+          "value": "length(name) BETWEEN 1 AND 60"
+        },
+        "list_sync_status": {
+          "name": "list_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    },
+    "shopping_list_item": {
+      "name": "shopping_list_item",
+      "columns": {
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "list_id": {
+          "name": "list_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "retailer_id": {
+          "name": "retailer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "price_cents": {
+          "name": "price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_list_item_list": {
+          "name": "idx_list_item_list",
+          "columns": [
+            "list_id",
+            "position"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "shopping_list_item_list_id_shopping_list_list_id_fk": {
+          "name": "shopping_list_item_list_id_shopping_list_list_id_fk",
+          "tableFrom": "shopping_list_item",
+          "columnsFrom": [
+            "list_id"
+          ],
+          "tableTo": "shopping_list",
+          "columnsTo": [
+            "list_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "list_item_name_length": {
+          "name": "list_item_name_length",
+          "value": "length(name) BETWEEN 1 AND 120"
+        },
+        "list_item_quantity_positive": {
+          "name": "list_item_quantity_positive",
+          "value": "quantity > 0"
+        },
+        "list_item_price_positive": {
+          "name": "list_item_price_positive",
+          "value": "price_cents IS NULL OR price_cents > 0"
+        },
+        "list_item_sync_status": {
+          "name": "list_item_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    },
+    "sync_deletion": {
+      "name": "sync_deletion",
+      "columns": {
+        "table_name": {
+          "name": "table_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "row_id": {
+          "name": "row_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "sync_deletion_table_name_row_id_pk": {
+          "columns": [
+            "table_name",
+            "row_id"
+          ],
+          "name": "sync_deletion_table_name_row_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "transaction_record": {
+      "name": "transaction_record",
+      "columns": {
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pocket_id": {
+          "name": "pocket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "retailer_id": {
+          "name": "retailer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "entry_method": {
+          "name": "entry_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'MANUAL'"
+        },
+        "ocr_confidence": {
+          "name": "ocr_confidence",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "was_override": {
+          "name": "was_override",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "override_reason": {
+          "name": "override_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_transaction_pocket_occurred": {
+          "name": "idx_transaction_pocket_occurred",
+          "columns": [
+            "pocket_id",
+            "occurred_at"
+          ],
+          "isUnique": false
+        },
+        "idx_transaction_product": {
+          "name": "idx_transaction_product",
+          "columns": [
+            "product_id"
+          ],
+          "isUnique": false
+        },
+        "idx_transaction_sync": {
+          "name": "idx_transaction_sync",
+          "columns": [
+            "sync_status"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "transaction_record_pocket_id_budget_pocket_pocket_id_fk": {
+          "name": "transaction_record_pocket_id_budget_pocket_pocket_id_fk",
+          "tableFrom": "transaction_record",
+          "columnsFrom": [
+            "pocket_id"
+          ],
+          "tableTo": "budget_pocket",
+          "columnsTo": [
+            "pocket_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "transaction_amount_positive": {
+          "name": "transaction_amount_positive",
+          "value": "amount_cents > 0"
+        },
+        "transaction_description_length": {
+          "name": "transaction_description_length",
+          "value": "description IS NULL OR length(description) <= 120"
+        },
+        "transaction_ocr_confidence_range": {
+          "name": "transaction_ocr_confidence_range",
+          "value": "ocr_confidence IS NULL OR (ocr_confidence BETWEEN 0 AND 1)"
+        },
+        "transaction_entry_method": {
+          "name": "transaction_entry_method",
+          "value": "entry_method IN ('MANUAL','OCR')"
+        },
+        "transaction_override_reason_required": {
+          "name": "transaction_override_reason_required",
+          "value": "was_override = 0 OR override_reason IS NOT NULL"
+        },
+        "transaction_ocr_confidence_present_for_ocr": {
+          "name": "transaction_ocr_confidence_present_for_ocr",
+          "value": "entry_method <> 'OCR' OR ocr_confidence IS NOT NULL"
+        },
+        "transaction_sync_status": {
+          "name": "transaction_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    },
+    "user_pocket_template": {
+      "name": "user_pocket_template",
+      "columns": {
+        "template_id": {
+          "name": "template_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_essential": {
+          "name": "is_essential",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "colour_index": {
+          "name": "colour_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "icon_key": {
+          "name": "icon_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'shopping-basket'"
+        },
+        "display_order": {
+          "name": "display_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "rollover_policy": {
+          "name": "rollover_policy",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'CARRY_OVER'"
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_template_user_name": {
+          "name": "idx_template_user_name",
+          "columns": [
+            "user_id",
+            "name"
+          ],
+          "isUnique": true
+        },
+        "idx_template_user_active": {
+          "name": "idx_template_user_active",
+          "columns": [
+            "user_id",
+            "is_active",
+            "display_order"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "user_pocket_template_user_id_app_user_user_id_fk": {
+          "name": "user_pocket_template_user_id_app_user_user_id_fk",
+          "tableFrom": "user_pocket_template",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "app_user",
+          "columnsTo": [
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "template_name_length": {
+          "name": "template_name_length",
+          "value": "length(name) BETWEEN 1 AND 40"
+        },
+        "template_icon_key_length": {
+          "name": "template_icon_key_length",
+          "value": "length(icon_key) BETWEEN 1 AND 40"
+        },
+        "template_colour_index_range": {
+          "name": "template_colour_index_range",
+          "value": "colour_index BETWEEN 0 AND 9"
+        },
+        "template_rollover_policy": {
+          "name": "template_rollover_policy",
+          "value": "rollover_policy IN ('CARRY_OVER','SWEEP_TO_SAVINGS','RESET')"
+        },
+        "template_sync_status": {
+          "name": "template_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    },
+    "user_preference": {
+      "name": "user_preference",
+      "columns": {
+        "preference_id": {
+          "name": "preference_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pref_type": {
+          "name": "pref_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pref_key": {
+          "name": "pref_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pref_value": {
+          "name": "pref_value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sync_status": {
+          "name": "sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idx_preference_unique_per_user": {
+          "name": "idx_preference_unique_per_user",
+          "columns": [
+            "user_id",
+            "pref_type",
+            "pref_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "user_preference_user_id_app_user_user_id_fk": {
+          "name": "user_preference_user_id_app_user_user_id_fk",
+          "tableFrom": "user_preference",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "app_user",
+          "columnsTo": [
+            "user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "preference_type_known": {
+          "name": "preference_type_known",
+          "value": "pref_type IN ('STYLE','COLOUR','STORE','HOBBY','QUESTIONNAIRE','CATEGORY')"
+        },
+        "preference_sync_status": {
+          "name": "preference_sync_status",
+          "value": "sync_status IN ('PENDING','SYNCED','CONFLICT')"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

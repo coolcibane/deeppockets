@@ -20,7 +20,8 @@ function open() {
 describe('the catalogue the migration ships', () => {
   it('is there before anyone has searched', () => {
     const { db, close } = open();
-    expect(catalogueSize(db)).toBe(74);
+    // 75 since the Scientific Calculator was reconciled from the server's seed (0007).
+    expect(catalogueSize(db)).toBe(75);
     close();
   });
 

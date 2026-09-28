@@ -9,7 +9,7 @@
  *
  * - **Migration** — a fresh database brought to the current schema by the
  *   migrator the app runs at startup: every migration in the journal, the
- *   catalogue's 410 rows included. What a first install costs.
+ *   catalogue's 415 rows included. What a first install costs.
  * - **Onboarding write** — the one transaction that turns onboarding's five
  *   steps into a month.
  * - **Allocation save** — `saveAllocation`, validation and write, as Allocate

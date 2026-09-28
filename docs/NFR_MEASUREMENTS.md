@@ -53,7 +53,7 @@ figure is the median over several cold launches.
 
 **Migration — fresh install.** A new database brought to the current schema by the
 same migrator the app runs at startup: every migration in the journal, including
-the catalogue's 410 rows.
+the catalogue's 415 rows (6 shops, 75 products, 334 prices).
 
 **Onboarding write.** The one transaction that turns onboarding's five steps into
 a month: student, five pockets, allowance, split.
