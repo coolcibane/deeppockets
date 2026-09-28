@@ -694,6 +694,10 @@ These four are built entirely from values above and have no bespoke number. They
 - **Cap pill (Shop)** — `control-sm` on `sunken`, docked inside the search field's right edge, reading "Cap R35". Unset it reads "Set cap" on `violet-tint`. The cap sorts and explains; it never blocks or hides a result.
 - **Docked total bar** — `raised`, `hairline` top, no shadow, in the docked slot. Label `meta`, figure `body` 600 `ink`, updating on `spring.value`. Over-budget adds a `critical` `meta` line and a hatched meter at full width; the figure stays `ink`.
 
+### 7.19a Measure performance (Settings)
+
+*Added 2026-09-28.* A diagnostics screen pushed from Settings, like the build rows: two `label`-headed groups of info rows (§7.19) — cold start per launch, and the benchmark figures — a primary *Run the benchmarks* whose loading label is "Running…" (§7.3), and a secondary *Copy results*. Figures are `meta` values in the row's value slot, not money, so they take no numeric money treatment. Method and figures: `docs/NFR_MEASUREMENTS.md`.
+
 ### 7.20 Period close summary
 
 *Added 2026-09-28.* A month ends on the first Friday after it. The close runs when the app opens — or comes back to the foreground on a different day — into a period later than the student's latest allowance, before the app decides whether there is a month to show. There is no review step before it: every pocket's own rollover policy applies.

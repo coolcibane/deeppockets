@@ -31,7 +31,7 @@
  * decides whether onboarding runs and strand them on an empty Home.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { useDatabase } from '@/db/DatabaseProvider';
 import { writeOnboarding, type ChosenPocket } from '@/db/onboarding';
@@ -44,6 +44,7 @@ import {
 import { MAXIMUM_POCKETS, MINIMUM_POCKETS } from '@/domain/rules/allocation';
 import { markUnlocked } from '@/lib/appLock';
 import { hashPin } from '@/lib/pin';
+import { markFirstScreen } from '@/lib/startupTiming';
 import { AllowanceStep } from './AllowanceStep';
 import { PinStep } from './PinStep';
 import {
@@ -75,6 +76,7 @@ export function OnboardingFlow({
   onComplete,
 }: OnboardingFlowProps) {
   const database = useDatabase();
+  useEffect(() => markFirstScreen('onboarding'), []);
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState(suggestedName);

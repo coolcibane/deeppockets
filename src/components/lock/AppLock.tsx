@@ -26,6 +26,7 @@ import { markUnlocked, unlockedThisLaunch, type UnlockedBy } from '@/lib/appLock
 import { useAuth } from '@/lib/auth';
 import { biometricAvailable, confirmWithBiometric } from '@/lib/biometrics';
 import { hashPin } from '@/lib/pin';
+import { markFirstScreen } from '@/lib/startupTiming';
 import {
   Button,
   PIN_LENGTH,
@@ -75,6 +76,10 @@ function LockScreen({
   const [checking, setChecking] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [sensor, setSensor] = useState(false);
+
+  // The lock is a cold start's first usable screen when there is a PIN to ask
+  // for — and the time it takes the student to type it is theirs, not ours.
+  useEffect(() => markFirstScreen('lock'), []);
 
   // Offered only where the student turned it on and this phone can still do
   // it — a fingerprint removed from the phone since is a switch that lies.

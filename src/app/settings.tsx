@@ -9,6 +9,7 @@
  */
 
 import * as Clipboard from 'expo-clipboard';
+import { router } from 'expo-router';
 import { openURL } from 'expo-linking';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -213,6 +214,11 @@ export default function SettingsScreen() {
               ? 'Error reporting is on. Native crashes are not captured in Expo Go; JavaScript errors are.'
               : 'Error reporting is off — no DSN configured for this build.'}
           </Text>
+          <InfoRow
+            label="Measure performance"
+            value="Cold start, saving, search"
+            onPress={() => router.push('/benchmarks')}
+          />
           <InfoRow
             label="Send test error"
             value={testErrorSent ? 'Sent' : 'Tap to send'}

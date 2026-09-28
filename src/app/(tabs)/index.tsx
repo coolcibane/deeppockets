@@ -26,7 +26,7 @@
  */
 
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -40,6 +40,7 @@ import { calculatePocket, calculateTotal } from '@/domain/rules/pocketCalculatio
 import { unallocatedAmount } from '@/domain/rules/allocation';
 import { calculateVelocity, type VelocitySnapshot } from '@/domain/rules/velocity';
 import { useAuth } from '@/lib/auth';
+import { markFirstScreen } from '@/lib/startupTiming';
 import {
   InlineAlert,
   MAX_SKELETON_ROWS,
@@ -71,6 +72,11 @@ export default function HomeScreen() {
   const database = useDatabase();
   const { state, reload } = usePeriod(database, session?.user.id);
   const { justClosed, acknowledge } = usePeriodCloseNotice();
+
+  // Home with its figures on screen: a cold start's end, when no lock came first.
+  useEffect(() => {
+    if (state.status === 'ready') markFirstScreen('home');
+  }, [state.status]);
 
   /**
    * The month just closed: say what happened to it, once.

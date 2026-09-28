@@ -28,16 +28,20 @@
  * authentication, and there is no result for this screen to hook.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/lib/auth';
+import { markFirstScreen } from '@/lib/startupTiming';
 import { Button, Text, TextField, useTheme } from '@/theme';
 
 export function LoginScreen() {
   const theme = useTheme();
   const { signIn } = useAuth();
+
+  // A launch that lands here signed out: its first usable screen.
+  useEffect(() => markFirstScreen('login'), []);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -1,0 +1,74 @@
+/**
+ * The handset benchmarks, on a development machine. Opt-in, so the suite
+ * stays quick:
+ *
+ *   BENCH=1 npx vitest run src/bench/local.bench.test.ts
+ *
+ * Runs `plan.ts` — the same work the phone runs — over the real data layer
+ * and the real migrations on `node:sqlite` (`db/testing/nodeSqliteClient.ts`).
+ * That is as close as a desk gets to a handset and is not a handset: a
+ * laptop's CPU and storage are several times an entry-level Android's. These
+ * figures are a floor and a regression check, never the NFR evidence, which is
+ * Settings → Measure performance on the phone.
+ *
+ * Migration here is the harness's own migrator applying the journal's SQL,
+ * not drizzle's expo migrator; the SQL, the catalogue's rows included, is the
+ * same. The AI search path is not here: it is a network round trip, measured
+ * from a phone's own connection.
+ */
+
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../db/client', () => ({ newId: () => crypto.randomUUID(), DATABASE_NAME: 'bench.db' }));
+
+import { createTestDatabase } from '../db/testing/nodeSqliteClient';
+import { describe as describeSamples, summarise } from './stats';
+
+const { ALLOCATION_RUNS, timeAllocationSaves, timeLocalSearches, timeOnboarding } = await import(
+  './plan'
+);
+
+/**
+ * `layout.shopResultLimit` in `theme/derived.ts`, repeated because the theme
+ * pulls in reanimated and cannot load under vitest.
+ */
+const RESULT_LIMIT = 20;
+
+/** Fresh installs and onboardings timed, so each has a median like the rest. */
+const REPEATS = 10;
+
+const now = () => performance.now();
+
+describe.skipIf(!process.env.BENCH)('benchmarks on a development machine', () => {
+  it('runs the handset plan', () => {
+    const migration: number[] = [];
+    for (let run = 0; run < REPEATS; run += 1) {
+      const start = now();
+      const fresh = createTestDatabase();
+      migration.push(now() - start);
+      fresh.close();
+    }
+
+    const bench = createTestDatabase();
+    const onboarding: number[] = [];
+    let month = timeOnboarding(bench.db, now);
+    onboarding.push(month.ms);
+    for (let run = 1; run < REPEATS; run += 1) {
+      month = timeOnboarding(bench.db, now, `bench-student-${run}`);
+      onboarding.push(month.ms);
+    }
+    const allocation = timeAllocationSaves(bench.db, now, month);
+    const local = timeLocalSearches(bench.db, now, RESULT_LIMIT);
+    bench.close();
+
+    console.log(
+      [
+        `Migration, fresh install: ${describeSamples(summarise(migration))}`,
+        `Onboarding write: ${describeSamples(summarise(onboarding))}`,
+        `Allocation save: ${describeSamples(summarise(allocation))}`,
+        `Search, local path: ${describeSamples(summarise(local))}`,
+      ].join('\n')
+    );
+    expect(allocation).toHaveLength(ALLOCATION_RUNS);
+  });
+});
