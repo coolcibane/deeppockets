@@ -35,6 +35,8 @@ import {
 } from '@/components/shop';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { catalogueSize } from '@/db/catalogue';
+import { addOfferToList, openListsFor } from '@/db/lists';
+import { useAuth } from '@/lib/auth';
 import { packUnitLabel } from '@/domain/models/enums';
 import { enrichSearch } from '@/lib/searchEnrich';
 import {
@@ -45,6 +47,7 @@ import {
   ShopResultRow,
   SkeletonRow,
   Text,
+  Toast,
   layout,
   useTheme,
 } from '@/theme';
@@ -62,6 +65,45 @@ export default function ShopScreen() {
   const [capCents, setCapCents] = useState<number | undefined>(undefined);
   const [capOpen, setCapOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>({ status: 'idle' });
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const [added, setAdded] = useState<{
+    listId: string;
+    name: string;
+    item: string;
+    priceId: string;
+    /** Bumped per add, so a second add restarts the toast's drain. */
+    seq: number;
+  } | null>(null);
+
+  /**
+   * §7.2's add button, now that there are lists to add to.
+   *
+   * One open list: straight in, and §7.8's toast says which list, with a way
+   * to it. None: the Add makes a list with this on it. Several: the student
+   * chooses. Never a guess between two lists — an item on the wrong list is an
+   * item forgotten in the shop.
+   */
+  const add = (priceId: string, itemName: string) => {
+    if (userId === undefined) return;
+    const open = openListsFor(database, userId);
+    if (open.length === 0) {
+      router.push({ pathname: '/list-edit', params: { priceId } });
+      return;
+    }
+    if (open.length > 1) {
+      router.push({ pathname: '/add-to-list', params: { priceId } });
+      return;
+    }
+    addOfferToList(database, { userId, listId: open[0].listId, priceId });
+    setAdded((current) => ({
+      listId: open[0].listId,
+      name: open[0].name,
+      item: itemName,
+      priceId,
+      seq: (current?.seq ?? 0) + 1,
+    }));
+  };
 
   /**
    * The cap field closes, and the keyboard with it, when the tab does.
@@ -123,7 +165,28 @@ export default function ShopScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <ScreenShell title="Shop">
+      <ScreenShell
+        title="Shop"
+        docked={
+          added === null ? undefined : (
+            <Toast
+              key={added.seq}
+              visible
+              kind="success"
+              message={`${added.item} is on ${added.name}`}
+              action={{
+                label: 'Open',
+                onPress: () =>
+                  router.push({
+                    pathname: '/list/[listId]',
+                    params: { listId: added.listId, name: added.name },
+                  }),
+              }}
+              onExpire={() => setAdded(null)}
+            />
+          )
+        }
+      >
         <SearchField
           query={query}
           onChangeQuery={setQuery}
@@ -155,6 +218,8 @@ export default function ShopScreen() {
         {phase.status === 'done' ? (
           <Results
             result={phase.result}
+            onAdd={add}
+            addedPriceId={added?.priceId ?? null}
             onRetry={() => void search(phase.result.query, capCents)}
             onClear={() => {
               setQuery('');
@@ -218,10 +283,15 @@ const EXAMPLE_QUERY = 'mielie meal';
 
 function Results({
   result,
+  onAdd,
+  addedPriceId,
   onRetry,
   onClear,
 }: {
   result: ShopSearchResult;
+  onAdd: (priceId: string, itemName: string) => void;
+  /** §7.8: the row the toast is about holds the selected treatment while it shows. */
+  addedPriceId: string | null;
   onRetry: () => void;
   onClear: () => void;
 }) {
@@ -262,6 +332,8 @@ function Results({
             detail={`${offer.name} · ${offer.retailerName}`}
             reason={reason}
             overCap={overCap}
+            onAdd={() => onAdd(offer.priceId, offer.name)}
+            selected={offer.priceId === addedPriceId}
             // Pushed, so back returns here with the search intact.
             onPress={() =>
               router.push({
@@ -274,11 +346,8 @@ function Results({
       })}
 
       {result.results.length > 0 ? (
-        // Said plainly rather than implied by a missing button. §7.10's rule
-        // about dead ends applies to the absence of an action as much as to a
-        // broken one.
         <Text variant="meta" color={theme.color.subLine}>
-          Tap a price to see it at every shop. There are no lists to add to yet.
+          Tap a price to see it at every shop. Add puts it on a list, at that shop’s price.
         </Text>
       ) : null}
     </>

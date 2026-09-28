@@ -24,6 +24,10 @@
 --     supabase/migrations/20260908120000_rollover_one_per_pocket.sql
 --   * savings_goal.is_system                      — see
 --     supabase/migrations/20260908130000_savings_goal_is_system.sql
+--   * user_pocket_template.icon_key               — see
+--     supabase/migrations/20260916090000_pocket_template_icon_key.sql
+--   * shopping_list, shopping_list_item + RLS     — see
+--     supabase/migrations/20260928100000_shopping_lists.sql (section 5b)
 --
 -- Conventions:
 --   * All money is BIGINT cents. Never float, never numeric.
@@ -484,6 +488,15 @@ $$;
 create trigger pocket_allocation_ceiling
   before insert or update on budget_pocket
   for each row execute function check_allocation_ceiling();
+
+-- ============================================================
+-- SECTION 5b — SHOPPING LISTS (added 2026-09-28)
+-- ============================================================
+-- Defined, with their RLS policies, in
+-- supabase/migrations/20260928100000_shopping_lists.sql; not repeated
+-- here so there is one copy to keep right. A list runs against a
+-- template (so it survives period close), and its items carry the
+-- handset catalogue's text ids rather than foreign keys.
 
 -- ============================================================
 -- SECTION 6 — SHARED LEDGER (FR11, Res-Mate)

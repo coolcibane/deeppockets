@@ -405,3 +405,41 @@ export function productDetailFor(tx: Readable, productId: string): ProductDetail
     history,
   };
 }
+
+/** What a list line needs from one shop's price for one product. */
+export interface OfferForList {
+  readonly productId: string;
+  readonly name: string;
+  readonly retailerId: string;
+  readonly retailerName: string;
+  readonly price: Money;
+}
+
+/**
+ * One current price, as a list line would carry it — what every "Add" in the
+ * app passes around, so a Shop row and the product screen add the same thing.
+ * Null for a price id the catalogue no longer holds.
+ */
+export function offerForList(tx: Readable, priceId: string): OfferForList | null {
+  const row = tx
+    .select({
+      productId: product.productId,
+      name: product.name,
+      retailerId: retailer.retailerId,
+      retailerName: retailer.name,
+      priceCents: productPrice.priceCents,
+    })
+    .from(productPrice)
+    .innerJoin(product, sql`${productPrice.productId} = ${product.productId}`)
+    .innerJoin(retailer, sql`${productPrice.retailerId} = ${retailer.retailerId}`)
+    .where(sql`${productPrice.priceId} = ${priceId}`)
+    .get();
+  if (row === undefined) return null;
+  return {
+    productId: row.productId,
+    name: row.name,
+    retailerId: row.retailerId,
+    retailerName: row.retailerName,
+    price: new Money(row.priceCents),
+  };
+}

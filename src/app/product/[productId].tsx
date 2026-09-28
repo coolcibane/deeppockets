@@ -18,6 +18,13 @@
  * the catalogue carries none, so the specified placeholder would be a grey
  * square on every product.
  *
+ * # Adding it to a list
+ *
+ * The docked button adds the cheapest shop's price — the one the headline
+ * names — by the same rule Shop's Add follows: straight onto the one open
+ * list, a new list when there is none, a choice when there are several. A
+ * student who wants another shop's price taps that shop's row instead.
+ *
  * # History
  *
  * The catalogue keeps one current price per shop and nothing superseded, so
@@ -26,22 +33,53 @@
  * and they appear here as statement rows the day a catalogue ships some.
  */
 
-import { useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { productDetailView } from '@/components/shop';
 import { productDetailFor } from '@/db/catalogue';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { addOfferToList, openListsFor } from '@/db/lists';
+import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
-import { Money, NothingState, ScreenShell, StatementList, Text, useTheme } from '@/theme';
+import {
+  Button,
+  DockedBarSurface,
+  Money,
+  NothingState,
+  ScreenShell,
+  StatementList,
+  Text,
+  Toast,
+  layout,
+  useTheme,
+} from '@/theme';
 
 export default function ProductDetailScreen() {
   const theme = useTheme();
   const database = useDatabase();
   const goBack = useGoBack('/shop');
   const { productId, name } = useLocalSearchParams<{ productId: string; name?: string }>();
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const [added, setAdded] = useState<{ listId: string; name: string; seq: number } | null>(null);
+
+  const add = (priceId: string) => {
+    if (userId === undefined) return;
+    const open = openListsFor(database, userId);
+    if (open.length === 0) {
+      router.push({ pathname: '/list-edit', params: { priceId } });
+      return;
+    }
+    if (open.length > 1) {
+      router.push({ pathname: '/add-to-list', params: { priceId } });
+      return;
+    }
+    addOfferToList(database, { userId, listId: open[0].listId, priceId });
+    setAdded((current) => ({ listId: open[0].listId, name: open[0].name, seq: (current?.seq ?? 0) + 1 }));
+  };
 
   const view = useMemo(() => {
     const detail = productId === undefined ? null : productDetailFor(database, productId);
@@ -65,10 +103,31 @@ export default function ProductDetailScreen() {
   }
 
   const { detail, view: shown } = view;
+  const cheapest = shown.shops[0]?.key ?? null;
+
+  const docked =
+    added !== null ? (
+      <Toast
+        key={added.seq}
+        visible
+        kind="success"
+        message={`On ${added.name}`}
+        action={{
+          label: 'Open',
+          onPress: () =>
+            router.push({ pathname: '/list/[listId]', params: { listId: added.listId, name: added.name } }),
+        }}
+        onExpire={() => setAdded(null)}
+      />
+    ) : cheapest !== null ? (
+      <DockedBarSurface style={{ rowGap: layout.stackGap, paddingVertical: theme.spacing.space3 }}>
+        <Button label={`Add to a list at ${shown.shops[0].title}`} size="lg" onPress={() => add(cheapest)} />
+      </DockedBarSurface>
+    ) : undefined;
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <ScreenShell title={detail.name} onBack={goBack}>
+      <ScreenShell title={detail.name} onBack={goBack} docked={docked}>
         {shown.headline !== null ? (
           <View>
             <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
@@ -100,9 +159,9 @@ export default function ProductDetailScreen() {
         ) : (
           <View style={{ rowGap: theme.spacing.space2 }}>
             <Text variant="label">{`At each shop · ${shown.shops.length}`}</Text>
-            <StatementList entries={shown.shops} />
+            <StatementList entries={shown.shops} onPressEntry={add} />
             <Text variant="meta" color={theme.color.subLine}>
-              {shown.originNote}
+              {`${shown.originNote} Tap a shop to add it to a list at that shop’s price.`}
             </Text>
           </View>
         )}

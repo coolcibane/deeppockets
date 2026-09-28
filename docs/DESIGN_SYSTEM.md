@@ -422,7 +422,7 @@ The line is drawn in `critical-on-hero`, **not** `critical`. Light's `critical` 
 
 - **Pocket row** — hue disc, amount, meter.
 - **Transaction row** — hue disc, merchant (`body` 600), time + detail (`meta`), amount with demoted cents. No meter.
-- **Shop result row** — unit price leads at `body` 600 `ink` with a `meta` `ink-dim` `/L` qualifier; shelf price at `body` 600 `ink` in the far-right amount column; name, size and shop on one `meta` line; one reason line (`meta` `ink-mute` + `glyph-sm`, no ground, never coloured text). Over-cap rows keep full ink and drop their add button to secondary. **The add button is drawn only where there is somewhere to add to** — a read-only Shop renders the row without it rather than with a control that does nothing, which is the dead end §7.10 forbids; the rule about chrome staying and greying out is for a control that returns within a session, not for a feature that does not exist yet. *Added 2026-09-22.*
+- **Shop result row** — unit price leads at `body` 600 `ink` with a `meta` `ink-dim` `/L` qualifier; shelf price at `body` 600 `ink` in the far-right amount column; name, size and shop on one `meta` line; one reason line (`meta` `ink-mute` + `glyph-sm`, no ground, never coloured text). Over-cap rows keep full ink and drop their add button to secondary. **The add button is drawn only where there is somewhere to add to** — a read-only Shop renders the row without it rather than with a control that does nothing, which is the dead end §7.10 forbids; the rule about chrome staying and greying out is for a control that returns within a session, not for a feature that does not exist yet. *Added 2026-09-22.* Since Lists (§7.23) every row draws it. It never guesses between lists: one open list and it adds straight in — §7.8's toast names the list with an `Open` action, and the row holds the selected treatment while the toast shows; no open list and it makes one with the item already on it; several and the student chooses. *Revised 2026-09-28.*
 - **Statement row** — `radius-none`, hairline between, read down a column. Pressable only where there is something to open: a statement that is read, not opened (a closed month's leftovers, a product's prices), has no pressed state. *Added 2026-09-28.*
 - **Setting row** — label `body` 600, current value `meta` `ink-dim`, chevron `glyph-lg` 20.
 
@@ -729,6 +729,23 @@ These four are built entirely from values above and have no bespoke number. They
 - Every shop as statement rows — a table of prices, read down a column — cheapest first, ties to the nearer shop. The detail line: "Cheapest" on the first, the unit price, the distance, the shop's campus note.
 - **Price history** is a `label` and, while the catalogue ships one price per shop, one sentence saying so and when the prices were seen. Superseded prices, when a catalogue brings them, become statement rows under it. No chart is specified and none is drawn.
 - No image: §9 question 3 is still open, and the catalogue carries none.
+- Docked: `Add to a list at <cheapest shop>`, by Shop's add rule (§7.2). Tapping any shop's row adds that shop's price instead, so the statement rows are pressable here. *Added 2026-09-28, with Lists.*
+
+### 7.23 Lists
+
+*Added 2026-09-28.* A list is a plan to buy things, run against one pocket. It is linked to the pocket's template, so a list started in one month is measured against the same pocket's row in the next.
+
+**Index.** Open lists first, most recently touched first, then logged ones. Each row is the pocket's §7.14 disc (dropped to `track-pressed` when the pocket has no row this month), the list's name and total, a `meta` sub-line — pocket, item count, how many are in the trolley, how many have no price — and, when the total is more than the pocket has left, §7.2's own `critical` "Over by …" line. No meter on the row: the meter is the pocket's.
+
+**Detail.** The pocket the list runs against is drawn first as its own pocket row, with its meter — the only health state on the screen, and it is the pocket's. When the pocket has no row this month (retired, or not yet in this month), a caution alert says so and offers *Choose another pocket*. The lines are §7.16 checkbox rows: the circle puts a line in the trolley, the row itself opens the line's form in place. A checked line takes the selected treatment, keeps full ink and still counts towards the total.
+
+**The total** is §7.19's docked total bar: every priced line, checked or not, labelled with what the pocket has left. **Over budget is exactly §7.19's over state** — the `critical` "Over by …" line and the full-width hatched meter, with the figure still `ink`. A line with no price is left out of the total and the list says how many, rather than treating it as free.
+
+**Closing the loop.** The bar's action is `Log R… from <pocket>`, the trolley's total; with nothing ticked it reads *Tick what you bought* and is disabled. It opens Log spend with the amount, pocket and list name filled in as starting values, and the spend and "this list is logged" are written in one transaction (the override gate does the same). Back on the list, an informational alert says what was logged and when; a logged list is a record and its lines cannot be ticked. *Shop this list again* puts every line back out of the trolley; the spend stands.
+
+**Adding a line** is an inline form under the rows — §7.4 name, §7.5 price each (optional), a §7.6 count stepper that stops at one — not a sheet, for the keyboard reason §7.8 gives. From Shop or the product screen, a line carries its shop's price, and adding the same product at the same shop again adds to its quantity.
+
+**Deleting a list** is quiet and `critical`, last, and asks once in words before it goes; the spend a logged list became is not touched.
 
 ---
 

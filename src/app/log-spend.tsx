@@ -25,6 +25,17 @@
  * second, silent copy of FR5's isolation rule on this screen — and a disabled
  * button never explains itself, which is the one thing a refusal must do.
  *
+ * # From a list
+ *
+ * A list's "Log R… from Groceries" opens this with the trolley's total, the
+ * list's pocket and its name already filled in, and a `listId`. They are
+ * starting values, not a lock: the till may have said something different, and
+ * the student corrects it here. The write then marks the list logged in the
+ * same transaction as the spend (`markListLoggedIn`), so a list cannot be left
+ * offering to log a shop that has already been logged, nor marked done for a
+ * spend that never landed. The override gate carries the `listId` on and does
+ * the same.
+ *
  * # Why the amount comes first
  *
  * §7.5's field is cents-first and takes the keyboard on open. The pocket list
@@ -49,7 +60,8 @@ import {
 } from '@/components/log-spend';
 import { newId } from '@/db/client';
 import { useDatabase } from '@/db/DatabaseProvider';
-import { recordSpend } from '@/db/ledger';
+import { recordSpendIn } from '@/db/ledger';
+import { markListLoggedIn } from '@/db/lists';
 import { usePeriod } from '@/db/usePeriod';
 import { Money } from '@/domain/money';
 import type { Pocket } from '@/domain/models/pocket';
@@ -149,10 +161,18 @@ function Entry({
    * having one guessed for them, because a spend against the wrong pocket is
    * a figure that has to be voided and re-entered.
    */
-  const { templateId } = useLocalSearchParams<{ templateId?: string }>();
+  const { templateId, amountCents, description, listId } = useLocalSearchParams<{
+    templateId?: string;
+    amountCents?: string;
+    description?: string;
+    listId?: string;
+  }>();
+  const { session } = useAuth();
   const [draft, setDraft] = useState<SpendDraft>(() => ({
     ...EMPTY_SPEND,
     templateId: templateId ?? null,
+    amount: startingAmount(amountCents),
+    description: description ?? '',
   }));
   const [failure, setFailure] = useState<string | null>(null);
   const [refused, setRefused] = useState(0);
@@ -201,18 +221,26 @@ function Entry({
           templateId: pocket.templateId,
           amountCents: String(draft.amount.cents),
           ...(descriptionFor(draft) === null ? {} : { description: descriptionFor(draft)! }),
+          ...(listId === undefined ? {} : { listId }),
         },
       });
       return;
     }
 
     try {
-      recordSpend(database, {
-        transactionId: newId(),
-        pocketId: requirePocketId(pocket),
-        amount: draft.amount,
-        description: descriptionFor(draft),
-        occurredAt: new Date(),
+      const userId = session?.user.id;
+      database.transaction((tx) => {
+        const transactionId = recordSpendIn(tx, {
+          transactionId: newId(),
+          pocketId: requirePocketId(pocket),
+          amount: draft.amount,
+          description: descriptionFor(draft),
+          occurredAt: new Date(),
+        });
+        // One transaction: see "From a list" in the header.
+        if (listId !== undefined && userId !== undefined) {
+          markListLoggedIn(tx, { userId, listId, transactionId });
+        }
       });
       onWritten();
       onClose();
@@ -344,6 +372,12 @@ function Warning({
   }
 
   return null;
+}
+
+/** A starting amount handed over as a route param, which is a string and may be anything. */
+function startingAmount(amountCents: string | undefined): Money {
+  const cents = Number(amountCents);
+  return Number.isInteger(cents) && cents > 0 ? new Money(cents) : Money.zero;
 }
 
 /** §7.5's `Max` chip: everything the pocket still holds, and never below zero. */

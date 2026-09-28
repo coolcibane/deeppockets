@@ -59,6 +59,7 @@ import { saveAllocationIn } from '@/db/budget';
 import { newId } from '@/db/client';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { recordSpendIn } from '@/db/ledger';
+import { markListLoggedIn } from '@/db/lists';
 import { usePeriod } from '@/db/usePeriod';
 import type { CurrentAllowance } from '@/db/pockets';
 import { Money } from '@/domain/money';
@@ -92,10 +93,12 @@ export default function OverrideScreen() {
   const { state } = usePeriod(database, session?.user.id);
   const goBack = useGoBack('/');
 
-  const { templateId, amountCents, description } = useLocalSearchParams<{
+  const { templateId, amountCents, description, listId } = useLocalSearchParams<{
     templateId?: string;
     amountCents?: string;
     description?: string;
+    /** Set when the spend is a list being logged; see Log spend. */
+    listId?: string;
   }>();
 
   const amount = new Money(Number(amountCents ?? '0'));
@@ -113,6 +116,7 @@ export default function OverrideScreen() {
           pocket={pocket}
           amount={amount}
           description={description ?? null}
+          listId={listId ?? null}
           pockets={state.pockets}
           allowance={state.allowance}
           onBack={goBack}
@@ -145,6 +149,7 @@ function Gate({
   pocket,
   amount,
   description,
+  listId,
   pockets,
   allowance,
   onBack,
@@ -152,12 +157,14 @@ function Gate({
   pocket: Pocket;
   amount: Money;
   description: string | null;
+  listId: string | null;
   pockets: Pocket[];
   allowance: CurrentAllowance | null;
   onBack: () => void;
 }) {
   const theme = useTheme();
   const database = useDatabase();
+  const { session } = useAuth();
   const [progress, setProgress] = useState<OverrideProgress>(UNSTARTED);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -229,7 +236,7 @@ function Gate({
             amount: entry.allocated,
           })),
         });
-        recordSpendIn(tx, {
+        const transactionId = recordSpendIn(tx, {
           transactionId: newId(),
           pocketId: requirePocketId(pocket),
           amount,
@@ -239,6 +246,11 @@ function Gate({
           wasOverride: true,
           overrideReason: overrideReasonFor(source, amount),
         });
+        // A list being logged is marked in the same transaction, for the
+        // reason Log spend gives.
+        if (listId !== null && session !== null) {
+          markListLoggedIn(tx, { userId: session.user.id, listId, transactionId });
+        }
       });
 
       // Both this gate and the Log spend underneath it: the spend it was

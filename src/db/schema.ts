@@ -575,6 +575,90 @@ export const transactionRecord = sqliteTable(
   ]
 );
 
+/**
+ * `shopping_list`. A list of things to buy, run against one pocket.
+ *
+ * Added 2026-09-28, here and in `supabase/migrations/20260928100000_shopping_lists.sql`
+ * together; `schema_v4.sql` had no list tables at all.
+ *
+ * Linked to a template, not to a `budget_pocket`, for the reason Pocket
+ * detail is keyed by template: a list outlives the month it was started in,
+ * and next month's Groceries is a different pocket row with the same template.
+ * The total is always run against the template's pocket in the *current*
+ * period.
+ *
+ * A list is done when its shop has been logged as a spend: `logged_at` and the
+ * transaction it became. Set null if that line is ever deleted rather than
+ * voided, so the list survives it — `transaction_record` rows are voided, not
+ * deleted, so in practice it stays.
+ */
+export const shoppingList = sqliteTable(
+  'shopping_list',
+  {
+    listId: text('list_id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => appUser.userId, { onDelete: 'cascade' }),
+    templateId: text('template_id')
+      .notNull()
+      .references(() => userPocketTemplate.templateId, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    loggedTransactionId: text('logged_transaction_id').references(
+      () => transactionRecord.transactionId,
+      { onDelete: 'set null' }
+    ),
+    loggedAt: integer('logged_at'),
+    createdAt: integer('created_at').notNull(),
+    ...syncColumns,
+  },
+  (table) => [
+    index('idx_list_user').on(table.userId, table.loggedAt),
+    check('list_name_length', sql`length(name) BETWEEN 1 AND 60`),
+    check('list_sync_status', inEnum('sync_status', syncStatusValues)),
+  ]
+);
+
+/**
+ * `shopping_list_item`. One line on a list.
+ *
+ * `product_id` and `retailer_id` are the local catalogue's ids when the line
+ * came from Shop, and null when the student typed it. Not foreign keys, for
+ * the reason `transaction_record.product_id` is not: the catalogue is reference
+ * data that a later migration replaces, and a list must not break when it does.
+ *
+ * `price_cents` is the shelf price each, as seen when the line was added — a
+ * list is a plan, and the plan was made at that price. Null for a typed line
+ * with no price given; the list says how many lines have none rather than
+ * pretending they are free.
+ *
+ * `checked_at` is "in the trolley" (§7.16). A checked line still counts
+ * towards the total.
+ */
+export const shoppingListItem = sqliteTable(
+  'shopping_list_item',
+  {
+    itemId: text('item_id').primaryKey(),
+    listId: text('list_id')
+      .notNull()
+      .references(() => shoppingList.listId, { onDelete: 'cascade' }),
+    productId: text('product_id'),
+    retailerId: text('retailer_id'),
+    name: text('name').notNull(),
+    quantity: integer('quantity').notNull().default(1),
+    priceCents: integer('price_cents'),
+    checkedAt: integer('checked_at'),
+    position: integer('position').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    ...syncColumns,
+  },
+  (table) => [
+    index('idx_list_item_list').on(table.listId, table.position),
+    check('list_item_name_length', sql`length(name) BETWEEN 1 AND 120`),
+    check('list_item_quantity_positive', sql`quantity > 0`),
+    check('list_item_price_positive', sql`price_cents IS NULL OR price_cents > 0`),
+    check('list_item_sync_status', inEnum('sync_status', syncStatusValues)),
+  ]
+);
 
 /**
  * The retail catalogue — `retailer`, `product`, `product_price`.
@@ -710,6 +794,8 @@ export const schema = {
   savingsGoal,
   pocketRollover,
   transactionRecord,
+  shoppingList,
+  shoppingListItem,
   retailer,
   product,
   productPrice,
@@ -722,6 +808,8 @@ export type BudgetPocketRow = typeof budgetPocket.$inferSelect;
 export type SavingsGoalRow = typeof savingsGoal.$inferSelect;
 export type PocketRolloverRow = typeof pocketRollover.$inferSelect;
 export type TransactionRow = typeof transactionRecord.$inferSelect;
+export type ShoppingListRow = typeof shoppingList.$inferSelect;
+export type ShoppingListItemRow = typeof shoppingListItem.$inferSelect;
 export type RetailerRow = typeof retailer.$inferSelect;
 export type ProductRow = typeof product.$inferSelect;
 export type ProductPriceRow = typeof productPrice.$inferSelect;

@@ -143,6 +143,8 @@ function AppStack() {
       <Stack.Screen name="pocket/[templateId]" />
       <Stack.Screen name="product/[productId]" />
       <Stack.Screen name="list/[listId]" />
+      <Stack.Screen name="list-edit" />
+      <Stack.Screen name="add-to-list" />
       <Stack.Screen name="period-close/[allowanceId]" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="allowance" />
