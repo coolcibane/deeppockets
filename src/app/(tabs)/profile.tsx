@@ -37,6 +37,7 @@ import type { ThemePreference } from '@/lib/devicePreferences';
 import { useAuth } from '@/lib/auth';
 import { avatarUri, chooseAvatar, removeAvatar } from '@/lib/avatar';
 import { biometricAvailable, confirmWithBiometric } from '@/lib/biometrics';
+import { forgetRequests } from '@/lib/welfareCodes';
 import { forgetLastSync } from '@/sync/lastSync';
 import { useSync } from '@/sync/SyncProvider';
 import {
@@ -156,6 +157,15 @@ export default function ProfileScreen() {
         </Section>
 
         <Section title="More">
+          {/*
+            FR10. Worded neutrally, and here rather than on the tab bar, so
+            nothing on a screen a friend glances at says what it is for (BR-03).
+          */}
+          <SettingRow
+            label="Student support"
+            value="Confidential, not linked to you"
+            onPress={() => router.push('/support')}
+          />
           <SettingRow
             label="Settings"
             value="Build, account, reporting"
@@ -449,6 +459,8 @@ function StartOverRow() {
       clearLocalData(database, userId);
       removeAvatar(userId);
       forgetLastSync(userId);
+      // FR10: the only record of whose requests they were goes with the phone's data.
+      void forgetRequests(userId);
       // Sends the student back through onboarding, rather than to a Home whose
       // pockets have just been deleted underneath it.
       reloadBudget();

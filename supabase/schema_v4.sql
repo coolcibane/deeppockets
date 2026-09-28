@@ -561,20 +561,12 @@ create table welfare_service (
   is_active     boolean not null default true
 );
 
--- BR-03: welfare activity must never surface to peers. There is no
--- join from this table to shared_ledger or any social feature, and
--- RLS restricts every row to its own requester.
-create table welfare_request (
-  request_id   uuid primary key default gen_random_uuid(),
-  user_id      uuid not null references app_user(user_id) on delete cascade,
-  service_id   uuid not null references welfare_service(service_id) on delete cascade,
-  status       text not null default 'SUBMITTED'
-               check (status in ('SUBMITTED','RECEIVED','ACTIONED','CLOSED')),
-  note         text,
-  created_at   timestamptz not null default now()
-);
-
-create index welfare_request_user_idx on welfare_request (user_id, created_at desc);
+-- welfare_request was defined here with user_id and an own-rows policy.
+-- Replaced 2026-09-28 by an unlinked table — no user column, reached only
+-- through submit_welfare_request / welfare_request_status — to match the
+-- deck's design note: see
+-- supabase/migrations/20260928140000_welfare_unlinked.sql and
+-- docs/WELFARE_REQUESTS.md.
 
 -- ============================================================
 -- SECTION 8 — ROW LEVEL SECURITY
@@ -592,7 +584,6 @@ alter table search_query_log     enable row level security;
 alter table shared_ledger        enable row level security;
 alter table shared_ledger_member enable row level security;
 alter table shared_expense       enable row level security;
-alter table welfare_request      enable row level security;
 alter table retailer             enable row level security;
 alter table product              enable row level security;
 alter table product_price        enable row level security;
@@ -617,8 +608,6 @@ create policy own_savings_goal on savings_goal
 create policy own_search_log on search_query_log
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
-create policy own_welfare_request on welfare_request
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- --- Ownership through a join ---------------------------------
 create policy own_pocket on budget_pocket

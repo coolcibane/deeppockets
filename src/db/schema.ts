@@ -15,7 +15,9 @@
  *   degrades gracefully without it.
  * - `welfare_service`, `welfare_request` — never cached on device, by design
  *   (BR-03). A student's welfare request is the most sensitive row in the
- *   system and a lost phone must not carry it.
+ *   system and a lost phone must not carry it. All the phone keeps is each
+ *   request's code, in the keychain (`lib/welfareCodes.ts`), and the server's
+ *   table has no user column at all (FR10, 2026-09-28).
  * - `shared_ledger*` — inherently multi-user, so there is no single-device
  *   copy that is correct.
  * - `search_query_log` — server-side, and nothing writes it yet.

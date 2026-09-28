@@ -141,7 +141,7 @@ export const preferenceTypeFromWire = wireParser(
   PreferenceType
 );
 
-/** `welfare_request.service_type`. Backend only — see the note on the table. */
+/** `welfare_service.service_type` (FR10). */
 export const WelfareServiceType = {
   foodGarden: 'FOOD_GARDEN',
   mealVoucher: 'MEAL_VOUCHER',
