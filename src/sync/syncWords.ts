@@ -7,14 +7,15 @@
  */
 
 import type { OutboxCounts } from '../db/syncOutbox';
+import { CalendarMonth } from '../domain/rules/calendar';
+import type { ServerOnlyPeriod } from './pull';
 
 export type SyncPhase = 'idle' | 'syncing' | 'offline' | 'signedOut';
 
 /**
- * §7.19's three states, and a fourth the doc does not have: `attention`, for
- * rows the server refused or holds a newer copy of. Drawn from existing parts
- * only — the same pill, the interface set's `triangle-alert` at `glyph-sm` in
- * the pill's own ink, no colour — and flagged in `derived.ts` for a decision.
+ * §7.19's four states. `attention` is anything that will not clear by
+ * waiting: rows the server refused or holds a newer copy of, and a first sync
+ * held because the server has months this phone does not (`pull.ts`).
  */
 export type PillState = 'synced' | 'offline' | 'syncing' | 'attention';
 
@@ -22,6 +23,7 @@ export interface SyncSnapshot {
   readonly phase: SyncPhase;
   readonly lastSyncedAt: Date | null;
   readonly counts: OutboxCounts;
+  readonly serverOnly: readonly ServerOnlyPeriod[];
 }
 
 /** "14:02", the way the pill has always been specified. */
@@ -29,8 +31,16 @@ export function clockTime(date: Date): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-export function pillFor({ phase, lastSyncedAt, counts }: SyncSnapshot): { state: PillState; label: string } {
+/** "September", "September and October", "July, August and September". */
+export function monthsIn(periods: readonly ServerOnlyPeriod[]): string {
+  const names = periods.map(({ periodStart }) => CalendarMonth.monthNames[Number(periodStart.slice(5, 7)) - 1]);
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+export function pillFor({ phase, lastSyncedAt, counts, serverOnly }: SyncSnapshot): { state: PillState; label: string } {
   if (phase === 'syncing') return { state: 'syncing', label: 'Syncing' };
+  // Held: nothing is being sent, and waiting will not change that.
+  if (serverOnly.length > 0) return { state: 'attention', label: 'Server copy found' };
   // Stuck rows outrank everything else: they will not clear by waiting.
   if (counts.conflicts > 0) return { state: 'attention', label: `${counts.conflicts} not synced` };
   const waiting = counts.pending + counts.deletions;
@@ -43,10 +53,13 @@ export function pillFor({ phase, lastSyncedAt, counts }: SyncSnapshot): { state:
 }
 
 /** Settings' sentence under the sync rows: what is true, and what to do about it. */
-export function syncSentence({ phase, lastSyncedAt, counts }: SyncSnapshot): string {
+export function syncSentence({ phase, lastSyncedAt, counts, serverOnly }: SyncSnapshot): string {
   const waiting = counts.pending + counts.deletions;
   const last =
     lastSyncedAt === null ? 'Nothing has reached the server from this phone yet.' : `Last synced at ${clockTime(lastSyncedAt)}.`;
+  if (serverOnly.length > 0) {
+    return `The server already has ${monthsIn(serverOnly)} for this account, and this phone does not — from before it was cleared, or from another phone. Nothing is sent from this phone until you choose, so the two copies cannot mix. Everything still works here.`;
+  }
   if (counts.conflicts > 0) {
     return `${counts.conflicts} ${counts.conflicts === 1 ? 'change was' : 'changes were'} not accepted — either the server has a newer version from another phone, or it refused the change. Everything still works on this phone. ${last}`;
   }

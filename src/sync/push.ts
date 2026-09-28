@@ -88,13 +88,16 @@ export interface ServerVersion {
 }
 
 /**
- * The three things the push asks of a server. The app's is `supabaseBackend`;
- * the tests' is an in-memory fake.
+ * What sync asks of a server: three things for the push, one for bringing the
+ * server's copy back (`pull.ts`). The app's is `supabaseBackend`; the tests'
+ * is an in-memory fake.
  */
 export interface SyncBackend {
   versions(table: SyncedTable, pk: string, ids: readonly string[]): Promise<Map<string, ServerVersion>>;
   upsert(table: SyncedTable, pk: string, rows: readonly ServerRow[]): Promise<void>;
   remove(table: string, pk: string, ids: readonly string[]): Promise<void>;
+  /** Every row of `table` whose `column` is one of `values` — all of them, however many. */
+  rowsWhere(table: SyncedTable, column: string, values: readonly string[]): Promise<ServerRow[]>;
 }
 
 export interface RejectedRow {

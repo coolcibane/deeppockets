@@ -9,9 +9,9 @@ import { Text } from './Text';
 
 export interface SyncPillProps {
   /**
-   * §7.19's three, plus `attention`: rows the server refused or holds a newer
-   * copy of. Not in the doc — assembled from existing parts and flagged in
-   * `derived.ts` (`syncPillAttention`) for a decision.
+   * §7.19's four. `attention` is anything that will not clear by waiting —
+   * rows the server refused or holds a newer copy of, a first sync held for
+   * the server's copy — with `derived.ts`'s `syncPillAttentionGlyph`.
    */
   state: 'synced' | 'offline' | 'syncing' | 'attention';
   /** "Synced 14:02", or the age of cached data when offline. */

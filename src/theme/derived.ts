@@ -101,7 +101,7 @@ export const derived = {
     shopReasonGlyph: note('info', 'The shop reason line’s glyph-sm is unnamed.'),
     syncPillAttentionGlyph: note(
       'triangle-alert',
-      'NEEDS A DECISION (2026-09-28). §7.19 gives the sync pill three states — synced, offline, syncing — and none for rows the server refused or holds a newer copy of, which the push can produce and must not hide under "Synced". Filled from existing parts only: the same pill, the interface set’s triangle-alert (§7.11’s alert glyph) at glyph-sm, in the pill’s own ink — no health colour, because the pill is not a pocket and the words carry it ("2 not synced"). Tapping the pill opens Settings, where the student resolves it.',
+      'DECIDED 2026-09-28 (was §9 question 6): the sync pill’s attention state, now specified in §7.19. For anything that will not clear by waiting — rows the server refused or holds a newer copy of ("2 not synced"), and a first sync held because the server has months this phone does not ("Server copy found", §7.24). From existing parts only: the same pill, the interface set’s triangle-alert (§7.11’s alert glyph) at glyph-sm, in the pill’s own ink — no health colour, because the pill is not a pocket and the words carry it. Tapping the pill opens Settings, where the student resolves it.',
     ),
     shopResultLimit: note(20, 'NEW NUMBER: §7 gives no list any length. Twenty, because a Shop result list is ranked by unit price and everything past the top is what the ranking already judged the worse buy — a student scrolling to row forty is reading answers the app put there last on purpose. Bounded too: the list renders into one ScrollView on an entry-level Android.'),
     swipeWord: note('meta', 'Type step for the word on the swipe panel (weight 600).'),

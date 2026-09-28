@@ -373,8 +373,8 @@ export function createTemplateIn(
  *
  * This is how the empty states and onboarding are reached again on a handset.
  * It was `clearDemoData` in `devSeed.ts` and is not a development affordance:
- * there is no server copy of any of this (NFR3), so it is the only way a
- * student can start over, and Settings will want it under its own words.
+ * it is Profile's *Clear this phone*. Local only — the server's copy is never
+ * touched from here (see `sync/pull.ts` for what the next sync does about it).
  */
 export function clearLocalData(db: Database, userId: string): void {
   db.transaction((tx) => {

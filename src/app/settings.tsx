@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/lib/auth';
 import { runServerCheck, type ServerCheck } from '@/sync/serverCheck';
 import { useSync } from '@/sync/SyncProvider';
-import { pillFor, syncSentence } from '@/sync/syncWords';
+import { monthsIn, pillFor, syncSentence } from '@/sync/syncWords';
 import type { SyncedTable } from '@/db/syncOutbox';
 import { getBuildInfo, toClipboardReport } from '@/lib/buildInfo';
 import { useGoBack } from '@/lib/navigation';
@@ -27,7 +27,7 @@ import {
   checkSupabaseReachable,
   type SupabaseReachability,
 } from '@/lib/supabase';
-import { Button, RowFrame, ScreenShell, Text, useTheme } from '@/theme';
+import { BottomSheetHost, Button, RowFrame, ScreenShell, Text, useTheme } from '@/theme';
 
 /** The feedback form testers file bugs through. */
 const FEEDBACK_FORM_URL = 'https://tally.so/r/kdorrJ';
@@ -146,6 +146,10 @@ export default function SettingsScreen() {
 
   const [testErrorSent, setTestErrorSent] = useState(false);
 
+  const sync = useSync();
+  const [confirmingBringBack, setConfirmingBringBack] = useState(false);
+  const unsent = sync.counts.pending + sync.counts.deletions;
+
   const supabaseLine =
     supabaseStatus === 'checking'
       ? 'checking…'
@@ -154,85 +158,116 @@ export default function SettingsScreen() {
         : `unreachable — ${supabaseStatus.detail}`;
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <ScreenShell title="Settings" onBack={goBack}>
+    <BottomSheetHost
+      open={confirmingBringBack}
+      onDismiss={() => setConfirmingBringBack(false)}
+      title="Bring back the server’s copy?"
+      subLine={`${monthsIn(sync.serverOnly)}, from the server`}
+      content={
         <Text variant="meta" color={theme.color.inkMute}>
-          Tap any value to copy it. When reporting a bug, paste the build block
-          into the feedback form so we know which publish you were on.
+          {`What is on this phone is replaced with this account as the server has it — its months, pockets, spends, goals and lists.${
+            unsent > 0
+              ? ` The ${unsent} ${unsent === 1 ? 'change' : 'changes'} made on this phone and not yet sent go with it.`
+              : ''
+          } Your PIN stays the one you chose on this phone. Nothing on the server changes.`}
         </Text>
-
-        <Group title="Build">
-          <CopyableRow label="App version" value={build.appVersion} />
-          <CopyableRow
-            label="Update ID"
-            value={build.updateId ?? 'none — local dev bundle'}
-            copyValue={build.updateId ?? 'none'}
-          />
-          <CopyableRow label="Branch" value={build.branch ?? 'n/a'} />
-          <CopyableRow label="Runtime version" value={build.runtimeVersion ?? 'n/a'} />
-          <CopyableRow label="Published" value={build.publishedAt?.toISOString() ?? 'n/a'} />
-          {build.commitSha !== null && <CopyableRow label="Commit" value={build.commitSha} />}
-        </Group>
-
-        <Group title="Device">
-          <CopyableRow label="Device" value={build.device} />
-          <CopyableRow label="OS" value={build.os} />
-          <CopyableRow
-            label="Running in"
-            value={build.hostVersion === null ? build.runtime : `${build.runtime} ${build.hostVersion}`}
-          />
-        </Group>
-
-        <Group title="Backend">
-          <InfoRow label="Supabase" value={supabaseLine} onPress={checkBackend} />
-          <CopyableRow label="Signed in as" value={session?.user.email ?? 'not signed in'} />
-          <Text variant="meta" color={theme.color.inkMute}>
-            Tap the Supabase row to re-check.
-          </Text>
-        </Group>
-
-        <SyncGroup />
-
-        <View style={{ rowGap: theme.spacing.space2 }}>
+      }
+      actions={
+        <>
+          <Button size="lg" tier="secondary" label="Not now" onPress={() => setConfirmingBringBack(false)} />
           <Button
-            label="Copy build info"
-            onPress={async () => {
-              await Clipboard.setStringAsync(toClipboardReport(build));
-            }}
-          />
-          {/*
-            `openURL` rather than the in-app browser: the form is the one place
-            a tester should be able to leave the app for, and an in-app sheet
-            makes attaching a screenshot harder.
-          */}
-          <Button tier="secondary" label="Report a bug" onPress={() => void openURL(FEEDBACK_FORM_URL)} />
-        </View>
-
-        <Group title="Diagnostics">
-          <Text variant="meta" color={theme.color.inkMute}>
-            {isSentryEnabled
-              ? 'Error reporting is on. Native crashes are not captured in Expo Go; JavaScript errors are.'
-              : 'Error reporting is off — no DSN configured for this build.'}
-          </Text>
-          <InfoRow
-            label="Measure performance"
-            value="Cold start, saving, search"
-            onPress={() => router.push('/benchmarks')}
-          />
-          <InfoRow
-            label="Send test error"
-            value={testErrorSent ? 'Sent' : 'Tap to send'}
-            disabled={!isSentryEnabled}
+            size="lg"
+            tier="quiet"
+            critical
+            label="Bring it back"
             onPress={() => {
-              sendTestError();
-              setTestErrorSent(true);
+              setConfirmingBringBack(false);
+              void sync.bringBack();
             }}
           />
-        </Group>
+        </>
+      }
+    >
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
+        <ScreenShell title="Settings" onBack={goBack}>
+          <Text variant="meta" color={theme.color.inkMute}>
+            Tap any value to copy it. When reporting a bug, paste the build block
+            into the feedback form so we know which publish you were on.
+          </Text>
 
-        <Button tier="quiet" label="Sign out" onPress={signOut} />
-      </ScreenShell>
-    </SafeAreaView>
+          <Group title="Build">
+            <CopyableRow label="App version" value={build.appVersion} />
+            <CopyableRow
+              label="Update ID"
+              value={build.updateId ?? 'none — local dev bundle'}
+              copyValue={build.updateId ?? 'none'}
+            />
+            <CopyableRow label="Branch" value={build.branch ?? 'n/a'} />
+            <CopyableRow label="Runtime version" value={build.runtimeVersion ?? 'n/a'} />
+            <CopyableRow label="Published" value={build.publishedAt?.toISOString() ?? 'n/a'} />
+            {build.commitSha !== null && <CopyableRow label="Commit" value={build.commitSha} />}
+          </Group>
+
+          <Group title="Device">
+            <CopyableRow label="Device" value={build.device} />
+            <CopyableRow label="OS" value={build.os} />
+            <CopyableRow
+              label="Running in"
+              value={build.hostVersion === null ? build.runtime : `${build.runtime} ${build.hostVersion}`}
+            />
+          </Group>
+
+          <Group title="Backend">
+            <InfoRow label="Supabase" value={supabaseLine} onPress={checkBackend} />
+            <CopyableRow label="Signed in as" value={session?.user.email ?? 'not signed in'} />
+            <Text variant="meta" color={theme.color.inkMute}>
+              Tap the Supabase row to re-check.
+            </Text>
+          </Group>
+
+          <SyncGroup onBringBack={() => setConfirmingBringBack(true)} />
+
+          <View style={{ rowGap: theme.spacing.space2 }}>
+            <Button
+              label="Copy build info"
+              onPress={async () => {
+                await Clipboard.setStringAsync(toClipboardReport(build));
+              }}
+            />
+            {/*
+              `openURL` rather than the in-app browser: the form is the one place
+              a tester should be able to leave the app for, and an in-app sheet
+              makes attaching a screenshot harder.
+            */}
+            <Button tier="secondary" label="Report a bug" onPress={() => void openURL(FEEDBACK_FORM_URL)} />
+          </View>
+
+          <Group title="Diagnostics">
+            <Text variant="meta" color={theme.color.inkMute}>
+              {isSentryEnabled
+                ? 'Error reporting is on. Native crashes are not captured in Expo Go; JavaScript errors are.'
+                : 'Error reporting is off — no DSN configured for this build.'}
+            </Text>
+            <InfoRow
+              label="Measure performance"
+              value="Cold start, saving, search"
+              onPress={() => router.push('/benchmarks')}
+            />
+            <InfoRow
+              label="Send test error"
+              value={testErrorSent ? 'Sent' : 'Tap to send'}
+              disabled={!isSentryEnabled}
+              onPress={() => {
+                sendTestError();
+                setTestErrorSent(true);
+              }}
+            />
+          </Group>
+
+          <Button tier="quiet" label="Sign out" onPress={signOut} />
+        </ScreenShell>
+      </SafeAreaView>
+    </BottomSheetHost>
   );
 }
 
@@ -250,15 +285,18 @@ const ROW_KIND: Record<SyncedTable, string> = {
 };
 
 /**
- * The push, in full: what the header pill says, what it cannot fit, and the
- * two things a student can do about it.
+ * The push, in full: what the header pill says, what it cannot fit, and what
+ * a student can do about it — keep this phone's versions over a conflict, or,
+ * on a first sync held because the server has months this phone does not,
+ * bring the server's copy back (confirmed in a sheet first: it replaces what
+ * is on the phone).
  *
  * The server check is row-level security shown from inside the app. It asks
  * the server, with this account's own session, how many accounts it can see,
  * and tries to write into an account that is not this one — see
  * `sync/serverCheck.ts` for why that write can never land anywhere.
  */
-function SyncGroup() {
+function SyncGroup({ onBringBack }: { onBringBack: () => void }) {
   const theme = useTheme();
   const sync = useSync();
   const pill = pillFor(sync);
@@ -300,6 +338,14 @@ function SyncGroup() {
         <Text variant="meta" color={theme.color.inkMute}>
           {`The last attempt stopped: ${sync.failure}`}
         </Text>
+      ) : null}
+      {sync.serverOnly.length > 0 ? (
+        <>
+          <Button tier="secondary" label="Bring back the server’s copy" onPress={onBringBack} />
+          <Text variant="meta" color={theme.color.inkMute}>
+            Replaces what is on this phone. Nothing on the server changes.
+          </Text>
+        </>
       ) : null}
       {sync.counts.conflicts > 0 ? (
         <>

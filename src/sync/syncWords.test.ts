@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { clockTime, pillFor, syncSentence, type SyncSnapshot } from './syncWords';
+import { clockTime, monthsIn, pillFor, syncSentence, type SyncSnapshot } from './syncWords';
 
 const at = new Date(2026, 8, 28, 14, 2);
 const clean = { pending: 0, conflicts: 0, deletions: 0 };
@@ -8,8 +8,12 @@ const snap = (over: Partial<SyncSnapshot>): SyncSnapshot => ({
   phase: 'idle',
   lastSyncedAt: at,
   counts: clean,
+  serverOnly: [],
   ...over,
 });
+
+const september = { allowanceId: 'a-sep', periodStart: '2026-09-04' };
+const october = { allowanceId: 'a-oct', periodStart: '2026-10-02' };
 
 describe('clockTime', () => {
   it('is two-digit hours and minutes', () => {
@@ -60,5 +64,31 @@ describe('syncSentence', () => {
 
   it('says so when nothing has ever been sent', () => {
     expect(syncSentence(snap({ lastSyncedAt: null }))).toContain('Nothing has reached the server');
+  });
+});
+
+describe('a first sync held for the server copy', () => {
+  it('names the months', () => {
+    expect(monthsIn([september])).toBe('September');
+    expect(monthsIn([september, october])).toBe('September and October');
+    expect(monthsIn([{ allowanceId: 'a-aug', periodStart: '2026-08-07' }, september, october])).toBe(
+      'August, September and October'
+    );
+  });
+
+  it('needs attention, over offline and over rows waiting — it will not clear by waiting', () => {
+    const held = snap({ serverOnly: [september], counts: { ...clean, pending: 12 } });
+    expect(pillFor(held)).toEqual({ state: 'attention', label: 'Server copy found' });
+    expect(pillFor({ ...held, phase: 'offline' }).state).toBe('attention');
+  });
+
+  it('still turns while the check or the bring-back is running', () => {
+    expect(pillFor(snap({ serverOnly: [september], phase: 'syncing' })).state).toBe('syncing');
+  });
+
+  it('says what the server has and that nothing is sent until the student chooses', () => {
+    const sentence = syncSentence(snap({ serverOnly: [september], lastSyncedAt: null }));
+    expect(sentence).toContain('September');
+    expect(sentence).toContain('Nothing is sent from this phone until you choose');
   });
 });

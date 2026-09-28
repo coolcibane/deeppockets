@@ -18,9 +18,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import type { ServerRow, SyncedTable } from '../db/syncOutbox';
+import { PRIMARY_KEY, type ServerRow, type SyncedTable } from '../db/syncOutbox';
 import {
   OfflineError,
+  PUSH_BATCH,
   RejectedError,
   SignedOutError,
   type ServerVersion,
@@ -33,6 +34,13 @@ import {
  * the OS gave up, which on some handsets is minutes.
  */
 export const PUSH_TIMEOUT_MS = 15_000;
+
+/**
+ * Rows per page when reading a table back. PostgREST stops at a server-set
+ * maximum (Supabase's default is 1 000) without saying it stopped, so a read
+ * pages until a short page says there is no more.
+ */
+export const PULL_PAGE = 500;
 
 interface PostgrestFailure {
   readonly message: string;
@@ -82,6 +90,32 @@ export function supabaseBackend(client: SupabaseClient): SyncBackend {
       );
       const failed = failure(error, status);
       if (failed !== null) throw failed;
+    },
+
+    async rowsWhere(table: SyncedTable, column: string, values: readonly string[]) {
+      const out: ServerRow[] = [];
+      // Chunked like the push: every value goes in the URL.
+      for (let i = 0; i < values.length; i += PUSH_BATCH) {
+        const chunk = values.slice(i, i + PUSH_BATCH);
+        for (let from = 0; ; from += PULL_PAGE) {
+          const { data, error, status } = await withTimeout((signal) =>
+            client
+              .from(table)
+              .select('*')
+              .in(column, chunk)
+              // By the primary key, so pages cannot overlap or skip a row.
+              .order(PRIMARY_KEY[table])
+              .range(from, from + PULL_PAGE - 1)
+              .abortSignal(signal)
+          );
+          const failed = failure(error, status);
+          if (failed !== null) throw failed;
+          const page = (data ?? []) as unknown as ServerRow[];
+          out.push(...page);
+          if (page.length < PULL_PAGE) break;
+        }
+      }
+      return out;
     },
 
     async remove(table: string, pk: string, ids: readonly string[]) {

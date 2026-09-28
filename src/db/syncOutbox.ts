@@ -471,3 +471,261 @@ export function clearDeletions(tx: Transactor, table: DeletableTable, rowIds: re
     .where(and(eq(syncDeletion.tableName, table), inArray(syncDeletion.rowId, [...rowIds])))
     .run();
 }
+
+// ─── The server's copy, brought back ────────────────────────────────────────
+
+/** This student's allowances on the phone, by id: what the server's are compared against. */
+export function localAllowanceIds(tx: Readable, userId: string): Set<string> {
+  return new Set(
+    tx.select({ id: allowance.allowanceId })
+      .from(allowance)
+      .where(eq(allowance.userId, userId))
+      .all()
+      .map((row) => row.id)
+  );
+}
+
+/** Every row the server holds for one student, table by table, as PostgREST returned it. */
+export type ServerCopy = ReadonlyMap<SyncedTable, readonly ServerRow[]>;
+
+type Value = ServerRow[string] | undefined;
+
+const text = (value: Value): string => String(value);
+const textOrNull = (value: Value): string | null =>
+  value === null || value === undefined ? null : String(value);
+const num = (value: Value): number => Number(value);
+const numberOrNull = (value: Value): number | null =>
+  value === null || value === undefined ? null : Number(value);
+const flag = (value: Value): boolean => value === true || value === 'true';
+const instantOrNull = (value: Value): number | null =>
+  value === null || value === undefined ? null : Date.parse(String(value));
+const instant = (value: Value, fallback: number): number => instantOrNull(value) ?? fallback;
+
+/**
+ * Replaces this student's rows on the phone with the server's copy of them.
+ *
+ * What *Bring back the server's copy* does, on a phone that was cleared (or is
+ * new) and has since set up a month of its own. The two cannot be merged — the
+ * server allows one allowance per student per month, and the phone's fresh
+ * month has a new id for a month the server already has — so this is a
+ * replacement, and the student is told so before it runs.
+ *
+ * One transaction. The student's `app_user` row is deleted, which cascades to
+ * everything they own on the phone, exactly as *Clear this phone* does; then
+ * the server's rows go in, parents first, each marked SYNCED with the server's
+ * own `updated_at`, so none of them is pushed straight back.
+ *
+ * What the server never had comes from the phone or from the rule the phone
+ * writes it by:
+ *
+ * - `pin_hash` and `biometric_enabled` stay as this phone has them: the PIN
+ *   the student chose here is still their PIN.
+ * - `disbursed_on` is the period's start, as every allowance written on the
+ *   phone has it.
+ * - `was_user_override` is false: whether a close was moved by hand is not on
+ *   the server.
+ * - A spend's `product_id` and `retailer_id` are null: they were never sent
+ *   (see the top of this file), so what was bought where does not come back.
+ * - `spent_amount` is summed from the spends, voided ones as zero — the rule
+ *   `recomputeSpentAmount` writes by, applied here without marking the pocket
+ *   pending.
+ *
+ * Deletes this phone was waiting to send are dropped with the rows they
+ * belonged to.
+ */
+export function replaceWithServerCopy(tx: Transactor, userId: string, copy: ServerCopy): void {
+  const rows = (table: SyncedTable) => copy.get(table) ?? [];
+  const now = Date.now();
+
+  const serverUser = rows('app_user').find((row) => row.user_id === userId);
+  if (serverUser === undefined) {
+    throw new Error('The server has no account row for this student, so there is nothing to bring back.');
+  }
+  // Only ever offered because the server has a month this phone lacks. A copy
+  // with none is a read that went wrong — a policy that hid the rows — and
+  // replacing the phone with it would replace a month with nothing.
+  if (rows('allowance').length === 0) {
+    throw new Error('The server returned no months for this account, so this phone was left as it is.');
+  }
+  const phoneUser = tx.select().from(appUser).where(eq(appUser.userId, userId)).get();
+  if (phoneUser === undefined) {
+    throw new Error('This phone has no student to keep the PIN of.');
+  }
+
+  tx.delete(appUser).where(eq(appUser.userId, userId)).run();
+  tx.delete(syncDeletion).where(eq(syncDeletion.userId, userId)).run();
+
+  const synced = SyncStatus.synced;
+  const createdAt = (row: ServerRow) => instant(row.created_at, now);
+  const updatedAt = (row: ServerRow) => instant(row.updated_at, createdAt(row));
+
+  tx.insert(appUser)
+    .values({
+      userId,
+      displayName: text(serverUser.display_name),
+      pinHash: phoneUser.pinHash,
+      biometricEnabled: phoneUser.biometricEnabled,
+      onboardedAt: instantOrNull(serverUser.onboarded_at),
+      createdAt: createdAt(serverUser),
+      updatedAt: updatedAt(serverUser),
+      syncStatus: synced,
+    })
+    .run();
+
+  for (const row of rows('user_pocket_template')) {
+    tx.insert(userPocketTemplate)
+      .values({
+        templateId: text(row.template_id),
+        userId,
+        name: text(row.name),
+        isEssential: flag(row.is_essential),
+        colourIndex: num(row.colour_index),
+        iconKey: text(row.icon_key),
+        displayOrder: num(row.display_order),
+        rolloverPolicy: text(row.rollover_policy),
+        isActive: flag(row.is_active),
+        createdAt: createdAt(row),
+        updatedAt: updatedAt(row),
+        syncStatus: synced,
+      })
+      .run();
+  }
+
+  for (const row of rows('allowance')) {
+    tx.insert(allowance)
+      .values({
+        allowanceId: text(row.allowance_id),
+        userId,
+        amountCents: num(row.amount_cents),
+        periodStart: text(row.period_start),
+        periodEnd: text(row.period_end),
+        payoutStatus: text(row.payout_status),
+        source: text(row.source),
+        isClosed: flag(row.is_closed),
+        closedAt: instantOrNull(row.closed_at),
+        disbursedOn: text(row.period_start),
+        createdAt: createdAt(row),
+        updatedAt: updatedAt(row),
+        syncStatus: synced,
+      })
+      .run();
+  }
+
+  for (const row of rows('savings_goal')) {
+    tx.insert(savingsGoal)
+      .values({
+        goalId: text(row.goal_id),
+        userId,
+        name: text(row.name),
+        targetAmount: num(row.target_amount),
+        savedAmount: num(row.saved_amount),
+        isDefaultSweep: flag(row.is_default_sweep),
+        isSystem: flag(row.is_system),
+        targetDate: textOrNull(row.target_date),
+        achievedAt: instantOrNull(row.achieved_at),
+        createdAt: createdAt(row),
+        updatedAt: updatedAt(row),
+        syncStatus: synced,
+      })
+      .run();
+  }
+
+  const spent = new Map<string, number>();
+  for (const row of rows('transaction_record')) {
+    if (row.voided_at !== null && row.voided_at !== undefined) continue;
+    const pocketId = text(row.pocket_id);
+    spent.set(pocketId, (spent.get(pocketId) ?? 0) + num(row.amount_cents));
+  }
+
+  for (const row of rows('budget_pocket')) {
+    const pocketId = text(row.pocket_id);
+    tx.insert(budgetPocket)
+      .values({
+        pocketId,
+        allowanceId: text(row.allowance_id),
+        templateId: text(row.template_id),
+        allocatedAmount: num(row.allocated_amount),
+        carriedInAmount: num(row.carried_in_amount),
+        spentAmount: spent.get(pocketId) ?? 0,
+        createdAt: createdAt(row),
+        updatedAt: updatedAt(row),
+        syncStatus: synced,
+      })
+      .run();
+  }
+
+  for (const row of rows('transaction_record')) {
+    tx.insert(transactionRecord)
+      .values({
+        transactionId: text(row.transaction_id),
+        pocketId: text(row.pocket_id),
+        productId: null,
+        retailerId: null,
+        amountCents: num(row.amount_cents),
+        description: textOrNull(row.description),
+        occurredAt: instant(row.occurred_at, createdAt(row)),
+        entryMethod: text(row.entry_method),
+        ocrConfidence: numberOrNull(row.ocr_confidence),
+        wasOverride: flag(row.was_override),
+        overrideReason: textOrNull(row.override_reason),
+        voidedAt: instantOrNull(row.voided_at),
+        createdAt: createdAt(row),
+        updatedAt: updatedAt(row),
+        syncStatus: synced,
+      })
+      .run();
+  }
+
+  for (const row of rows('pocket_rollover')) {
+    const closedAt = instant(row.closed_at, now);
+    tx.insert(pocketRollover)
+      .values({
+        rolloverId: text(row.rollover_id),
+        fromPocketId: text(row.from_pocket_id),
+        toPocketId: textOrNull(row.to_pocket_id),
+        toGoalId: textOrNull(row.to_goal_id),
+        amountCents: num(row.amount_cents),
+        actionTaken: text(row.action_taken),
+        closedAt,
+        wasUserOverride: false,
+        updatedAt: instant(row.updated_at, closedAt),
+        syncStatus: synced,
+      })
+      .run();
+  }
+
+  for (const row of rows('shopping_list')) {
+    tx.insert(shoppingList)
+      .values({
+        listId: text(row.list_id),
+        userId,
+        templateId: text(row.template_id),
+        name: text(row.name),
+        loggedTransactionId: textOrNull(row.logged_transaction_id),
+        loggedAt: instantOrNull(row.logged_at),
+        createdAt: createdAt(row),
+        updatedAt: updatedAt(row),
+        syncStatus: synced,
+      })
+      .run();
+  }
+
+  for (const row of rows('shopping_list_item')) {
+    tx.insert(shoppingListItem)
+      .values({
+        itemId: text(row.item_id),
+        listId: text(row.list_id),
+        productId: textOrNull(row.product_id),
+        retailerId: textOrNull(row.retailer_id),
+        name: text(row.name),
+        quantity: num(row.quantity),
+        priceCents: numberOrNull(row.price_cents),
+        checkedAt: instantOrNull(row.checked_at),
+        position: num(row.position),
+        createdAt: createdAt(row),
+        updatedAt: updatedAt(row),
+        syncStatus: synced,
+      })
+      .run();
+  }
+}

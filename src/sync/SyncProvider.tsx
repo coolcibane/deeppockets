@@ -14,6 +14,13 @@
  * lost: the running push is asked to go round once more when it finishes, so
  * a write made during a push is sent without waiting for the next screen.
  *
+ * # The first sync on a phone
+ *
+ * Until a sync for this account has completed on this phone — after *Clear
+ * this phone*, or on a new phone — each sync asks the server first, and holds
+ * the push if the server has months this phone does not. `pull.ts` has why;
+ * Settings offers to bring the server's copy back.
+ *
  * # Offline changes nothing but the pill
  *
  * The push is never awaited by a screen. A failure to reach the server leaves
@@ -22,7 +29,6 @@
  */
 
 import { usePathname } from 'expo-router';
-import Storage from 'expo-sqlite/kv-store';
 import {
   createContext,
   useCallback,
@@ -35,11 +41,14 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 
+import { useBudgetReload } from '@/components/onboarding/BudgetGate';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { keepPhoneVersions, outboxCounts, type OutboxCounts } from '@/db/syncOutbox';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
-import { OfflineError, SignedOutError, pushOutbox, type RejectedRow } from './push';
+import { readLastSync, writeLastSync } from './lastSync';
+import { bringBackServerCopy, syncAccount, type ServerOnlyPeriod } from './pull';
+import { OfflineError, SignedOutError, type RejectedRow } from './push';
 import { supabaseBackend } from './supabaseBackend';
 import type { SyncPhase } from './syncWords';
 
@@ -51,32 +60,29 @@ export interface SyncState {
   readonly rejected: readonly RejectedRow[];
   /** A push that failed for a reason that is neither the connection nor the session. */
   readonly failure: string | null;
+  /**
+   * Months the server has for this account and this phone does not, found on
+   * the first sync on this phone (`pull.ts`). While there are any, nothing is
+   * pushed.
+   */
+  readonly serverOnly: readonly ServerOnlyPeriod[];
   readonly syncNow: () => void;
   /** The student's answer to a conflict: this phone's version wins. */
   readonly keepPhoneVersions: () => void;
+  /** The student's answer to `serverOnly`: the server's copy replaces the phone's. */
+  readonly bringBack: () => Promise<void>;
 }
 
 const SyncContext = createContext<SyncState | null>(null);
 
 const EMPTY: OutboxCounts = { pending: 0, conflicts: 0, deletions: 0 };
 
-/** Kept on the phone, so "Synced 14:02" survives the app being closed. */
-const lastSyncKey = (userId: string) => `deep-pockets.last-sync.${userId}`;
-
-function readLastSync(userId: string): Date | null {
-  try {
-    const value = Storage.getItemSync(lastSyncKey(userId));
-    return value === null ? null : new Date(Number(value));
-  } catch {
-    return null;
-  }
-}
-
 export function SyncProvider({ children }: { children: ReactNode }) {
   const database = useDatabase();
   const { session } = useAuth();
   const userId = session?.user.id;
   const pathname = usePathname();
+  const reloadBudget = useBudgetReload();
 
   const backend = useMemo(() => supabaseBackend(supabase), []);
   const [phase, setPhase] = useState<SyncPhase>('idle');
@@ -86,8 +92,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [counts, setCounts] = useState<OutboxCounts>(EMPTY);
   const [rejected, setRejected] = useState<readonly RejectedRow[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
+  const [serverOnly, setServerOnly] = useState<readonly ServerOnlyPeriod[]>([]);
 
-  const running = useRef(false);
+  // The run in flight, sync or bring-back; one at a time.
+  const running = useRef<Promise<void> | null>(null);
   const again = useRef(false);
 
   const recount = useCallback(() => {
@@ -102,25 +110,30 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   const sync = useCallback(async () => {
     if (userId === undefined) return;
-    if (running.current) {
+    if (running.current !== null) {
       again.current = true;
       return;
     }
-    running.current = true;
-    try {
+    const run = (async () => {
       do {
         again.current = false;
         setPhase('syncing');
         try {
-          const result = await pushOutbox(database, backend, userId);
-          const now = new Date();
-          setRejected(result.rejected);
+          const outcome = await syncAccount(database, backend, userId, {
+            // Read each time, not from state: it is the kv-store that
+            // *Clear this phone* forgets.
+            firstOnThisPhone: readLastSync(userId) === null,
+          });
           setFailure(null);
-          setLastSyncedAt(now);
-          try {
-            Storage.setItemSync(lastSyncKey(userId), String(now.getTime()));
-          } catch {
-            // The time is a courtesy; failing to keep it loses nothing.
+          if (outcome.kind === 'held') {
+            // Nothing was sent, so nothing is synced; the pill says why.
+            setServerOnly(outcome.serverOnly);
+          } else {
+            const now = new Date();
+            setServerOnly([]);
+            setRejected(outcome.result.rejected);
+            setLastSyncedAt(now);
+            writeLastSync(userId, now);
           }
           setPhase('idle');
         } catch (error) {
@@ -137,10 +150,51 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         }
         recount();
       } while (again.current);
+    })();
+    running.current = run;
+    try {
+      await run;
     } finally {
-      running.current = false;
+      running.current = null;
     }
   }, [backend, database, recount, userId]);
+
+  const bringBack = useCallback(async () => {
+    if (userId === undefined) return;
+    // After whatever is running: a push half-way through would be reading
+    // the rows this is about to replace.
+    while (running.current !== null) await running.current;
+    const run = (async () => {
+      setPhase('syncing');
+      try {
+        await bringBackServerCopy(database, backend, userId);
+        setServerOnly([]);
+        setRejected([]);
+        setFailure(null);
+        setPhase('idle');
+        // The gate's answer came from the rows just replaced.
+        reloadBudget();
+      } catch (error) {
+        // Read before written: whatever stopped it, the phone is unchanged.
+        if (error instanceof OfflineError) setPhase('offline');
+        else if (error instanceof SignedOutError) setPhase('signedOut');
+        else {
+          setPhase('idle');
+          setFailure(error instanceof Error ? error.message : String(error));
+        }
+      }
+      recount();
+    })();
+    running.current = run;
+    try {
+      await run;
+    } finally {
+      running.current = null;
+    }
+    // The first sync after it: the server now has nothing the phone lacks,
+    // so it pushes, completes, and the check is not asked again.
+    void sync();
+  }, [backend, database, recount, reloadBudget, sync, userId]);
 
   // Opening the app, and every screen change after it.
   useEffect(() => {
@@ -162,6 +216,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       counts,
       rejected,
       failure,
+      serverOnly,
       syncNow: () => void sync(),
       keepPhoneVersions: () => {
         if (userId === undefined) return;
@@ -169,8 +224,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         setRejected([]);
         void sync();
       },
+      bringBack,
     }),
-    [counts, database, failure, lastSyncedAt, phase, rejected, sync, userId]
+    [bringBack, counts, database, failure, lastSyncedAt, phase, rejected, serverOnly, sync, userId]
   );
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;

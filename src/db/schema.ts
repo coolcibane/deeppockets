@@ -671,7 +671,7 @@ export const shoppingListItem = sqliteTable(
  * should hear about — a list, a list line, a goal — writes one of these in the
  * same transaction, and the push sends the DELETE and removes it.
  *
- * Not written by "Clear all local data": that is this phone starting over,
+ * Not written by "Clear this phone": that is this phone starting over,
  * and says nothing about what the account should keep.
  */
 export const syncDeletion = sqliteTable(

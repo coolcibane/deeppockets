@@ -37,6 +37,8 @@ import type { ThemePreference } from '@/lib/devicePreferences';
 import { useAuth } from '@/lib/auth';
 import { avatarUri, chooseAvatar, removeAvatar } from '@/lib/avatar';
 import { biometricAvailable, confirmWithBiometric } from '@/lib/biometrics';
+import { forgetLastSync } from '@/sync/lastSync';
+import { useSync } from '@/sync/SyncProvider';
 import {
   Avatar,
   Button,
@@ -392,12 +394,19 @@ function UnlockRows({
 }
 
 /**
- * Starting over.
+ * *Clear this phone* — starting over on this phone, and only on it.
  *
- * Not a development affordance, which is why it is outside `__DEV__`: there is
- * no server copy of any of this (NFR3), so deleting the local data is the only
- * way a student can start again — and it is how the empty states and
- * onboarding are reached on a handset for a demo. The photo goes with it.
+ * Not a development affordance, which is why it is outside `__DEV__`: it is
+ * how a student starts again, and how the empty states and onboarding are
+ * reached on a handset for a demo. The photo goes with it.
+ *
+ * It never touches the server. A client action that deleted the server's
+ * copy is how a tester loses their account by accident, so the server's copy
+ * stays, and the helper line says so. Forgetting this phone's last sync is
+ * what makes the next sync the first on this phone again, which asks the
+ * server before pushing and offers the server's months back rather than
+ * pushing a second copy of one (`sync/pull.ts`). What this phone had not yet
+ * sent is lost, and the helper line says how much.
  *
  * One delete, cascading from `app_user`. `useBudgetReload` is what makes the
  * gate look again afterwards: without it this screen would be left sitting
@@ -408,8 +417,10 @@ function StartOverRow() {
   const database = useDatabase();
   const { session } = useAuth();
   const reloadBudget = useBudgetReload();
+  const { counts } = useSync();
   const [note, setNote] = useState<string | null>(null);
   const userId = session?.user.id;
+  const unsent = counts.pending + counts.deletions;
 
   const clear = () => {
     if (userId === undefined) {
@@ -419,6 +430,7 @@ function StartOverRow() {
     try {
       clearLocalData(database, userId);
       removeAvatar(userId);
+      forgetLastSync(userId);
       // Sends the student back through onboarding, rather than to a Home whose
       // pockets have just been deleted underneath it.
       reloadBudget();
@@ -429,7 +441,14 @@ function StartOverRow() {
 
   return (
     <>
-      <SettingRow label="Clear all local data" value="Start over from onboarding" onPress={clear} />
+      <SettingRow label="Clear this phone" value="Start over from onboarding" onPress={clear} />
+      <Text variant="meta" color={theme.color.inkMute}>
+        {`Your account’s copy on the server stays; only this phone is cleared.${
+          unsent > 0
+            ? ` ${unsent} ${unsent === 1 ? 'change' : 'changes'} not yet sent from this phone would be lost.`
+            : ''
+        }`}
+      </Text>
       {note !== null ? (
         <Text variant="meta" color={theme.color.subLine}>
           {note}
