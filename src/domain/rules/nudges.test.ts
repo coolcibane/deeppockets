@@ -17,13 +17,23 @@ const calm = [
 const inputs = (over: Partial<NudgeInputs> = {}): NudgeInputs => ({
   pockets: calm,
   period,
-  dailyBudget: Money.rands(60),
   daysRemaining: 14,
-  lastWeek: [],
+  spentByDay: [],
   goalName: 'Laptop',
   dismissed: new Set(),
   ...over,
 });
+
+/**
+ * A fifteen-day month, 5 to 19 September, with R700 in one pocket: on its
+ * first day there are fourteen days to payday, so the daily amount is
+ * R50,00 — figures a person can check by hand. Seven days in, "today" is
+ * the 12th, with seven days left.
+ */
+const shortMonth = new AllowancePeriod(new Date(2025, 8, 5), new Date(2025, 8, 19));
+const R700 = [PocketBuilder.named('Everything').allocatedRands(700).spentRands(70).build()];
+const week = (inputsOver: Partial<NudgeInputs>) =>
+  nudgeFor(inputs({ pockets: R700, period: shortMonth, daysRemaining: 7, ...inputsOver }));
 
 describe('FR13 nudges', () => {
   it('say nothing about a month with nothing worth saying', () => {
@@ -36,27 +46,49 @@ describe('FR13 nudges', () => {
 
     expect(nudge?.kind).toBe(NudgeKind.aheadOfMonth);
     expect(nudge?.title).toBe('Takeaways is ahead of the month');
-    expect(nudge?.message).toBe(
-      'R45,00 left with 18 days to go. A small move from a pocket with room now is easier than finding it later.'
-    );
+    expect(nudge?.message).toBe('R45,00 left with 18 days to go. You can move money between pockets any time.');
     expect(nudge?.action).toBe('adjustSplit');
     // Past the middle of the month, a low pocket is ordinary.
     expect(nudgeFor(inputs({ pockets: [calm[0], fast], daysRemaining: 10 }))).toBeNull();
   });
 
-  it('notice a steady week, and what it could go to', () => {
-    const nudge = nudgeFor(inputs({ lastWeek: Array(7).fill(Money.rands(40)) }));
+  it('notice a steady week, with what is spare against the week’s plan', () => {
+    // R10 a day for seven days. The week started at R50,00 a day, so the
+    // plan was R350,00; R70,00 was spent; R280,00 is spare.
+    const nudge = week({ spentByDay: Array(7).fill(Money.rands(10)) });
 
     expect(nudge?.kind).toBe(NudgeKind.steadyWeek);
-    // Seven days at R60 is R420; R280 spent; R140 ahead.
+    expect(nudge?.title).toBe('A steady week');
     expect(nudge?.message).toBe(
-      "Seven days under your daily amount. You're R140,00 ahead — at month end that could go to Laptop."
+      "Seven days under your daily amount. That's R280,00 spare — at month end it could go to Laptop."
     );
-    expect(nudgeFor(inputs({ lastWeek: [...Array(6).fill(Money.rands(40)), Money.rands(61)] }))).toBeNull();
+    expect(nudge?.action).toBe('goals');
+  });
+
+  it('holds each day to its own daily amount, not today’s', () => {
+    // R60 on the first day, when the day's amount was R50,00, then R1 a day.
+    // Against today's amount (R634,00 over seven days, about R90,57) every
+    // day would pass; against its own, the first day did not.
+    expect(week({ spentByDay: [Money.rands(60), ...Array(6).fill(Money.rands(1))] })).toBeNull();
+    // R50 exactly on the first day is under — the bar is "at most".
+    expect(week({ spentByDay: [Money.rands(50), ...Array(6).fill(Money.rands(1))] })?.kind).toBe(
+      NudgeKind.steadyWeek
+    );
+  });
+
+  it('never keeps score: no "ahead", and a week spent exactly to plan says nothing', () => {
+    const said = week({ spentByDay: Array(7).fill(Money.rands(10)) })!.message;
+    expect(said).not.toMatch(/ahead|behind/i);
+    // R50 every day is exactly each day's own amount: nothing spare, no nudge.
+    expect(week({ spentByDay: Array(7).fill(Money.rands(50)) })).toBeNull();
   });
 
   it('do not praise a week of nothing logged, which may be a week of not using the app', () => {
-    expect(nudgeFor(inputs({ lastWeek: Array(7).fill(Money.zero) }))).toBeNull();
+    expect(week({ spentByDay: Array(7).fill(Money.zero) })).toBeNull();
+  });
+
+  it('wait until the month has seven whole days behind it', () => {
+    expect(week({ spentByDay: Array(6).fill(Money.rands(10)) })).toBeNull();
   });
 
   it('notice money that will carry, near payday, and offer to save it', () => {
@@ -65,7 +97,10 @@ describe('FR13 nudges', () => {
     expect(nudge?.kind).toBe(NudgeKind.spareNearPayday);
     // R900 + R400 left, both carrying over.
     expect(nudge?.title).toBe('3 days to payday, R1 300,00 to spare');
-    expect(nudge?.message).toMatch(/sweep into Laptop instead\.$/);
+    expect(nudge?.message).toBe(
+      "Whatever is left carries into next month. If you'd rather save it, a pocket can sweep into Laptop instead."
+    );
+    expect(nudge?.action).toBe('pocketSettings');
   });
 
   it('count only what will carry near payday', () => {
@@ -75,21 +110,23 @@ describe('FR13 nudges', () => {
 
   it('say "a savings goal" when there is none to name', () => {
     expect(nudgeFor(inputs({ daysRemaining: 1, goalName: null }))?.message).toMatch(/a savings goal instead\.$/);
+    expect(week({ spentByDay: Array(7).fill(Money.rands(10)), goalName: null })?.message).toMatch(
+      /could go to a savings goal\.$/
+    );
   });
 
   it('stay away for the day once put away, and let the next one through', () => {
     const fast = PocketBuilder.named('Takeaways').allocatedRands(500).spentRands(455).build();
-    const both = inputs({ pockets: [calm[0], fast], daysRemaining: 20, lastWeek: Array(7).fill(Money.rands(40)) });
-
-    expect(nudgeFor(both)?.kind).toBe(NudgeKind.aheadOfMonth);
-    expect(nudgeFor({ ...both, dismissed: new Set([NudgeKind.aheadOfMonth]) })?.kind).toBe(NudgeKind.steadyWeek);
+    const early = inputs({ pockets: [calm[0], fast], daysRemaining: 20, spentByDay: Array(8).fill(Money.rands(10)) });
+    expect(nudgeFor(early)?.kind).toBe(NudgeKind.aheadOfMonth);
+    expect(nudgeFor({ ...early, dismissed: new Set([NudgeKind.aheadOfMonth]) })?.kind).toBe(NudgeKind.steadyWeek);
   });
 
-  it('never shame: no nudge says "overspent", "careful" or "should"', () => {
+  it('never shame: no nudge says "overspent", "careful", "should" or "too much"', () => {
     const fast = PocketBuilder.named('Takeaways').allocatedRands(500).spentRands(455).build();
     const said = [
       nudgeFor(inputs({ pockets: [calm[0], fast], daysRemaining: 18 })),
-      nudgeFor(inputs({ lastWeek: Array(7).fill(Money.rands(40)) })),
+      week({ spentByDay: Array(7).fill(Money.rands(10)) }),
       nudgeFor(inputs({ daysRemaining: 3 })),
     ].map((n) => `${n?.title} ${n?.message}`);
 

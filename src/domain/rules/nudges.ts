@@ -5,21 +5,21 @@
  * lowest priority: a nudge shows only when nothing is wrong enough for a real
  * alert. Notifications are separate.
  *
- * The phrasing carries FR13. Every nudge states a fact the student can check,
- * says what it makes possible rather than what they did wrong, and offers the
- * move that acts on it. No "you overspent", no "careful", no scores.
+ * The phrasing carries FR13. Every nudge observes a fact the student can
+ * check and what it makes possible; none advises, scolds or keeps score. No
+ * "you overspent", no "careful", no "you're ahead" (next week they are behind).
  *
- * WORDING NOT YET APPROVED (2026-09-28): the three texts below are the drafts
- * sent for approval before shipping.
+ * Wording approved 2026-09-28: nudges 1 and 2 as revised then, 3 as drafted.
  *
  * Pure: no React, no database. Home supplies the figures.
  */
 
-import { AllowancePeriod, daysBetween } from '../dates';
+import { AllowancePeriod, daysBetween, daysRemainingIn } from '../dates';
 import { Money } from '../money';
 import { RolloverPolicy } from '../models/enums';
 import { Pocket } from '../models/pocket';
-import { PocketThresholds, calculatePocket } from './pocketCalculations';
+import { PocketThresholds, baseOf, calculatePocket } from './pocketCalculations';
+import { dailyBudgetFor } from './velocity';
 
 export const NudgeKind = {
   /** A pocket under a quarter while more than half the month is left. */
@@ -49,14 +49,12 @@ export const NEAR_PAYDAY_DAYS = 3;
 export interface NudgeInputs {
   readonly pockets: readonly Pocket[];
   readonly period: AllowancePeriod;
-  /** What is left per day to payday — `calculateVelocity`'s `dailyBudget`. */
-  readonly dailyBudget: Money;
   readonly daysRemaining: number;
   /**
-   * What was spent on each of the last seven whole days, oldest first. Empty
-   * until the month is seven days old.
+   * What was spent on each whole day of the period so far, from its first day
+   * to yesterday, oldest first (`dailySpendsInPeriod`).
    */
-  readonly lastWeek: readonly Money[];
+  readonly spentByDay: readonly Money[];
   /** The goal a surplus would go to: the default sweep goal, else the first goal. */
   readonly goalName: string | null;
   /** Nudges the student put away today. */
@@ -84,24 +82,53 @@ function aheadOfMonth({ pockets, period, daysRemaining }: NudgeInputs): Nudge | 
   return {
     kind: NudgeKind.aheadOfMonth,
     title: `${low.pocket.name} is ahead of the month`,
-    message: `${low.calc.remaining.format()} left with ${days(daysRemaining)} to go. A small move from a pocket with room now is easier than finding it later.`,
+    message: `${low.calc.remaining.format()} left with ${days(daysRemaining)} to go. You can move money between pockets any time.`,
     action: 'adjustSplit',
   };
 }
 
-function steadyWeek({ dailyBudget, lastWeek, goalName }: NudgeInputs): Nudge | null {
-  if (lastWeek.length < STEADY_WEEK_DAYS || !dailyBudget.isPositive) return null;
-  if (lastWeek.some((spent) => spent.gt(dailyBudget))) return null;
-  const spent = Money.sum(lastWeek);
+/**
+ * Seven days, each under its own daily amount — the one the hero showed that
+ * morning: what the pockets held at the start of the day, divided by the days
+ * to payday from it (`dailyBudgetFor`, the hero's own rule). Not today's
+ * amount: a bar that rises as the student succeeds measures nothing.
+ *
+ * "Spare" is against the plan the week started with. Spending exactly the
+ * daily amount keeps the daily amount the same, so the week's plan is seven
+ * times the amount it started with; spare is that less what the week cost.
+ * (Adding up each day's leftover instead would count the same rand again on
+ * every later day, since a rand unspent today raises every day after.) With
+ * every day under its own amount this is never negative.
+ *
+ * The pockets' starting money is their allocation and carry-in as they stand
+ * now; an allowance changed mid-week moves the earlier days' amounts with it.
+ */
+function steadyWeek({ pockets, period, spentByDay, goalName }: NudgeInputs): Nudge | null {
+  if (spentByDay.length < STEADY_WEEK_DAYS) return null;
+  const base = Money.sum(pockets.map(baseOf));
+  const weekStart = spentByDay.length - STEADY_WEEK_DAYS;
+
+  let spentBefore = Money.sum(spentByDay.slice(0, weekStart));
+  let firstAmount: Money | null = null;
+  let weekSpent = Money.zero;
+  for (let i = weekStart; i < spentByDay.length; i++) {
+    const day = new Date(period.start.getFullYear(), period.start.getMonth(), period.start.getDate() + i);
+    const amount = dailyBudgetFor(base.subtract(spentBefore), daysRemainingIn(period, day));
+    const spent = spentByDay[i];
+    if (!amount.isPositive || spent.gt(amount)) return null;
+    firstAmount ??= amount;
+    weekSpent = weekSpent.add(spent);
+    spentBefore = spentBefore.add(spent);
+  }
   // A week of nothing logged is not a steady week; it may be a week of not using the app.
-  if (spent.isZero) return null;
-  const ahead = dailyBudget.multiply(STEADY_WEEK_DAYS).subtract(spent);
-  if (!ahead.isPositive) return null;
+  if (firstAmount === null || weekSpent.isZero) return null;
+  const spare = firstAmount.multiply(STEADY_WEEK_DAYS).subtract(weekSpent);
+  if (!spare.isPositive) return null;
 
   return {
     kind: NudgeKind.steadyWeek,
     title: 'A steady week',
-    message: `Seven days under your daily amount. You're ${ahead.format()} ahead — at month end that could go to ${goalName ?? 'a savings goal'}.`,
+    message: `Seven days under your daily amount. That's ${spare.format()} spare — at month end it could go to ${goalName ?? 'a savings goal'}.`,
     action: 'goals',
   };
 }

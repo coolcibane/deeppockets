@@ -839,15 +839,17 @@ Onboarding step 1's closing line now says what sync made true: "Your pockets and
 
 ### 7.31 Nudges (FR13)
 
-*Added 2026-09-28. **Wording pending approval** — the three texts below are the drafts sent before shipping.* One short observation about the month, in Home's single alert slot, **lowest priority of all**: it shows only when no over, locked, pace or unplaced-money alert has anything to say. `informational`, never `caution` — it is an observation, not a warning. Its one action acts on it; beneath the alert a quiet *Not today* puts that nudge away until tomorrow (§7.11 allows one action, so the dismissal sits outside it). In the app only; notifications are separate.
+*Added 2026-09-28. Wording approved the same day: nudges 1 and 2 as revised, 3 as drafted.* One short observation about the month, in Home's single alert slot, **lowest priority of all**: it shows only when no over, locked, pace or unplaced-money alert has anything to say — a compliment over a locked pocket would be tone-deaf. `informational`, never `caution`. Its one action acts on it; beneath the alert a quiet *Not today* puts that nudge away until tomorrow (§7.11 allows one action, so the dismissal sits outside it). In the app only; notifications are separate (§7.32).
 
 | Nudge | When | Title | Message | Action |
 | --- | --- | --- | --- | --- |
-| Ahead of the month | A funded pocket under a quarter, not empty, with more than half the month left | "Takeaways is ahead of the month" | "R45,00 left with 18 days to go. A small move from a pocket with room now is easier than finding it later." | Adjust split |
-| A steady week | Each of the last seven whole days under today's daily amount, and something logged | "A steady week" | "Seven days under your daily amount. You're R140,00 ahead — at month end that could go to Laptop." | Goals |
-| Spare near payday | Three days or fewer left, and money in pockets set to carry over | "3 days to payday, R210,00 to spare" | "Whatever is left carries into next month. If you'd rather save it, a pocket can sweep into Laptop instead." | Pocket settings |
+| Ahead of the month | More than half the month left, and a funded pocket with more than 0% and under 25% left (the lowest, if several) | "Takeaways is ahead of the month" | "R45,00 left with 18 days to go. You can move money between pockets any time." | Adjust split |
+| A steady week | The month has seven whole days behind it; on each of the last seven, spending was at most **that day's own** daily amount; something was logged; and there is something spare | "A steady week" | "Seven days under your daily amount. That's R280,00 spare — at month end it could go to Laptop." | Goals |
+| Spare near payday | Three days or fewer left, and money in pockets set to carry over (only those are counted) | "3 days to payday, R210,00 to spare" | "Whatever is left carries into next month. If you'd rather save it, a pocket can sweep into Laptop instead." | Pocket settings |
 
-Order when more than one is true: ahead of the month, spare near payday, steady week. The goal named is the default sweep goal, else the first goal the student set; with none, "a savings goal". **Non-shaming is the rule the wording is tested against:** each states a fact the student can check and what it makes possible; none says overspent, careful, should or too much.
+**How the steady week is measured.** Each day is held to the daily amount it had that morning — what the pockets held at the start of the day, divided by the days to payday from it, which is the hero's own rule — not to today's: a bar that rises as the student succeeds would measure nothing. "Spare" is against the plan the week started with: spending exactly the daily amount keeps it the same, so the week's plan is seven times the amount it started with, and spare is that less what the week cost. (Adding up each day's leftover instead would count the same rand on every later day, since a rand unspent today raises every day after it.) With every day under its own amount, spare is never negative; a week spent exactly to plan has none and says nothing.
+
+Order when more than one is true: ahead of the month, spare near payday, steady week. The goal named is the default sweep goal, else the first goal the student set; with none, "a savings goal". **The wording observes; it does not advise, scold or keep score** — no "overspent", "careful", "should", "too much", and no "ahead" or "behind", because next week the student may be behind. Tests hold every nudge to that.
 
 ### 7.32 The spending notification
 

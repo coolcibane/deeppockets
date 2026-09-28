@@ -503,18 +503,18 @@ export function deletePurchaseHistory(db: Database, userId: string, now: Date = 
 }
 
 /**
- * What was spent on each of the `days` whole days before `asOf`, oldest
- * first, in one period — FR13's "steady week". Voided spends count as nothing,
- * as everywhere else. Days before the period started are left out, so the
- * result is shorter than `days` early in a month.
+ * What was spent on each whole day of a period so far — from its first day to
+ * yesterday, oldest first — for FR13's "steady week", which holds each day to
+ * the daily amount it had that morning and so needs the days before the week
+ * as well as the week. Voided spends count as nothing, as everywhere else.
+ * Today is left out: it is not over.
  */
-export function dailySpendsBefore(
+export function dailySpendsInPeriod(
   tx: Readable,
-  { allowanceId, periodStart, asOf, days }: { allowanceId: string; periodStart: Date; asOf: Date; days: number }
+  { allowanceId, periodStart, asOf }: { allowanceId: string; periodStart: Date; asOf: Date }
 ): Money[] {
   const today = new Date(asOf.getFullYear(), asOf.getMonth(), asOf.getDate());
-  const firstDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() - days);
-  const from = firstDay < periodStart ? periodStart : firstDay;
+  const first = new Date(periodStart.getFullYear(), periodStart.getMonth(), periodStart.getDate());
 
   const rows = tx
     .select({ occurredAt: transactionRecord.occurredAt, amountCents: transactionRecord.amountCents })
@@ -524,14 +524,14 @@ export function dailySpendsBefore(
       and(
         eq(budgetPocket.allowanceId, allowanceId),
         isNull(transactionRecord.voidedAt),
-        sql`${transactionRecord.occurredAt} >= ${from.getTime()}`,
+        sql`${transactionRecord.occurredAt} >= ${first.getTime()}`,
         sql`${transactionRecord.occurredAt} < ${today.getTime()}`
       )
     )
     .all();
 
   const totals: Money[] = [];
-  for (let day = new Date(from); day < today; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
+  for (let day = first; day < today; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
     const start = day.getTime();
     const end = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
     totals.push(

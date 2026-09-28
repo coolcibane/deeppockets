@@ -35,7 +35,7 @@ import { HeaderSyncPill } from '@/components/sync/HeaderSyncPill';
 import { isoDate } from '@/db/conversions';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { goalViewsFor } from '@/db/goals';
-import { dailySpendsBefore } from '@/db/ledger';
+import { dailySpendsInPeriod } from '@/db/ledger';
 import type { CurrentAllowance } from '@/db/pockets';
 import { usePeriod } from '@/db/usePeriod';
 import type { Pocket } from '@/domain/models/pocket';
@@ -46,7 +46,7 @@ import {
   isLockedIn,
 } from '@/domain/rules/pocketCalculations';
 import { unallocatedAmount } from '@/domain/rules/allocation';
-import { STEADY_WEEK_DAYS, nudgeFor, type Nudge, type NudgeKind } from '@/domain/rules/nudges';
+import { nudgeFor, type Nudge, type NudgeKind } from '@/domain/rules/nudges';
 import { plannedAlertFor } from '@/domain/rules/spendingAlert';
 import { calculateVelocity, type VelocitySnapshot } from '@/domain/rules/velocity';
 import { useAuth } from '@/lib/auth';
@@ -194,13 +194,11 @@ function Period({
     return nudgeFor({
       pockets,
       period: allowance.period,
-      dailyBudget: velocity.dailyBudget,
       daysRemaining: velocity.daysRemaining,
-      lastWeek: dailySpendsBefore(database, {
+      spentByDay: dailySpendsInPeriod(database, {
         allowanceId: allowance.allowanceId,
         periodStart: allowance.period.start,
         asOf: now,
-        days: STEADY_WEEK_DAYS,
       }),
       goalName: goal?.name ?? null,
       dismissed: new Set(readDismissedNudges(userId, today) as NudgeKind[]),
