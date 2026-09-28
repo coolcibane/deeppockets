@@ -10,9 +10,12 @@
  *
  * # What is deliberately *not* here
  *
- * - `product`, `product_price`, `retailer` — the catalogue is too large to
- *   mirror onto a handset. Search hits the server, and the shopping half
- *   degrades gracefully without it.
+ * - Nothing of the catalogue is missing. `product`, `product_price` and
+ *   `retailer` *are* here, as read-only reference data that ships in
+ *   migration 0002 and the catalogue migrations after it,
+ *   and Shop searches them on the phone. The only network call search makes is
+ *   the `search-enrich` Edge Function, which widens the query and is allowed
+ *   to fail. See the catalogue section below.
  * - `welfare_service`, `welfare_request` — never cached on device, by design
  *   (BR-03). A student's welfare request is the most sensitive row in the
  *   system and a lost phone must not carry it. All the phone keeps is each
@@ -501,10 +504,13 @@ export const transactionRecord = sqliteTable(
       .references(() => budgetPocket.pocketId, { onDelete: 'cascade' }),
 
     /**
-     * What was bought, when the line came from a catalogue hit. Carried so a
-     * scan made offline does not lose it. Not a foreign key here — `product`
-     * and `retailer` are server-side only — so the id is unvalidated until it
-     * syncs.
+     * What was bought, when the line came from a catalogue hit: the bundled
+     * catalogue's own ids (`prd-…`, `ret-…`), which are local tables. Not a
+     * foreign key, so that a later catalogue migration that replaces rows is
+     * not refused because an old spend names one, and the spend keeps its
+     * record either way. They stay on the phone: the server's catalogue keys
+     * are uuids, so the push sends these as null (`syncOutbox.ts`), and
+     * *Delete purchase history* clears them (FR15).
      */
     productId: text('product_id'),
     retailerId: text('retailer_id'),
