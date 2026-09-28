@@ -54,7 +54,7 @@ import {
   ProductOffer,
   SearchMatch,
   fuzzyResultFloor,
-  fuzzyScore,
+  fuzzyScorer,
   mergeMatches,
 } from '../domain/rules/productSearch';
 import { fromEpochMs } from './conversions';
@@ -152,8 +152,15 @@ function escapeLike(term: string): string {
   return term.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
-function allProducts(tx: Readable): CatalogueProduct[] {
-  return tx.select(productColumns).from(product).all();
+/** Whole rows for these ids, in chunks the SQL variable limit allows. */
+function productsById(tx: Readable, ids: readonly string[]): CatalogueProduct[] {
+  const rows: CatalogueProduct[] = [];
+  for (let i = 0; i < ids.length; i += 500) {
+    rows.push(
+      ...tx.select(productColumns).from(product).where(inArray(product.productId, ids.slice(i, i + 500))).all()
+    );
+  }
+  return rows;
 }
 
 /**
@@ -209,18 +216,26 @@ export function searchCatalogue(
     );
   }
 
-  // Pass 2 — fuzzy, only when the index came back thin.
+  // Pass 2 — fuzzy, only when the index came back thin. The scan reads
+  // only ids and search text, scores each distinct word once (`fuzzyScorer`),
+  // and loads whole rows for the hits alone: at 100 000 products the full-row,
+  // per-product version took about a second on a desk (NFR7).
   if (textHits.length < FUZZY_SCAN_THRESHOLD) {
-    const query = cleaned.join(' ');
-    for (const row of allProducts(tx)) {
+    const score = fuzzyScorer(cleaned.join(' '));
+    const hits: string[] = [];
+    for (const row of tx
+      .select({ productId: product.productId, searchText: product.searchText })
+      .from(product)
+      .all()) {
       if (found.has(row.productId)) continue;
-      const score = fuzzyScore(query, row.searchText);
-      if (score === null || score < fuzzyResultFloor) continue;
-      found.set(row.productId, row);
+      const similarity = score(row.searchText);
+      if (similarity === null || similarity < fuzzyResultFloor) continue;
+      hits.push(row.productId);
       matches.push(
-        new SearchMatch({ productId: row.productId, score, kind: MatchKind.fuzzy })
+        new SearchMatch({ productId: row.productId, score: similarity, kind: MatchKind.fuzzy })
       );
     }
+    for (const row of productsById(tx, hits)) found.set(row.productId, row);
   }
 
   // Pass 3 — the aisles the enrichment named, when the words alone found
@@ -228,10 +243,14 @@ export function searchCatalogue(
   // reason: a precise query does not want a whole aisle poured into it, and a
   // vague one has nothing else to offer.
   if (found.size < FUZZY_SCAN_THRESHOLD && categories.length > 0) {
-    const aisles = new Set(categories.map((name) => name.trim().toLowerCase()));
-    for (const row of allProducts(tx)) {
+    const aisles = [...new Set(categories.map((name) => name.trim().toLowerCase()))];
+    // Filtered in SQL rather than by reading the whole catalogue into memory.
+    for (const row of tx
+      .select(productColumns)
+      .from(product)
+      .where(inArray(sql`lower(${product.category})`, aisles))
+      .all()) {
       if (found.has(row.productId)) continue;
-      if (!aisles.has(row.category.toLowerCase())) continue;
       found.set(row.productId, row);
       matches.push(
         new SearchMatch({ productId: row.productId, score: 1, kind: MatchKind.category })

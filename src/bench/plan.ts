@@ -16,6 +16,7 @@ import { listsFor } from '../db/lists';
 import { currentAllowanceFor, pocketsIn } from '../db/pockets';
 import { outboxCounts } from '../db/syncOutbox';
 import { writeOnboarding, type OnboardingResult } from '../db/onboarding';
+import { product, productPrice, retailer } from '../db/schema';
 import type { Database } from '../db/types';
 import { Money } from '../domain/money';
 import { localEnrichment } from '../lib/searchEnrich';
@@ -139,4 +140,84 @@ export function timeLocalReads(db: Database, now: Clock, userId: string, asOf: D
     time(() => outboxCounts(db, userId));
   }
   return samples;
+}
+
+/** NFR7: the deck's "100 000+ SKUs", as a scale test. */
+export const SCALE_SKUS = 100_000;
+
+const SCALE_WORDS = [
+  'rice', 'maize meal', 'bread', 'sugar', 'milk', 'eggs', 'soap', 'polony', 'amasi', 'beans',
+  'cooking oil', 'cake flour', 'tea', 'coffee', 'pasta', 'juice', 'washing powder',
+  'peanut butter', 'tinned fish', 'chicken',
+] as const;
+const SCALE_AISLES = ['Staples', 'Bakery', 'Dairy', 'Household', 'Meat', 'Pantry', 'Drinks'] as const;
+
+/**
+ * Fills a scratch database's catalogue to `count` more products, one current
+ * price each at the shops it already has. The worst case for the fuzzy pass:
+ * every product carries a word no other product has, so remembering a word's
+ * score across products (`fuzzyScorer`) buys nothing and the scan does all
+ * its work. Never run against the student's own database.
+ */
+export function seedScaleCatalogue(db: Database, count: number = SCALE_SKUS): void {
+  const shops = db.select({ id: retailer.retailerId }).from(retailer).all().map((row) => row.id);
+  if (shops.length === 0) throw new Error('the scratch catalogue has no shops to price at');
+  db.transaction((tx) => {
+    for (let from = 0; from < count; from += 500) {
+      const products = [];
+      const prices = [];
+      for (let i = from; i < Math.min(count, from + 500); i += 1) {
+        const size = 1 + (i % 10);
+        const aisle = SCALE_AISLES[i % SCALE_AISLES.length];
+        const unique = `${(i * 7919).toString(36)}x${(i % 31).toString(36)}q`;
+        const name = `Brand${i % 997} ${SCALE_WORDS[i % SCALE_WORDS.length]} ${unique} ${size}kg`;
+        products.push({
+          productId: `scale-${i}`,
+          name,
+          brand: `Brand${i % 997}`,
+          category: aisle,
+          packSize: size,
+          packUnit: 'KG',
+          searchText: `${name} ${aisle}`.toLowerCase(),
+          canonicalKey: `scale-${i}`,
+        });
+        prices.push({
+          priceId: `scale-price-${i}`,
+          productId: `scale-${i}`,
+          retailerId: shops[i % shops.length],
+          priceCents: 1000 + (i % 5000),
+          observedAt: 0,
+          isCurrent: true,
+        });
+      }
+      tx.insert(product).values(products).run();
+      tx.insert(productPrice).values(prices).run();
+    }
+  });
+}
+
+/** The misspelling the scale test times: the demo query, typed wrong. */
+export const SCALE_TYPO = 'mielie meel';
+/** A query nothing matches, which makes the fuzzy pass read every product. */
+export const SCALE_NO_MATCH = 'xylophone';
+
+/**
+ * NFR7's search times against the scaled catalogue: the bench queries once
+ * each, then a misspelling and a query that matches nothing, three times each.
+ */
+export function timeScaleSearches(
+  db: Database,
+  now: Clock,
+  resultLimit: number
+): { queries: number[]; typo: number[]; noMatch: number[] } {
+  const time = (query: string) => {
+    const start = now();
+    runShopSearch(db, { query, enrichment: localEnrichment(query), capCents: null, limit: resultLimit });
+    return now() - start;
+  };
+  return {
+    queries: BENCH_QUERIES.map(time),
+    typo: [0, 1, 2].map(() => time(SCALE_TYPO)),
+    noMatch: [0, 1, 2].map(() => time(SCALE_NO_MATCH)),
+  };
 }

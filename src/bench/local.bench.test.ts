@@ -27,6 +27,8 @@ import { describe as describeSamples, summarise } from './stats';
 const {
   ALLOCATION_RUNS,
   NFR2_TARGETS_MS,
+  seedScaleCatalogue,
+  timeScaleSearches,
   timeAllocationSaves,
   timeLocalReads,
   timeLocalSearches,
@@ -82,5 +84,30 @@ describe.skipIf(!process.env.BENCH)('benchmarks on a development machine', () =>
       ].join('\n')
     );
     expect(allocation).toHaveLength(ALLOCATION_RUNS);
+  });
+});
+
+/** NFR7, the same scale run as the phone's: `BENCH_SCALE=1`, since it takes seconds. */
+describe.skipIf(!process.env.BENCH_SCALE)('at 100 000 products on a development machine', () => {
+  it('runs the handset scale test', () => {
+    const bench = createTestDatabase();
+    const start = now();
+    seedScaleCatalogue(bench.db);
+    const seedMs = now() - start;
+    const timed = timeScaleSearches(bench.db, now, RESULT_LIMIT);
+    bench.close();
+    const judged = (samples: number[]) => {
+      const summary = summarise(samples);
+      return `${describeSamples(summary)} · ${verdictFor(summary?.p95 ?? null, NFR2_TARGETS_MS.search)} ${NFR2_TARGETS_MS.search} ms`;
+    };
+    console.log(
+      [
+        `Scale catalogue built in ${Math.round(seedMs)} ms`,
+        `Scale search, local path: ${judged(timed.queries)}`,
+        `Scale search, misspelt: ${judged(timed.typo)}`,
+        `Scale search, matching nothing: ${judged(timed.noMatch)}`,
+      ].join('\n')
+    );
+    expect(timed.noMatch).toHaveLength(3);
   });
 });

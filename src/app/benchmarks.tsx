@@ -21,7 +21,12 @@ import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { InfoRow, Section } from '@/components/profile';
-import { runBenchmarks, type BenchResults } from '@/bench/benchmarks';
+import {
+  runBenchmarks,
+  runScaleBenchmark,
+  type BenchResults,
+  type ScaleResults,
+} from '@/bench/benchmarks';
 import { NFR2_TARGETS_MS, verdictFor } from '@/bench/plan';
 import { describe, summarise, type Summary } from '@/bench/stats';
 import { getBuildInfo, toClipboardReport } from '@/lib/buildInfo';
@@ -46,6 +51,20 @@ export default function BenchmarksScreen() {
   const [results, setResults] = useState<BenchResults | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [scaleStep, setScaleStep] = useState<string | null>(null);
+  const [scale, setScale] = useState<ScaleResults | null>(null);
+
+  const runScale = async () => {
+    if (scaleStep !== null || running !== null) return;
+    setFailure(null);
+    try {
+      setScale(await runScaleBenchmark(setScaleStep));
+    } catch (error) {
+      setFailure(`The scale test stopped — ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setScaleStep(null);
+    }
+  };
 
   const run = async () => {
     // The loading button still takes a tap; a second run over the first would
@@ -77,6 +96,14 @@ export default function BenchmarksScreen() {
         `Local reads (NFR2 < ${NFR2_TARGETS_MS.localRead} ms): ${against(results.localReads, NFR2_TARGETS_MS.localRead)}`,
         `Search, local path (NFR2 < ${NFR2_TARGETS_MS.search} ms): ${against(results.localSearch, NFR2_TARGETS_MS.search)}`,
         `Search, AI path (NFR2 < ${NFR2_TARGETS_MS.search} ms): ${against(results.aiSearch, NFR2_TARGETS_MS.search)}; fell back ${results.aiFallbacks}`
+      );
+    }
+    if (scale !== null) {
+      lines.push(
+        `At ${scale.skus} more products (NFR7), built in ${Math.round(scale.seedMs)} ms:`,
+        `  Search, local path: ${against(scale.queries, NFR2_TARGETS_MS.search)}`,
+        `  Misspelt: ${against(scale.typo, NFR2_TARGETS_MS.search)}`,
+        `  Matching nothing: ${against(scale.noMatch, NFR2_TARGETS_MS.search)}`
       );
     }
     lines.push('', toClipboardReport(getBuildInfo()));
@@ -155,6 +182,32 @@ export default function BenchmarksScreen() {
               {failure}
             </Text>
           ) : null}
+        </Section>
+
+        <Section title="At 100 000 products (NFR7)">
+          <Text variant="meta" color={theme.color.inkMute}>
+            Builds a scratch catalogue of 100 000 more products on this phone, and times Shop’s
+            search against it. Every product has a word no other has, the hardest case for the
+            misspelling search. Building it takes a while; the scratch copy is deleted after.
+          </Text>
+          {scale !== null ? (
+            <>
+              <InfoRow label="Search, no signal" value={against(scale.queries, NFR2_TARGETS_MS.search)} />
+              <InfoRow label="Misspelt" value={against(scale.typo, NFR2_TARGETS_MS.search)} />
+              <InfoRow label="Matching nothing" value={against(scale.noMatch, NFR2_TARGETS_MS.search)} />
+            </>
+          ) : null}
+          {scaleStep !== null ? (
+            <Text variant="meta" color={theme.color.subLine}>
+              {`${scaleStep}…`}
+            </Text>
+          ) : null}
+          <Button
+            tier="secondary"
+            label={scaleStep !== null ? 'Running…' : 'Run at 100 000 products'}
+            disabled={scaleStep !== null || running !== null}
+            onPress={() => void runScale()}
+          />
         </Section>
 
         <View style={{ rowGap: theme.spacing.space2 }}>

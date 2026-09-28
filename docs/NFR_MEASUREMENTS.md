@@ -129,6 +129,42 @@ A year of data (1 800 spends, twelve closed months) read the same way stays in
 single milliseconds on this machine: Home 0.5 ms, the Lists tab 1.1 ms, the
 sync pill's recount of a whole year left unsent 17 ms (p95 23 ms).
 
+### At 100 000 products (NFR7)
+
+The deck's NFR7 asks for an architecture that holds 100 000+ SKUs; NFR2's 500 ms
+is the bar a search there has to clear. Measured with the scale test —
+`BENCH_SCALE=1 npx vitest run src/bench/local.bench.test.ts --silent=false` on the
+desk, *Run at 100 000 products* on the phone — which grows a scratch catalogue by
+100 000 products in which every product carries a word no other has: the worst
+case for the misspelling search, whose remembered per-word scores then buy
+nothing.
+
+| Measure (desk, two runs) | Median | p95 | NFR2 (by p95) |
+| --- | --- | --- | --- |
+| Search, local path (8 queries) | 55–62 ms | 178–208 ms | under 500 ms |
+| Misspelt ("mielie meel") | 53–57 ms | 54–62 ms | under 500 ms |
+| Matching nothing ("xylophone") | 287–313 ms | 299–321 ms | under 500 ms |
+
+**Before the fix** the same no-match query took 968 ms (p95 1 107 ms) on the same
+machine, with a catalogue far kinder to it (twenty words repeated): the fuzzy pass
+read every product's whole row into JavaScript and re-derived the query's and
+every word's trigrams for each product. It now reads only ids and search text,
+works out the query once, scores each distinct word once, and loads whole rows
+for the hits alone — the scores unchanged, which a test holds against the old
+algorithm. The aisle pass is a SQL filter instead of a second full read.
+
+**The handset figure is the one that matters and is not measured yet.** A phone
+is several times slower than this laptop, and 300 ms here is not far enough
+under 500 ms to promise the phone clears it. If *Run at 100 000 products* comes
+back over, the next step is to bound the pass, and that is a decision about which
+misspellings go unfound.
+
+| Handset | Median | p95 | Phone, build |
+| --- | --- | --- | --- |
+| Search, local path | | | |
+| Misspelt | | | |
+| Matching nothing | | | |
+
 **Why these are a floor and nothing more:**
 
 - The test database is **in memory**, so these figures include no storage cost

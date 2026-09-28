@@ -9,10 +9,12 @@ import {
   SearchFilters,
   SearchMatch,
   applyFilters,
+  bestTermSimilarity,
   expandQuery,
   ftsMatchExpression,
   fuzzyResultFloor,
   fuzzyScore,
+  fuzzyScorer,
   isProbableTypo,
   levenshtein,
   mergeMatches,
@@ -348,5 +350,47 @@ describe('offers', () => {
     expect(
       Math.abs(offer.distanceKmFrom(Campuses.steveBiko) - 5)
     ).toBeLessThanOrEqual(0.1);
+  });
+});
+
+describe('fuzzyScorer (NFR7) scores exactly as before, faster', () => {
+  /** The per-product algorithm as it was, kept here as the reference. */
+  function reference(query: string, searchText: string): number | null {
+    const terms = expandQuery(query);
+    if (terms.size === 0) return null;
+    let total = 0;
+    let matched = 0;
+    for (const term of terms) {
+      const similarity = bestTermSimilarity(term, searchText);
+      if (similarity >= 0.34) {
+        total += similarity;
+        matched++;
+      }
+    }
+    if (matched === 0) return null;
+    return (total / matched) * (0.5 + 0.5 * (matched / terms.size));
+  }
+
+  const texts = [
+    'iwisa maize meal 10kg staples',
+    'white star super maize meal 2.5kg',
+    'albany white bread loaf 700g bakery',
+    'clover full cream milk 1l dairy',
+    'omo 2in1 auto washing powder 2kg household',
+    'tastic long grain rice 2kg',
+    'm mi mie a 2 b',
+    'xylitol gum',
+    '',
+  ];
+  const queries = ['mielie meel', 'wahsing powdr', 'rice', 'rise', 'omo', 'bred', 'xylophone', 'amasi', 'a', 'maize meal'];
+
+  it('gives the reference score for every query against every text', () => {
+    for (const query of queries) {
+      const score = fuzzyScorer(query);
+      for (const text of texts) {
+        expect(score(text)).toBe(reference(query, text));
+        expect(fuzzyScore(query, text)).toBe(reference(query, text));
+      }
+    }
   });
 });

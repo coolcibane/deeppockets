@@ -253,26 +253,70 @@ export function isProbableTypo(typed: string, actual: string): boolean {
  * showing. A fuzzy pass that returns everything is not a fallback, it is noise.
  */
 export function fuzzyScore(query: string, searchText: string): number | null {
-  const terms = expandQuery(query);
-  if (terms.size === 0) return null;
+  return fuzzyScorer(query)(searchText);
+}
 
-  let total = 0;
-  let matched = 0;
-  for (const term of terms) {
-    const similarity = bestTermSimilarity(term, searchText);
-    if (similarity >= FUZZY_TERM_FLOOR) {
-      total += similarity;
-      matched++;
+/**
+ * `fuzzyScore` for one query over many products: the same numbers, worked
+ * out once per word instead of once per product (NFR7).
+ *
+ * The query's terms and their trigrams are computed once. Each distinct word's
+ * similarity to each term is remembered, because a catalogue says "maize",
+ * "meal" and its brand names thousands of times — at 100 000 products the
+ * per-product version spent almost all its time re-deriving the same
+ * trigrams. Nothing about the scoring changes: a prefix is 0.9, anything else
+ * is the trigram Jaccard index, the best word per term counts, and the terms
+ * combine as below. `fuzzyScore` is this, for one product.
+ */
+export function fuzzyScorer(query: string): (searchText: string) => number | null {
+  const terms = [...expandQuery(query)];
+  if (terms.length === 0) return () => null;
+  const termGrams = terms.map((term) => trigrams(term));
+  const byWord = new Map<string, number[]>();
+
+  const scoresFor = (word: string): number[] => {
+    const known = byWord.get(word);
+    if (known !== undefined) return known;
+    const wordGrams = trigrams(word);
+    const scores = terms.map((term, i) => {
+      // As `bestTermSimilarity`: a prefix either way is a strong signal that
+      // trigrams alone understate on short words.
+      if (word.startsWith(term) || term.startsWith(word)) return 0.9;
+      const left = termGrams[i];
+      if (left.size === 0 || wordGrams.size === 0) return 0;
+      let shared = 0;
+      for (const gram of left) if (wordGrams.has(gram)) shared++;
+      return shared / (left.size + wordGrams.size - shared);
+    });
+    byWord.set(word, scores);
+    return scores;
+  };
+
+  return (searchText) => {
+    const best = new Array<number>(terms.length).fill(0);
+    for (const word of searchText.toLowerCase().split(/\s+/)) {
+      if (word === '') continue;
+      const scores = scoresFor(word);
+      for (let i = 0; i < terms.length; i++) if (scores[i] > best[i]) best[i] = scores[i];
     }
-  }
-  if (matched === 0) return null;
 
-  // Average over matched terms, then scaled by how much of the query was
-  // matched at all — a query where one word in four landed is a weaker hit
-  // than one where all four did.
-  const average = total / matched;
-  const coverage = matched / terms.size;
-  return average * (0.5 + 0.5 * coverage);
+    let total = 0;
+    let matched = 0;
+    for (const similarity of best) {
+      if (similarity >= FUZZY_TERM_FLOOR) {
+        total += similarity;
+        matched++;
+      }
+    }
+    if (matched === 0) return null;
+
+    // Average over matched terms, then scaled by how much of the query was
+    // matched at all — a query where one word in four landed is a weaker hit
+    // than one where all four did.
+    const average = total / matched;
+    const coverage = matched / terms.length;
+    return average * (0.5 + 0.5 * coverage);
+  };
 }
 
 /** Below this a term has not really matched. */

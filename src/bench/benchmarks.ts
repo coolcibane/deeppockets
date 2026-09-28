@@ -41,10 +41,13 @@ import { enrichSearch } from '@/lib/searchEnrich';
 import { layout } from '@/theme';
 import {
   BENCH_QUERIES,
+  SCALE_SKUS,
+  seedScaleCatalogue,
   timeAllocationSaves,
   timeLocalReads,
   timeLocalSearches,
   timeOnboarding,
+  timeScaleSearches,
 } from './plan';
 import { summarise, type Summary } from './stats';
 
@@ -121,6 +124,57 @@ export async function runBenchmarks(onStep: (step: string) => void): Promise<Ben
       SQLite.deleteDatabaseSync(name);
     } catch {
       // A scratch file left behind costs a little space and nothing else.
+    }
+  }
+}
+
+export interface ScaleResults {
+  readonly ranAt: number;
+  readonly skus: number;
+  readonly seedMs: number;
+  readonly queries: Summary | null;
+  readonly typo: Summary | null;
+  readonly noMatch: Summary | null;
+}
+
+/**
+ * NFR7 on the phone: a scratch database with the catalogue grown to
+ * `SCALE_SKUS` more products (the fuzzy pass's worst case), and Shop's local
+ * search timed against it. Slow on purpose — building the catalogue takes a
+ * while — so it is its own button. The scratch file is deleted after.
+ */
+export async function runScaleBenchmark(onStep: (step: string) => void): Promise<ScaleResults> {
+  const name = `bench-scale-${Date.now()}.db`;
+  const client = SQLite.openDatabaseSync(name);
+  try {
+    client.execSync('PRAGMA foreign_keys = ON;');
+    const db = drizzle(client, { schema }) as Database;
+    await migrate(db, migrations);
+
+    onStep(`Building ${SCALE_SKUS.toLocaleString('en-ZA')} products`);
+    // A frame for the label to draw before the long synchronous build.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const start = now();
+    seedScaleCatalogue(db);
+    const seedMs = now() - start;
+
+    onStep('Searching them');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const timed = timeScaleSearches(db, now, RESULT_LIMIT);
+    return {
+      ranAt: Date.now(),
+      skus: SCALE_SKUS,
+      seedMs,
+      queries: summarise(timed.queries),
+      typo: summarise(timed.typo),
+      noMatch: summarise(timed.noMatch),
+    };
+  } finally {
+    client.closeSync();
+    try {
+      SQLite.deleteDatabaseSync(name);
+    } catch {
+      // A scratch file left behind costs space and nothing else.
     }
   }
 }
