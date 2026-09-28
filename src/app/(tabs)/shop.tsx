@@ -28,18 +28,21 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   CapField,
-  PayingFrom,
+  NO_FILTERS,
   SearchField,
+  ShopControls,
   defaultPayingPocket,
   runShopSearch,
   summarise,
+  type ShopFilters,
   type ShopSearchResult,
 } from '@/components/shop';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { usePeriod } from '@/db/usePeriod';
 import type { Pocket } from '@/domain/models/pocket';
 import { readShopPocket, writeShopPocket } from '@/lib/devicePreferences';
-import { catalogueSize } from '@/db/catalogue';
+import { catalogueCategories, catalogueRetailers, catalogueSize } from '@/db/catalogue';
+import { SearchFilter } from '@/domain/rules/productSearch';
 import { addOfferToList, openListsFor } from '@/db/lists';
 import { useAuth } from '@/lib/auth';
 import { packUnitLabel } from '@/domain/models/enums';
@@ -81,6 +84,11 @@ export default function ShopScreen() {
     userId === undefined ? null : readShopPocket(userId)
   );
   const paying = defaultPayingPocket(pockets, chosenTemplateId);
+
+  // FR16. Session-long: a filter is a question about this shop, not a setting.
+  const [filters, setFilters] = useState<ShopFilters>(NO_FILTERS);
+  const retailers = useMemo(() => catalogueRetailers(database), [database]);
+  const categories = useMemo(() => catalogueCategories(database), [database]);
   const [added, setAdded] = useState<{
     listId: string;
     name: string;
@@ -132,7 +140,12 @@ export default function ShopScreen() {
   );
 
   const search = useCallback(
-    async (text: string, cap: number | undefined, pocket: Pocket | null) => {
+    async (
+      text: string,
+      cap: number | undefined,
+      pocket: Pocket | null,
+      narrowed: ShopFilters
+    ) => {
       const trimmed = text.trim();
       if (trimmed === '') return;
       setPhase({ status: 'searching' });
@@ -152,12 +165,34 @@ export default function ShopScreen() {
           enrichment,
           capCents: cap ?? null,
           pocket,
+          filters: narrowed,
           limit: layout.shopResultLimit,
         }),
       });
     },
     [database]
   );
+
+  /**
+   * A change of pocket or filter re-ranks what the last search found, on the
+   * words it found it with. No second model call: the question has not
+   * changed, only how the answer is narrowed and ordered.
+   */
+  const rerun = (pocket: Pocket | null, narrowed: ShopFilters) => {
+    if (phase.status !== 'done') return;
+    const { query: text, enrichment } = phase.result;
+    setPhase({
+      status: 'done',
+      result: runShopSearch(database, {
+        query: text,
+        enrichment,
+        capCents: capCents ?? null,
+        pocket,
+        filters: narrowed,
+        limit: layout.shopResultLimit,
+      }),
+    });
+  };
 
   // §7.10's one full-screen state, earned exactly here: with no catalogue
   // there is nothing to lay a card over. It should never fire — the rows
@@ -205,7 +240,7 @@ export default function ShopScreen() {
         <SearchField
           query={query}
           onChangeQuery={setQuery}
-          onSubmit={() => void search(query, capCents, paying)}
+          onSubmit={() => void search(query, capCents, paying, filters)}
           capCents={capCents}
           onPressCap={() => setCapOpen((open) => !open)}
           helper="Prices are per kilogram or litre, so packs of different sizes compare."
@@ -218,25 +253,32 @@ export default function ShopScreen() {
             onSet={(cents) => {
               setCapOpen(false);
               setCapCents(cents);
-              void search(query, cents, paying);
+              void search(query, cents, paying, filters);
             }}
             onClear={() => {
               setCapOpen(false);
               setCapCents(undefined);
-              void search(query, undefined, paying);
+              void search(query, undefined, paying, filters);
             }}
             onCancel={() => setCapOpen(false)}
           />
         ) : null}
 
-        <PayingFrom
+        <ShopControls
           pockets={pockets}
           paying={paying}
-          onChoose={(pocket) => {
+          onChoosePocket={(pocket) => {
             setChosenTemplateId(pocket.templateId);
             if (userId !== undefined) writeShopPocket(userId, pocket.templateId);
-            if (phase.status === 'done') void search(phase.result.query, capCents, pocket);
+            rerun(pocket, filters);
           }}
+          filters={filters}
+          onChangeFilters={(next) => {
+            setFilters(next);
+            rerun(paying, next);
+          }}
+          retailers={retailers}
+          categories={categories}
         />
 
         {phase.status === 'searching' ? <Searching /> : null}
@@ -245,7 +287,12 @@ export default function ShopScreen() {
             result={phase.result}
             onAdd={add}
             addedPriceId={added?.priceId ?? null}
-            onRetry={() => void search(phase.result.query, capCents, paying)}
+            onRetry={() => void search(phase.result.query, capCents, paying, filters)}
+            radiusKm={filters.radiusKm}
+            onClearFilters={() => {
+              setFilters(NO_FILTERS);
+              rerun(paying, NO_FILTERS);
+            }}
             onClear={() => {
               setQuery('');
               setPhase({ status: 'idle' });
@@ -256,7 +303,7 @@ export default function ShopScreen() {
           <Idle
             onTry={() => {
               setQuery(EXAMPLE_QUERY);
-              void search(EXAMPLE_QUERY, capCents, paying);
+              void search(EXAMPLE_QUERY, capCents, paying, filters);
             }}
           />
         ) : null}
@@ -306,12 +353,30 @@ function Idle({ onTry }: { onTry: () => void }) {
  */
 const EXAMPLE_QUERY = 'mielie meal';
 
+/** What the empty state says when FR16's filters removed every match. */
+function filteredOutTitle(blocker: SearchFilter, radiusKm: number): string {
+  switch (blocker) {
+    case SearchFilter.distance:
+      return `Nothing within ${radiusKm} km`;
+    case SearchFilter.retailer:
+      return 'Nothing at the shops chosen';
+    case SearchFilter.category:
+      return 'Nothing in the aisles chosen';
+    case SearchFilter.packSize:
+      return 'Nothing in that pack size';
+    default:
+      return 'Nothing under these filters';
+  }
+}
+
 function Results({
   result,
   onAdd,
   addedPriceId,
   onRetry,
   onClear,
+  radiusKm,
+  onClearFilters,
 }: {
   result: ShopSearchResult;
   onAdd: (priceId: string, itemName: string) => void;
@@ -319,6 +384,8 @@ function Results({
   addedPriceId: string | null;
   onRetry: () => void;
   onClear: () => void;
+  radiusKm: number;
+  onClearFilters: () => void;
 }) {
   const theme = useTheme();
   const summary = summarise(result);
@@ -332,7 +399,15 @@ function Results({
         action={summary.canRetry ? { label: 'Search again', onPress: onRetry } : undefined}
       />
 
-      {result.results.length === 0 ? (
+      {result.filteredOutBy !== null ? (
+        <NothingState
+          variant="empty"
+          icon="search"
+          title={filteredOutTitle(result.filteredOutBy, radiusKm)}
+          message={`The catalogue has "${result.query}", just not under the filters chosen.`}
+          action={{ label: 'Clear filters', onPress: onClearFilters }}
+        />
+      ) : result.results.length === 0 ? (
         <NothingState
           variant="empty"
           icon="search"

@@ -104,6 +104,15 @@ const productColumns = {
 };
 
 /** Every category the catalogue actually holds, in alphabetical order. */
+/** Every shop in the catalogue, by name — FR16's shop filter. */
+export function catalogueRetailers(tx: Readable): { retailerId: string; name: string }[] {
+  return tx
+    .select({ retailerId: retailer.retailerId, name: retailer.name })
+    .from(retailer)
+    .orderBy(retailer.name)
+    .all();
+}
+
 export function catalogueCategories(tx: Readable): string[] {
   return tx
     .selectDistinct({ category: product.category })

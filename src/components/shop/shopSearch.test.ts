@@ -3,9 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { createTestDatabase } from '../../db/testing/nodeSqliteClient';
 import { Money } from '../../domain/money';
 import { Pocket } from '../../domain/models/pocket';
-import { expandQuery } from '../../domain/rules/productSearch';
+import { SearchFilter, expandQuery } from '../../domain/rules/productSearch';
 import { DegradedReason, localEnrichment, type SearchEnrichment } from '../../lib/searchEnrich';
-import { defaultPayingPocket, runShopSearch } from './shopSearch';
+import {
+  NO_FILTERS,
+  PackBand,
+  ShopSort,
+  activeFilterCount,
+  defaultPayingPocket,
+  runShopSearch,
+  type ShopFilters,
+} from './shopSearch';
 
 /** What the Edge Function answers for "mielie meal" when it is reachable. */
 const enriched: SearchEnrichment = {
@@ -242,5 +250,76 @@ describe('sponsored offers (FR9)', () => {
     expect(unpaid.reason).not.toMatch(/Sponsored/);
     // The demotion is ×0.55 on the final score, last and unconditional.
     expect(results.indexOf(sponsored)).toBeGreaterThan(results.indexOf(unpaid));
+  });
+});
+
+describe('filters and sort (FR16)', () => {
+  function searchWith(filters: Partial<ShopFilters>, enrichment: SearchEnrichment = enriched) {
+    const { db, close } = createTestDatabase();
+    try {
+      return runShopSearch(db, {
+        query: 'mielie meal',
+        enrichment,
+        capCents: null,
+        filters: { ...NO_FILTERS, ...filters },
+        limit: ROOM,
+      });
+    } finally {
+      close();
+    }
+  }
+
+  it('keeps only shops within the radius, measured from campus', () => {
+    // Shoprite 1,2 km, Pick n Pay 1,3, the tuckshop 1,0; Checkers 2,1,
+    // the spaza 2,2 and Boxer 2,4 are past 2 km.
+    const { results } = searchWith({ radiusKm: 2 });
+    const shops = new Set(results.map((r) => r.ranked.offer.retailerName));
+
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.every((r) => r.ranked.distanceKm <= 2)).toBe(true);
+    expect(shops.has('Boxer Superstores CBD')).toBe(false);
+    expect(shops.has('Shoprite Berea')).toBe(true);
+  });
+
+  it('keeps only the shops and aisles chosen', () => {
+    const atShoprite = searchWith({ retailerIds: new Set(['ret-shoprite-berea']) }).results;
+    expect(atShoprite.every((r) => r.ranked.offer.retailerId === 'ret-shoprite-berea')).toBe(true);
+
+    const staples = searchWith({ categories: new Set(['Staples']) }).results;
+    expect(staples.length).toBeGreaterThan(0);
+    expect(staples.every((r) => r.ranked.offer.category === 'Staples')).toBe(true);
+  });
+
+  it('bands pack sizes: under 1, 1 to 5 inclusive, over 5', () => {
+    const medium = searchWith({ packBand: PackBand.medium }).results.map((r) => r.ranked.offer.name);
+    const large = searchWith({ packBand: PackBand.large }).results.map((r) => r.ranked.offer.name);
+
+    expect(new Set(medium)).toEqual(new Set(['Maize Meal 2.5kg', 'Maize Meal 5kg']));
+    expect(new Set(large)).toEqual(new Set(['Maize Meal 10kg']));
+  });
+
+  it('sorts by distance or shelf price when asked, and by value otherwise', () => {
+    const nearest = searchWith({ sort: ShopSort.nearest }).results.map((r) => r.ranked.distanceKm);
+    const cheapest = searchWith({ sort: ShopSort.price }).results.map((r) => r.ranked.offer.price.cents);
+
+    expect(nearest).toEqual([...nearest].sort((a, b) => a - b));
+    expect(cheapest).toEqual([...cheapest].sort((a, b) => a - b));
+    expect(searchWith({}).results[0].ranked.offer.name).toBe('Maize Meal 10kg');
+  });
+
+  it('says which filter emptied the results, rather than that nothing matched', () => {
+    const small = searchWith({ packBand: PackBand.small });
+    expect(small.results).toEqual([]);
+    expect(small.matchedNothing).toBe(false);
+    expect(small.filteredOutBy).toBe(SearchFilter.packSize);
+
+    const far = searchWith({ radiusKm: 2, retailerIds: new Set(['ret-boxer-superstores-cbd']) });
+    expect(far.filteredOutBy).not.toBeNull();
+  });
+
+  it('counts the groups that narrow, not the sort', () => {
+    expect(activeFilterCount(NO_FILTERS)).toBe(0);
+    expect(activeFilterCount({ ...NO_FILTERS, sort: ShopSort.price })).toBe(0);
+    expect(activeFilterCount({ ...NO_FILTERS, radiusKm: 5, packBand: PackBand.large })).toBe(2);
   });
 });

@@ -40,7 +40,14 @@
 
 import { Money } from '../../domain/money';
 import type { Pocket } from '../../domain/models/pocket';
-import { applyFilters, SearchFilters } from '../../domain/rules/productSearch';
+import { PackUnit } from '../../domain/models/enums';
+import {
+  applyFilters,
+  defaultRadiusKm,
+  SearchFilter,
+  SearchFilters,
+  type ProductOffer,
+} from '../../domain/rules/productSearch';
 import { rankOffers, type RankedOffer } from '../../domain/rules/recommendation';
 import { reasonsFor } from '../../domain/rules/shopReason';
 import { searchCatalogue } from '../../db/catalogue';
@@ -63,6 +70,79 @@ export interface ShopSearchResult {
   readonly enrichment: SearchEnrichment;
   /** True when the catalogue matched nothing, as opposed to a filter removing it. */
   readonly matchedNothing: boolean;
+  /**
+   * When the catalogue matched and the filters removed every match: the
+   * filter that removed most, so the empty state can say what to loosen.
+   */
+  readonly filteredOutBy: SearchFilter | null;
+}
+
+/** FR16's sorts. Best value is the unit-price ranking; the others re-sort it. */
+export const ShopSort = {
+  value: 'value',
+  nearest: 'nearest',
+  price: 'price',
+} as const;
+export type ShopSort = (typeof ShopSort)[keyof typeof ShopSort];
+
+/**
+ * FR16's pack-size bands, in kilograms or litres, approved 2026-09-28: under
+ * 1, 1 to 5 inclusive, over 5. Packs counted in units (eggs, pens) have no
+ * weight to band, so they drop out while a band is on — the filter's own rule
+ * for a size it cannot read.
+ */
+export const PackBand = {
+  small: 'small',
+  medium: 'medium',
+  large: 'large',
+} as const;
+export type PackBand = (typeof PackBand)[keyof typeof PackBand];
+
+export const PACK_BAND_LOWER = 1;
+export const PACK_BAND_UPPER = 5;
+
+/** FR16's radius steps in km, approved 2026-09-28; the last is FR16's 25 km default. */
+export const RADIUS_STEPS_KM = [2, 5, 10, defaultRadiusKm] as const;
+
+/**
+ * What the student has narrowed Shop to. Distance is from campus
+ * (`defaultOrigin`): the app asks for no location permission. No colour or
+ * shipping — meaningless for groceries bought in person — and no in-stock
+ * filter, because there is no stock data to filter on.
+ */
+export interface ShopFilters {
+  readonly radiusKm: number;
+  readonly retailerIds: ReadonlySet<string>;
+  readonly categories: ReadonlySet<string>;
+  readonly packBand: PackBand | null;
+  readonly sort: ShopSort;
+}
+
+export const NO_FILTERS: ShopFilters = {
+  radiusKm: defaultRadiusKm,
+  retailerIds: new Set(),
+  categories: new Set(),
+  packBand: null,
+  sort: ShopSort.value,
+};
+
+/** How many groups narrow the results, for the chip's "Filters · 2". Sort is not a narrowing. */
+export function activeFilterCount(filters: ShopFilters): number {
+  return (
+    (filters.radiusKm < defaultRadiusKm ? 1 : 0) +
+    (filters.retailerIds.size > 0 ? 1 : 0) +
+    (filters.categories.size > 0 ? 1 : 0) +
+    (filters.packBand !== null ? 1 : 0)
+  );
+}
+
+export function inPackBand(offer: ProductOffer, band: PackBand | null): boolean {
+  if (band === null) return true;
+  const pack = offer.packSize;
+  if (pack === null || pack.unit === PackUnit.unit) return false;
+  if (band === PackBand.small) return pack.size < PACK_BAND_LOWER;
+  if (band === PackBand.medium) return pack.size >= PACK_BAND_LOWER && pack.size <= PACK_BAND_UPPER;
+  return pack.size > PACK_BAND_UPPER;
 }
 
 /**
@@ -80,6 +160,7 @@ export function runShopSearch(
     enrichment,
     capCents,
     pocket = null,
+    filters = NO_FILTERS,
     limit,
   }: {
     query: string;
@@ -92,6 +173,8 @@ export function runShopSearch(
      * reason when that moved a row. Null ranks on value alone.
      */
     pocket?: Pocket | null;
+    /** FR16. Narrow, then sort; the cap still splits what fits from what does not. */
+    filters?: ShopFilters;
     /**
      * How many rows the caller has room for.
      *
@@ -112,23 +195,50 @@ export function runShopSearch(
   );
 
   if (offers.length === 0) {
-    return { query, results: [], enrichment, matchedNothing: true };
+    return { query, results: [], enrichment, matchedNothing: true, filteredOutBy: null };
   }
 
-  // Everything except the cap. Stock and radius are the defaults, and the cap
-  // is left out on purpose — see the header.
-  const kept = applyFilters(offers, new SearchFilters()).kept;
-  const byValue = rankOffers({ offers: kept, pocket, textScores });
+  // FR16's filters — everything except the cap, which is left out on purpose
+  // (see the header). The pack band first, because a strict "under 1 kg"
+  // is not something the inclusive size bounds can say.
+  const banded = offers.filter((offer) => inPackBand(offer, filters.packBand));
+  const outcome = applyFilters(
+    banded,
+    new SearchFilters({
+      radiusKm: filters.radiusKm,
+      retailerIds: filters.retailerIds,
+      categories: filters.categories,
+    })
+  );
+  if (outcome.kept.length === 0) {
+    return {
+      query,
+      results: [],
+      enrichment,
+      matchedNothing: false,
+      filteredOutBy: banded.length === 0 ? SearchFilter.packSize : outcome.primaryBlocker,
+    };
+  }
+  const byValue = rankOffers({ offers: outcome.kept, pocket, textScores });
+
+  // FR16's sort, stable over the value ranking: "Nearest" and "Lowest price"
+  // re-order by one figure and fall back to value on a tie.
+  const bySort =
+    filters.sort === ShopSort.nearest
+      ? [...byValue].sort((a, b) => a.distanceKm - b.distanceKm)
+      : filters.sort === ShopSort.price
+        ? [...byValue].sort((a, b) => a.offer.price.cents - b.offer.price.cents)
+        : byValue;
 
   // What fits, then what does not. Two passes rather than a comparator,
   // because this has to be stable and two filters cannot be anything else:
-  // each group arrives in, and leaves in, the order unit price put it in.
+  // each group arrives in, and leaves in, the order the sort put it in.
   const sorted =
     capCents === null
-      ? byValue
+      ? bySort
       : [
-          ...byValue.filter((entry) => entry.offer.price.cents <= capCents),
-          ...byValue.filter((entry) => entry.offer.price.cents > capCents),
+          ...bySort.filter((entry) => entry.offer.price.cents <= capCents),
+          ...bySort.filter((entry) => entry.offer.price.cents > capCents),
         ];
 
   const ranked = sorted.slice(0, limit);
@@ -145,6 +255,7 @@ export function runShopSearch(
     })),
     enrichment,
     matchedNothing: false,
+    filteredOutBy: null,
   };
 }
 
