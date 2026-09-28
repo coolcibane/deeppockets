@@ -66,8 +66,8 @@ export interface PocketSuggestion {
    * transport that gets them to campus, the data that gets them into a
    * lecture, the materials the course requires.
    *
-   * Only a suggestion. `is_essential` drives the §7.2 warning lock, and it is
-   * the student's to set on their own pocket.
+   * Only a suggestion. `is_essential` decides which pockets FR5 protects, and
+   * it is the student's to set on their own pocket.
    */
   readonly essential: boolean;
   /** A key from the §7.14 identity contract. */

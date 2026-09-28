@@ -25,8 +25,9 @@ export interface PocketProps {
 
   readonly name: string;
 
-  /** Drives the warning lock. User-settable per template, including on pockets
-   * the student invented — there is no fixed list of essentials. */
+  /** Protected by FR5's lock: while an essential pocket is under a tenth, the
+   * non-essential ones are locked. User-settable per template, including on
+   * pockets the student invented — there is no fixed list of essentials. */
   readonly isEssential: boolean;
 
   /** Index into the ten-hue category ramp. */

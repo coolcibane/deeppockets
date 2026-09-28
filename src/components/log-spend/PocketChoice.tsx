@@ -33,19 +33,22 @@ import {
 
 export function PocketChoice({
   pocket,
+  locked,
   chosen,
   onChoose,
 }: {
   pocket: Pocket;
+  /** FR5: non-essential, while an essential pocket is under a tenth (`isLockedIn`). */
+  locked: boolean;
   chosen: boolean;
   onChoose: () => void;
 }) {
   const theme = useTheme();
-  const { remaining, over, overspend, isLocked, unfunded } = calculatePocket(pocket);
+  const { remaining, over, overspend, unfunded } = calculatePocket(pocket);
 
   return (
     <RowFrame
-      accessibilityLabel={`${pocket.name}, ${statusFor(pocket)}${chosen ? '. Chosen' : ''}`}
+      accessibilityLabel={`${pocket.name}, ${statusFor(pocket, locked)}${chosen ? '. Chosen' : ''}`}
       selected={chosen}
       unfunded={unfunded}
       onPress={onChoose}
@@ -71,7 +74,7 @@ export function PocketChoice({
               </Text>
             )}
           </View>
-          {isLocked ? (
+          {locked ? (
             // §8: the lock must be visible, not only in the screen-reader
             // label. It is the caution glyph in the caution colour, which is
             // the same tell the row carries on Home.
@@ -95,10 +98,10 @@ export function PocketChoice({
 }
 
 /** What the row says out loud, in the order §8 asks: name, amount, state. */
-function statusFor(pocket: Pocket): string {
-  const { remaining, over, overspend, isLocked, unfunded } = calculatePocket(pocket);
+function statusFor(pocket: Pocket, locked: boolean): string {
+  const { remaining, over, overspend, unfunded } = calculatePocket(pocket);
   if (unfunded) return 'nothing budgeted yet';
   if (over) return `over by ${spokenMoney(overspend.cents)}`;
   const left = `${spokenMoney(remaining.cents)} left`;
-  return isLocked ? `${left}, locked` : left;
+  return locked ? `${left}, locked` : left;
 }

@@ -1,5 +1,11 @@
 /**
- * The two steps FR5 puts between a locked pocket and a spend.
+ * The two steps an override puts between a refused spend and the ledger.
+ *
+ * Two shapes (see `OverrideKind`). A **transfer** — the spend is more than
+ * the pocket holds — is the cost, then nominating the pocket the shortfall
+ * comes out of. A **consent** override — a non-essential pocket FR5 has
+ * locked, with the money for this spend — is the cost, naming the essential
+ * pocket at risk, then a confirmation; nothing moves.
  *
  * `spendAuthorisation.ts` already decides *that* an override is needed and
  * what could fund it — `authoriseSpend`, `surplusPocketsFrom`,
@@ -35,14 +41,19 @@ import { AllowancePeriod } from '../../domain/dates';
 import { Money } from '../../domain/money';
 import { Pocket } from '../../domain/models/pocket';
 import { calculateVelocity } from '../../domain/rules/velocity';
-import type { SurplusPocket } from '../../domain/rules/spendAuthorisation';
+import {
+  OverrideKind,
+  type SurplusPocket,
+} from '../../domain/rules/spendAuthorisation';
 
-/** Which of the two steps the student is on. */
+/** Which step the student is on. */
 export const OverrideStep = {
   /** The refusal, and what the spend costs the rest of the month. */
   cost: 'cost',
-  /** Nominating the pocket the money comes out of. */
+  /** Transfer: nominating the pocket the shortfall comes out of. */
   source: 'source',
+  /** Consent: saying yes to the trade-off. */
+  confirm: 'confirm',
 } as const;
 export type OverrideStep = (typeof OverrideStep)[keyof typeof OverrideStep];
 
@@ -69,7 +80,7 @@ export const UNSTARTED: OverrideProgress = {
 };
 
 /**
- * Completing step one.
+ * Completing step one, onto the step `kind` has second.
  *
  * The only thing that moves the gate forward, and it records *when*. A student
  * who backs out and comes in again starts at step one with a fresh gate: the
@@ -78,9 +89,14 @@ export const UNSTARTED: OverrideProgress = {
  */
 export function acknowledgeCost(
   progress: OverrideProgress,
+  kind: OverrideKind,
   now: Date = new Date()
 ): OverrideProgress {
-  return { ...progress, step: OverrideStep.source, acknowledgedAt: now };
+  return {
+    ...progress,
+    step: kind === OverrideKind.transfer ? OverrideStep.source : OverrideStep.confirm,
+    acknowledgedAt: now,
+  };
 }
 
 /** Nominating a source on step two. */
@@ -88,7 +104,7 @@ export function chooseSource(
   progress: OverrideProgress,
   templateId: string
 ): OverrideProgress {
-  if (progress.acknowledgedAt === null) {
+  if (progress.acknowledgedAt === null || progress.step !== OverrideStep.source) {
     throw new Error('a source cannot be chosen before the cost has been seen');
   }
   return { ...progress, sourceTemplateId: templateId };
@@ -102,24 +118,30 @@ export function backToCost(): OverrideProgress {
 /**
  * Whether the override may now be written.
  *
- * Both steps, in order, plus a source that can actually cover the transfer.
- * This is the single question the screen's confirm is gated on, and the only
- * place `overrideConfirmed` is earned.
+ * Both steps, in order. For a transfer, also a source that can cover the
+ * shortfall (`transferAmount`). This is the single question the screen's
+ * confirm is gated on, and the only place `overrideConfirmed` is earned.
  */
 export function canOverride(
   progress: OverrideProgress,
-  sources: readonly SurplusPocket[],
-  amount: Money
+  {
+    kind,
+    sources,
+    transferAmount,
+  }: { kind: OverrideKind; sources: readonly SurplusPocket[]; transferAmount: Money }
 ): boolean {
   if (progress.acknowledgedAt === null) return false;
+
+  if (kind === OverrideKind.consent) return progress.step === OverrideStep.confirm;
+
   if (progress.step !== OverrideStep.source) return false;
   if (progress.sourceTemplateId === null) return false;
-  if (!amount.isPositive) return false;
+  if (!transferAmount.isPositive) return false;
 
   const source = sources.find(
     (candidate) => candidate.templateId === progress.sourceTemplateId
   );
-  return source !== undefined && source.surplus.gte(amount);
+  return source !== undefined && source.surplus.gte(transferAmount);
 }
 
 /** What the rest of the month looks like once this spend has happened. */

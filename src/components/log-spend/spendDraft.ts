@@ -83,11 +83,10 @@ export function limitHelperFor(pocket: Pocket | null): string | undefined {
 /**
  * §7.5's error: "R400,00 more than Savings holds".
  *
- * Returned only when the spend would take the pocket past what it holds, and
- * it is a message rather than a refusal — a non-essential pocket is the
- * student's to overspend, and §7.5's error state is about naming the shortfall,
- * not about blocking. The submit stays live; `authoriseSpend` decides what
- * happens next.
+ * Returned only when the spend would take the pocket past what it holds. It
+ * names the shortfall rather than blocking: the submit stays live, and
+ * `authoriseSpend` sends a spend like this through the transfer override
+ * (FR3), where the rest moves in from another pocket.
  *
  * Undefined for a pocket that is already over, because there the shortfall is
  * the whole amount and `limitHelperFor` has already said the pocket is in the
@@ -133,4 +132,21 @@ export function descriptionFor(draft: SpendDraft): string | null {
  */
 export function overrideReasonFor(from: Pocket, amount: Money): string {
   return `Moved ${amount.format()} from ${from.name}`;
+}
+
+/** "Groceries", "Groceries and Transport", "Rent, Groceries and Transport". */
+export function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * The reason written against a consent override (FR5): the essential pockets
+ * that were under a tenth when the student said yes. It names them because
+ * that is the trade-off they accepted, and it is what the monthly review will
+ * show beside the spend.
+ */
+export function consentReasonFor(atRisk: readonly { name: string }[]): string {
+  if (atRisk.length === 0) return 'Spent while an essential pocket was under a tenth';
+  return `Spent while ${joinNames(atRisk.map((p) => p.name))} ${atRisk.length === 1 ? 'was' : 'were'} under a tenth`;
 }

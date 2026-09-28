@@ -14,15 +14,14 @@
  *
  * # The gate is a screen, not a disabled button
  *
- * `authoriseSpend` answers one of three ways and this screen honours all
- * three. Permitted writes. Permitted-with-warning writes too — a non-essential
- * pocket is the student's to overspend, and §7.5's error state names the
- * shortfall rather than blocking. Requires-override sends them to `/override`,
- * which is pushed *on top* of this modal so backing out of the gate returns to
- * the spend rather than abandoning it.
+ * `authoriseSpend` answers one of two ways and this screen honours both.
+ * Permitted writes. Requires-override sends them to `/override` — for a spend
+ * past what the pocket holds (FR3, any pocket) or from a non-essential pocket
+ * FR5 has locked — which is pushed *on top* of this modal so backing out of
+ * the gate returns to the spend rather than abandoning it.
  *
- * So `Log spend` stays live for a locked pocket. Disabling it would put a
- * second, silent copy of FR5's isolation rule on this screen — and a disabled
+ * So `Log spend` stays live for a refused spend. Disabling it would put a
+ * second, silent copy of the isolation rules on this screen — and a disabled
  * button never explains itself, which is the one thing a refusal must do.
  *
  * # From a list
@@ -53,6 +52,7 @@ import {
   PocketChoice,
   canLog,
   descriptionFor,
+  joinNames,
   limitHelperFor,
   pocketFor,
   shortfallFor,
@@ -65,9 +65,10 @@ import { markListLoggedIn } from '@/db/lists';
 import { usePeriod } from '@/db/usePeriod';
 import { Money } from '@/domain/money';
 import type { Pocket } from '@/domain/models/pocket';
+import { isLockedIn } from '@/domain/rules/pocketCalculations';
 import {
+  OverrideKind,
   RequiresOverride,
-  SpendPermittedWithWarning,
   authoriseSpend,
 } from '@/domain/rules/spendAuthorisation';
 import { useAuth } from '@/lib/auth';
@@ -317,6 +318,7 @@ function Entry({
         <PocketChoice
           key={entry.templateId}
           pocket={entry}
+          locked={isLockedIn(entry, pockets)}
           chosen={entry.templateId === draft.templateId}
           onChoose={() => setDraft({ ...draft, templateId: entry.templateId })}
         />
@@ -345,43 +347,40 @@ function labelFor(
 }
 
 /**
- * §7.11's alert for the two answers that are not a plain yes.
+ * §7.11's alert for an answer that is not a plain yes.
  *
- * The overspend warning is `caution` rather than `critical`: the spend is
- * permitted, and the pocket going into the red is a consequence the student
- * is entitled to choose. The lock is `caution` too — it is not a failure, it
- * is a door with a second step behind it.
+ * `caution`, not `critical`: a refusal here is not a failure, it is a door
+ * with a second step behind it.
  */
 function Warning({
   authorisation,
 }: {
   authorisation: ReturnType<typeof authoriseSpend> | null;
 }) {
-  if (authorisation instanceof SpendPermittedWithWarning) {
+  if (!(authorisation instanceof RequiresOverride)) return null;
+
+  const { atRisk, pocketName, shortfall } = authorisation;
+  if (authorisation.overrideKind === OverrideKind.consent) {
     return (
       <InlineAlert
         flavour="caution"
-        title={`This takes ${authorisation.pocketName} into the red`}
-        message={`It would be ${formatMoney(authorisation.overspend.cents)} over. You can still log it — the pocket will show what it owes.`}
+        title={`${pocketName} is locked`}
+        message={`${joinNames(atRisk.map((p) => p.name))} ${atRisk.length === 1 ? 'has' : 'have'} under a tenth left, so spending from a non-essential pocket takes your OK first. It is noted against the spend.`}
       />
     );
   }
 
-  if (authorisation instanceof RequiresOverride) {
-    return (
-      <InlineAlert
-        flavour="caution"
-        title={`${authorisation.pocketName} is locked`}
-        message={
-          authorisation.hasNoSources
-            ? `It is essential and nearly empty, and no other pocket has enough to spare. Adjust the split before spending from it.`
-            : `It is essential and has ${formatMoney(authorisation.remaining.cents)} left. Spending from it takes two steps, and the money has to come from somewhere.`
-        }
-      />
-    );
-  }
-
-  return null;
+  return (
+    <InlineAlert
+      flavour="caution"
+      title={`${formatMoney(shortfall.cents)} more than ${pocketName} has`}
+      message={
+        authorisation.hasNoSources
+          ? 'No other pocket has enough to spare. Adjust the split before spending this.'
+          : 'The rest has to come from another pocket, so logging it takes two steps.'
+      }
+    />
+  );
 }
 
 /** A starting amount handed over as a route param, which is a string and may be anything. */

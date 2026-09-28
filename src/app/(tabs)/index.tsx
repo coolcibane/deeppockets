@@ -36,7 +36,12 @@ import { useDatabase } from '@/db/DatabaseProvider';
 import type { CurrentAllowance } from '@/db/pockets';
 import { usePeriod } from '@/db/usePeriod';
 import type { Pocket } from '@/domain/models/pocket';
-import { calculatePocket, calculateTotal } from '@/domain/rules/pocketCalculations';
+import {
+  calculatePocket,
+  calculateTotal,
+  essentialsAtRisk,
+  isLockedIn,
+} from '@/domain/rules/pocketCalculations';
 import { unallocatedAmount } from '@/domain/rules/allocation';
 import { calculateVelocity, type VelocitySnapshot } from '@/domain/rules/velocity';
 import { useAuth } from '@/lib/auth';
@@ -267,11 +272,12 @@ function subLineFor(pocket: Pocket): string | undefined {
  * One at a time on purpose: a stack of warnings is a screen a student learns to
  * scroll past, so only the worst true thing is said. Ordered by how much of the
  * month it costs them — the whole period over, then a single pocket over, then
- * a locked essential, then a burn rate that does not reach payday.
+ * the non-essential pockets FR5 has locked, then a burn rate that does not
+ * reach payday.
  *
  * Every one of them offers the same fix, because it is the same fix: §7.11
  * asks for the action to be the thing that resolves the alert, and what
- * resolves an over pocket, a locked essential, a rate that will not reach
+ * resolves an over pocket, an essential pocket under a tenth, a rate that will not reach
  * payday and money sitting outside a pocket is moving the split. Home has no
  * docked bar to put a standing "Adjust split" in (§7.1, revised 2026-09-21)
  * and no room for one that is always there, so it rides the alert — present
@@ -321,13 +327,20 @@ function Alert({
     );
   }
 
-  const locked = pockets.find((pocket) => calculatePocket(pocket).isLocked);
-  if (locked !== undefined) {
+  // FR5: an essential pocket under a tenth locks the non-essential ones.
+  const atRisk = essentialsAtRisk(pockets);
+  const lockedCount = pockets.filter((pocket) => isLockedIn(pocket, pockets)).length;
+  if (atRisk.length > 0 && lockedCount > 0) {
+    const first = atRisk[0];
     return (
       <InlineAlert
         flavour="caution"
-        title={`${locked.name} is locked`}
-        message={`It is essential and has ${formatMoney(calculatePocket(locked).remaining.cents)} left, so spending from it needs the override.`}
+        title={
+          lockedCount === 1
+            ? 'Your non-essential pocket is locked'
+            : `${lockedCount} non-essential pockets are locked`
+        }
+        message={`${atRisk.length === 1 ? `${first.name} has ${formatMoney(Math.max(0, calculatePocket(first).remaining.cents))} left, under a tenth` : `${atRisk.length} essential pockets are under a tenth`}, so spending from the others takes your OK until ${atRisk.length === 1 ? 'it is' : 'they are'} topped up.`}
         action={adjust}
       />
     );

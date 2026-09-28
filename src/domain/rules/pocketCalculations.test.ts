@@ -7,8 +7,9 @@ import {
   calculatePocket,
   calculateTotal,
   fractionOf,
+  essentialsAtRisk,
   healthOf,
-  isLocked,
+  isLockedIn,
   isOver,
   isUnfunded,
   remainingIn,
@@ -112,12 +113,14 @@ describe('guards', () => {
     expect(healthOf(pocket)).toBe(PocketHealth.critical);
   });
 
-  it('T-34 a zero-allocation essential pocket does not lock', () => {
-    // A pocket the student has not funded yet must not refuse spend — it is
-    // unconfigured, not in trouble.
+  it('T-34 an unfunded essential pocket is not at risk, so it locks nothing', () => {
+    // A pocket the student has not funded yet is unconfigured, not in trouble:
+    // it has no budget to be a tenth of.
     const pocket = PocketBuilder.named('Health').essential().build();
+    const fun = PocketBuilder.named('Takeaways').allocatedRands(500).build();
 
-    expect(isLocked(pocket)).toBe(false);
+    expect(essentialsAtRisk([pocket, fun])).toEqual([]);
+    expect(isLockedIn(fun, [pocket, fun])).toBe(false);
   });
 
   it('T-35 an overspent pocket goes negative, is CRITICAL and is OVER', () => {
@@ -193,38 +196,78 @@ describe('guards', () => {
   });
 });
 
-describe('the isolation rule', () => {
-  it('T-36 an essential pocket in the warning state is locked', () => {
-    const pocket = PocketBuilder.named('Data & airtime')
-      .essential()
-      .allocatedRands(350)
-      .spentRands(350)
-      .build();
+describe('the isolation rule (FR5, as the deck states it)', () => {
+  /** An essential pocket in the warning band: R20 left of R350. */
+  const lowEssential = PocketBuilder.named('Data & airtime', { templateId: 'tpl-data' })
+    .essential()
+    .allocatedRands(350)
+    .spent(Money.rands(350).subtract(new Money(2000)))
+    .build();
+  const healthyEssential = PocketBuilder.named('Groceries', { templateId: 'tpl-groc' })
+    .essential()
+    .allocatedRands(1400)
+    .spentRands(880)
+    .build();
+  const takeaways = PocketBuilder.named('Takeaways & fun', { templateId: 'tpl-fun' })
+    .allocatedRands(500)
+    .spentRands(100)
+    .build();
 
-    // At its limit: critical, not warning — an essential pocket locks in the
-    // warning band on the way down. Check the warning band directly.
-    const warning = PocketBuilder.named('Data & airtime')
-      .essential()
-      .allocatedRands(350)
-      .spent(Money.rands(350).subtract(new Money(2000))) // R20 left of R350
-      .build();
+  it('T-36 an essential pocket under a tenth locks every non-essential pocket', () => {
+    const month = [lowEssential, healthyEssential, takeaways];
 
-    expect(healthOf(warning)).toBe(PocketHealth.warning);
-    expect(isLocked(warning)).toBe(true);
-    expect(healthOf(pocket)).toBe(PocketHealth.critical);
-    expect(isLocked(pocket)).toBe(false);
+    expect(healthOf(lowEssential)).toBe(PocketHealth.warning);
+    expect(essentialsAtRisk(month).map((p) => p.name)).toEqual(['Data & airtime']);
+    expect(isLockedIn(takeaways, month)).toBe(true);
   });
 
-  it('T-37 a non-essential pocket is never locked, however deep in the red', () => {
-    const pocket = PocketBuilder.named('Takeaways & fun')
+  it('T-37 essential pockets are never locked, including the one at risk', () => {
+    const month = [lowEssential, healthyEssential, takeaways];
+
+    expect(isLockedIn(lowEssential, month)).toBe(false);
+    expect(isLockedIn(healthyEssential, month)).toBe(false);
+  });
+
+  it('T-38 spent out or over counts as under a tenth — the lock does not lift at zero', () => {
+    const spentOut = PocketBuilder.named('Rent', { templateId: 'tpl-rent' })
+      .essential()
+      .allocatedRands(2800)
+      .spentRands(2800)
+      .build();
+    const over = PocketBuilder.named('Transport', { templateId: 'tpl-trans' })
+      .essential()
+      .allocatedRands(600)
+      .spentRands(650)
+      .build();
+
+    expect(healthOf(spentOut)).toBe(PocketHealth.critical);
+    expect(isLockedIn(takeaways, [spentOut, takeaways])).toBe(true);
+    expect(isLockedIn(takeaways, [over, takeaways])).toBe(true);
+  });
+
+  it('T-38a the lock lifts by itself once no essential pocket is under a tenth', () => {
+    // Exactly a tenth is caution, not warning: the boundary is strict.
+    const toppedUp = lowEssential.copyWith({ spent: Money.rands(315) });
+
+    expect(isLockedIn(takeaways, [toppedUp, healthyEssential, takeaways])).toBe(false);
+    expect(isLockedIn(takeaways, [healthyEssential, takeaways])).toBe(false);
+  });
+
+  it('T-38b a non-essential pocket deep in the red locks nothing', () => {
+    const broke = PocketBuilder.named('Takeaways & fun', { templateId: 'tpl-fun' })
       .allocatedRands(500)
       .spentRands(2000)
       .build();
+    const printing = PocketBuilder.named('Printing', { templateId: 'tpl-print' })
+      .allocatedRands(450)
+      .spentRands(150)
+      .build();
 
-    expect(isLocked(pocket)).toBe(false);
+    expect(essentialsAtRisk([healthyEssential, broke, printing])).toEqual([]);
+    expect(isLockedIn(printing, [healthyEssential, broke, printing])).toBe(false);
   });
 
-  it('T-38 essential is per template, including on an invented pocket', () => {
+  it('T-38c essential is per template, including on an invented pocket', () => {
     // The student decided their stokvel contribution is essential. Nothing
     // about the pocket came from the catalogue.
     const invented = PocketBuilder.named('Stokvel', { templateId: 'tpl-custom' })
@@ -234,7 +277,7 @@ describe('the isolation rule', () => {
       .build();
 
     expect(healthOf(invented)).toBe(PocketHealth.warning);
-    expect(isLocked(invented)).toBe(true);
+    expect(isLockedIn(takeaways, [invented, takeaways])).toBe(true);
   });
 });
 
@@ -310,12 +353,11 @@ describe('calculateTotal — the period as a whole (§7.1 hero)', () => {
     expect(total.over).toBe(false);
   });
 
-  it('never locks: a period is not something spend is authorised against', () => {
+  it('ranks a period in the warning band by the same threshold', () => {
     const total = calculateTotal([
       PocketBuilder.named('Data').essential().allocatedRands(350).spentRands(340).build(),
     ]);
 
     expect(total.health).toBe(PocketHealth.warning);
-    expect(total.isLocked).toBe(false);
   });
 });

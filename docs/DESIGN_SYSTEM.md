@@ -773,7 +773,7 @@ These four are built entirely from values above and have no bespoke number. They
 
 **Review.** A clear reading whose lines add up to the printed total is shown as rows: the pocket's disc (dropped to `track-pressed`, dashed like an unfunded row, until a pocket is chosen), the line and its amount; a tap opens the line as fields. **FR-04's manual form** — every line open as fields, under a caution alert saying why — is shown when the reading's confidence is under 0.80 *or* its lines do not add up to the printed total, however sure the reading was. *Every line from* sets all lines' pocket at once with §7.12 filter chips; each line has the same chips.
 
-**The lock still applies.** Each pocket's share of the receipt is put through the spend gate; a locked essential pocket is named in a caution alert and logging waits until those lines move or go through Log spend's override on their own.
+**The spend gate still applies.** Each pocket's share of the receipt is put through the spend gate. A non-essential pocket locked by FR5 is named in one caution alert ("Groceries is locked", saying which essential pocket is under a tenth), and a share more than its pocket holds in another ("Transport does not have enough"). Logging waits until those lines move, or go through Log spend's override on their own — a receipt is one write for several pockets, and an override is a decision about one.
 
 **Logging.** §7.19's docked total bar, labelled with the slip's printed total beside the lines' own; the action states the amount and, across several pockets, how many. One write for the whole receipt, when the student says so, and never before.
 
@@ -790,6 +790,23 @@ These four are built entirely from values above and have no bespoke number. They
 Declining changes nothing on the server. A phone with any month of its own is never offered this; §7.24's first-sync hold covers it.
 
 Onboarding step 1's closing line now says what sync made true: "Your pockets and spending are kept on this phone and backed up to your account, so they can come back on another phone. Your PIN stays on this phone and is never sent anywhere." (It said nothing was sent anywhere, which stopped being true when sync shipped.)
+
+### 7.27 The spend gate and its two overrides (FR3, FR5)
+
+*Decided 2026-09-28, replacing the earlier rule that locked the essential pocket itself.*
+
+**The rules.** A spend past what its pocket holds, essential or not, needs the **transfer** override (FR3). While any essential pocket is under a tenth of what it started the month with — spent out or over included, unfunded not — every **non-essential** pocket is locked, and a spend from one that fits its own money needs the **consent** override (FR5). Essential pockets are never locked. The lock is derived when read and lifts by itself once no essential pocket is under a tenth. A locked pocket going over takes the transfer, which is the bigger step.
+
+**Where the lock shows.** Log spend's and the list editor's pocket rows: `triangle-alert` at `glyph-sm` and "Locked" in `caution`, and ", locked" in the row's spoken label. Pocket detail: "Not essential · locked" in the breakdown and a `caution` alert ("Groceries has under a tenth left, so spending from Takeaways takes your OK until it is topped up."). Home's single alert slot, after the over states: "3 non-essential pockets are locked — Groceries has R30,00 left, under a tenth, so spending from the others takes your OK until it is topped up.", with *Adjust split*.
+
+**Log spend.** Its `caution` alert says which override the spend needs — "Takeaways is locked" (consent) or "R20,00 more than Takeaways has" (transfer; "No other pocket has enough to spare. Adjust the split before spending this." when nothing can fund it) — and the primary reads "Spend R…" because the next tap opens the gate.
+
+**The gate** (a modal pushed over Log spend). A `critical` §7.11 alert naming the refusal, then two steps; the way out is secondary above, the way through quiet `critical` last (§7.3).
+- *Step one, the cost:* "What this costs the rest of the month" — each essential pocket at risk first ("Groceries has R30,00 left"), then the spend, what is left for how many days, the per-day figure and how much it drops. "Nothing has been spent or moved yet." Action: *Spend R… anyway*.
+- *Step two, transfer:* "Where does the rest come from?" — healthy pockets with surplus, richest first; the pocket chosen gives up the **shortfall**, so the spent pocket ends at exactly nothing. Action: *Move R… from Printing*.
+- *Step two, consent:* "Spend it from Takeaways?" — what comes out, what it leaves, and that the essential pocket stays under a tenth until money is moved in. Action: *Spend R… from Takeaways*.
+
+**Logged.** Every override spend carries `was_override` and a reason: "Moved R20,00 from Printing" or "Spent while Groceries was under a tenth". Pocket lines mark them "Override".
 
 ---
 

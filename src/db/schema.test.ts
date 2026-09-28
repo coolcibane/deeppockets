@@ -4,7 +4,7 @@ import { Money } from '../domain/money';
 import { PocketHealth } from '../domain/models/pocketHealth';
 import { Pocket } from '../domain/models/pocket';
 import { DEFAULT_POCKET_ICON_KEY } from '../domain/models/pocketTemplate';
-import { healthOf, isLocked, remainingIn } from '../domain/rules/pocketCalculations';
+import { essentialsAtRisk, healthOf, remainingIn } from '../domain/rules/pocketCalculations';
 import { EntryMethod, PayoutStatus, SyncStatus } from '../domain/models/enums';
 import { createTestDatabase } from './testing/nodeSqliteClient';
 import { fromIsoDate, isoDate } from './conversions';
@@ -441,9 +441,10 @@ describe('spent_amount integrity', () => {
 
     expect(groceries.spent).toEqual(Money.rands(1300));
     expect(remainingIn(groceries)).toEqual(Money.rands(100));
-    // R100 of R1 400 is 7,1% — warning, and the pocket is essential, so locked.
+    // R100 of R1 400 is 7,1% — warning, and the pocket is essential, so it is
+    // at risk and the month's non-essential pockets lock (FR5).
     expect(healthOf(groceries)).toBe(PocketHealth.warning);
-    expect(isLocked(groceries)).toBe(true);
+    expect(essentialsAtRisk([groceries]).map((p) => p.templateId)).toEqual([row.templateId]);
   });
 
   it('T-105 a ledger line must be a positive amount', () => {

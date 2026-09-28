@@ -126,8 +126,8 @@ export interface RecordSpendOptions {
  * between two pockets and then writes the spend, and those are one decision:
  * a transfer that lands without its spend leaves the student's money moved for
  * a purchase that never got recorded, and a spend that lands without its
- * transfer puts a locked essential pocket further into the red — which is the
- * exact state FR5's isolation rule exists to prevent. So the gate opens one
+ * transfer puts the pocket past what it holds — which is the exact state
+ * FR3's transfer override exists to prevent. So the gate opens one
  * transaction and calls `saveAllocationIn` and this inside it.
  */
 export function recordSpendIn(

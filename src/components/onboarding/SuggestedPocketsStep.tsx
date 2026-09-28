@@ -31,8 +31,9 @@
  *
  * A custom pocket is a `PocketTemplate` like any other from here on: same
  * write path, nothing special downstream. It is not marked essential, because
- * nothing on this screen asks — `is_essential` drives §7.2's warning lock and
- * is the student's to set on a pocket once they have one.
+ * nothing on this screen asks — `is_essential` decides which pockets FR5
+ * protects (and which it locks while one is under a tenth), and is the
+ * student's to set on a pocket once they have one.
  *
  * # Where the two BR-09 ends are enforced
  *

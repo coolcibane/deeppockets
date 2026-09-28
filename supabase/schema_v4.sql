@@ -109,9 +109,11 @@ create table user_pocket_template (
   user_id          uuid not null references app_user(user_id) on delete cascade,
   name             text not null check (length(name) between 1 and 40),
 
-  -- Drives the warning lock (FR5): an essential pocket under a tenth
-  -- remaining refuses spend until the two-step override. Not the critical
-  -- state -- a pocket at zero has no money left to protect. User-settable,
+  -- Decides FR5's lock (revised 2026-09-28, to the deck's rule): while any
+  -- essential pocket is under a tenth remaining -- spent out or over
+  -- included -- every non-essential pocket is locked, and spending from one
+  -- takes the consent override. Essential pockets are never locked. Derived
+  -- in the app at read time; nothing here stores it. User-settable,
   -- including on pockets the student invented: there is no fixed list of
   -- essentials.
   is_essential     boolean not null default false,

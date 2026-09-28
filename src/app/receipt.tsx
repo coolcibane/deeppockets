@@ -39,6 +39,7 @@ import {
   type LineDraft,
   type ReceiptDraft,
 } from '@/components/receipt/receiptDraft';
+import { joinNames } from '@/components/log-spend';
 import { newId } from '@/db/client';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { recordReceipt } from '@/db/ledger';
@@ -306,8 +307,15 @@ function Review({
       {problems.locked.length > 0 ? (
         <InlineAlert
           flavour="caution"
-          title={`${problems.locked.map((l) => l.name).join(' and ')} ${problems.locked.length === 1 ? 'is' : 'are'} locked`}
-          message="Move those lines to another pocket, or log them on their own through Log spend, which can take a locked pocket through the override."
+          title={`${joinNames(problems.locked.map((l) => l.name))} ${problems.locked.length === 1 ? 'is' : 'are'} locked`}
+          message={`${joinNames(problems.atRisk)} ${problems.atRisk.length === 1 ? 'has' : 'have'} under a tenth left. Move those lines to an essential pocket, or log them on their own through Log spend, which asks for your OK.`}
+        />
+      ) : null}
+      {problems.short.length > 0 ? (
+        <InlineAlert
+          flavour="caution"
+          title={`${joinNames(problems.short.map((l) => l.name))} ${problems.short.length === 1 ? 'does' : 'do'} not have enough`}
+          message="Move those lines to a pocket with room, or log them on their own through Log spend, which moves the rest in from another pocket."
         />
       ) : null}
 

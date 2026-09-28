@@ -220,8 +220,9 @@ export const allowance = sqliteTable(
  * `domain/rules/allocation.ts`. SQLite cannot express a conditional row-count
  * constraint, and the rule needs to report *which* end was broken anyway.
  *
- * `is_essential` drives the warning lock and is user-settable, including on
- * pockets the student invented. There is no fixed list of essentials.
+ * `is_essential` decides FR5's lock — while an essential pocket is under a
+ * tenth, the non-essential ones are locked — and is user-settable, including
+ * on pockets the student invented. There is no fixed list of essentials.
  *
  * A retired template is `is_active = 0`. There is no separate archive
  * timestamp: the server does not keep one, and a second way to say "retired"
@@ -514,8 +515,10 @@ export const transactionRecord = sqliteTable(
     ocrConfidence: real('ocr_confidence'),
 
     /**
-     * BR-05. Set when the student used the two-step override to spend from a
-     * locked essential pocket. Surfaced back to them in the monthly review.
+     * BR-05. Set when the spend went through the two-step override: a
+     * transfer for a spend past what its pocket held (FR3), or consent to
+     * spend from a non-essential pocket FR5 had locked. Surfaced back to the
+     * student on the pocket's lines and in the monthly review.
      */
     wasOverride: integer('was_override', { mode: 'boolean' })
       .notNull()

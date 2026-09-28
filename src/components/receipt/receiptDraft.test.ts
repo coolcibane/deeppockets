@@ -42,7 +42,12 @@ const pocket = (name: string, templateId: string, over: Partial<ConstructorParam
 
 const POCKETS = [
   pocket('Groceries', 'groceries'),
-  // Essential and under a tenth left: locked (FR-05).
+  pocket('Transport', 'transport', { isEssential: true, allocated: Money.rands(500), spent: Money.rands(100) }),
+];
+
+/** Transport essential with R20 of R500 left: under a tenth, so Groceries is locked (FR5). */
+const TRANSPORT_LOW = [
+  pocket('Groceries', 'groceries'),
   pocket('Transport', 'transport', { isEssential: true, allocated: Money.rands(500), spent: Money.rands(480) }),
 ];
 
@@ -92,11 +97,20 @@ describe('the draft', () => {
     expect(canLogDraft(draft, POCKETS)).toBe(false);
   });
 
-  it('refuses a locked pocket, as Log spend would', () => {
+  it('refuses a locked pocket, as Log spend would, naming what is at risk', () => {
+    const draft = draftFrom(reading(), 'groceries');
+    const problems = problemsWith(draft, TRANSPORT_LOW);
+    expect(problems.locked.map((l) => l.name)).toEqual(['Groceries']);
+    expect(problems.atRisk).toEqual(['Transport']);
+    expect(canLogDraft(draft, TRANSPORT_LOW)).toBe(false);
+    expect(canLogDraft(draft, POCKETS)).toBe(true);
+  });
+
+  it('refuses a share more than its pocket holds, essential or not', () => {
+    // R95,97 against Transport's R20.
     const draft = draftFrom(reading(), 'transport');
-    expect(problemsWith(draft, POCKETS).locked.map((l) => l.name)).toEqual(['Transport']);
-    expect(canLogDraft(draft, POCKETS)).toBe(false);
-    expect(canLogDraft(draftFrom(reading(), 'groceries'), POCKETS)).toBe(true);
+    expect(problemsWith(draft, TRANSPORT_LOW).short.map((l) => l.name)).toEqual(['Transport']);
+    expect(canLogDraft(draft, TRANSPORT_LOW)).toBe(false);
   });
 
   it('writes lines against this month’s pocket rows, with the shop in the description', () => {

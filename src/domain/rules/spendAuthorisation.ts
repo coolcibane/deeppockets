@@ -1,11 +1,11 @@
 import { Money } from '../money';
 import { Pocket } from '../models/pocket';
 import { PocketHealth } from '../models/pocketHealth';
-import { calculatePocket } from './pocketCalculations';
+import { calculatePocket, essentialsAtRisk, isLockedIn, remainingIn } from './pocketCalculations';
 
 /**
- * A pocket with money to spare, offered as a source when the student overrides
- * a locked one. "Money has to come from somewhere."
+ * A pocket with money to spare, offered as a source when a spend is more than
+ * its pocket holds. "Money has to come from somewhere."
  */
 export class SurplusPocket {
   readonly templateId: string;
@@ -31,15 +31,15 @@ export class SurplusPocket {
   }
 }
 
+
 /**
- * Which of the three answers came back. Dart sealed this class hierarchy; the
- * TypeScript equivalent is a discriminated union, so a `switch` on `kind` is
- * checked for exhaustiveness and a screen cannot forget the override branch and
- * silently let a locked pocket through.
+ * Which answer came back. Dart sealed this class hierarchy; the TypeScript
+ * equivalent is a discriminated union, so a `switch` on `kind` is checked for
+ * exhaustiveness and a screen cannot forget the override branch and silently
+ * let a locked pocket through.
  */
 export const SpendAuthorisationKind = {
   permitted: 'permitted',
-  permittedWithWarning: 'permittedWithWarning',
   requiresOverride: 'requiresOverride',
 } as const;
 export type SpendAuthorisationKind =
@@ -63,63 +63,67 @@ export class SpendPermitted {
 }
 
 /**
- * Go ahead, but the pocket ends up in the red.
+ * The two overrides (FR3, FR5), decided 2026-09-28.
  *
- * A non-essential pocket warns and does not block: the student is an adult and
- * takeaway money is theirs to overspend. The warning still has to be shown.
+ * - **consent** — a non-essential pocket locked because an essential one is
+ *   under a tenth (`isLockedIn`), and this spend fits in the pocket's own
+ *   money. Nothing moves: the student sees the trade-off, naming the pocket at
+ *   risk, and says yes to it. Logged as an override.
+ * - **transfer** — the spend is more than the pocket holds, whichever pocket
+ *   it is, essential or not. Money has to come from somewhere, so the
+ *   shortfall moves in from a pocket with room before the spend lands.
+ *   Logged as an override. A locked pocket going over is this kind: the
+ *   transfer is the bigger step, and its trade-off names the pocket at risk
+ *   too.
  */
-export class SpendPermittedWithWarning {
-  readonly kind = SpendAuthorisationKind.permittedWithWarning;
-  readonly pocketName: string;
+export const OverrideKind = {
+  consent: 'consent',
+  transfer: 'transfer',
+} as const;
+export type OverrideKind = (typeof OverrideKind)[keyof typeof OverrideKind];
 
-  /** How far past the limit this spend takes the pocket. */
-  readonly overspend: Money;
-
-  constructor(props: { pocketName: string; overspend: Money }) {
-    this.pocketName = props.pocketName;
-    this.overspend = props.overspend;
-  }
-
-  readonly wasOverride = false;
-
-  get isPermitted(): boolean {
-    return true;
-  }
+/** An essential pocket under a tenth, as the trade-off names it. */
+export interface AtRiskPocket {
+  readonly templateId: string;
+  readonly name: string;
+  readonly remaining: Money;
 }
 
 /**
- * Refused until the student goes through the two-step override.
+ * Refused until the student goes through the two-step override of `kind`.
  *
- * The isolation rule: an essential pocket at its limit does not quietly
- * borrow. Step one is this refusal; step two is nominating a pocket the money
- * comes out of.
+ * Step one is this refusal and its trade-off; step two is nominating where the
+ * money comes from (transfer) or saying yes to it (consent).
  */
 export class RequiresOverride {
   readonly kind = SpendAuthorisationKind.requiresOverride;
+  readonly overrideKind: OverrideKind;
   readonly pocketName: string;
-
   /**
-   * How much of the spend the pocket cannot cover. Zero when the pocket is
-   * locked but still has enough for this particular purchase — the lock is
-   * about the state of the pocket, not only about this line.
+   * How much of the spend the pocket cannot cover — what a transfer moves.
+   * Zero for a consent override, where the pocket has the money.
    */
   readonly shortfall: Money;
-
   /** The pocket's remaining balance at the moment of the refusal. */
   readonly remaining: Money;
-
-  /** Where the money could come from, richest first. */
+  /** Essential pockets under a tenth. Empty unless something is at risk. */
+  readonly atRisk: readonly AtRiskPocket[];
+  /** Where a transfer could come from, richest first. Empty for consent. */
   readonly sources: readonly SurplusPocket[];
 
   constructor(props: {
+    overrideKind: OverrideKind;
     pocketName: string;
     shortfall: Money;
     remaining: Money;
+    atRisk: readonly AtRiskPocket[];
     sources: readonly SurplusPocket[];
   }) {
+    this.overrideKind = props.overrideKind;
     this.pocketName = props.pocketName;
     this.shortfall = props.shortfall;
     this.remaining = props.remaining;
+    this.atRisk = props.atRisk;
     this.sources = props.sources;
   }
 
@@ -130,25 +134,26 @@ export class RequiresOverride {
   }
 
   /**
-   * True when there is nowhere to take the money from. The student is told
-   * this rather than being shown an empty picker.
+   * True when a transfer has nowhere to come from. The student is told this
+   * rather than being shown an empty picker. Never true for consent, which
+   * moves nothing.
    */
   get hasNoSources(): boolean {
-    return this.sources.length === 0;
+    return this.overrideKind === OverrideKind.transfer && this.sources.length === 0;
   }
 }
 
 /** The answer to "may this spend go ahead?". */
-export type SpendAuthorisation =
-  | SpendPermitted
-  | SpendPermittedWithWarning
-  | RequiresOverride;
+export type SpendAuthorisation = SpendPermitted | RequiresOverride;
 
 /**
  * Decides whether a spend may be written.
  *
- * `overrideConfirmed` is set only after the student has completed both steps
- * of the override. Passing it on the first call defeats the whole rule.
+ * In order: a spend past what the pocket holds takes the transfer override,
+ * whichever pocket it is (FR3); a spend from a pocket FR5 has locked takes the
+ * consent override; anything else is permitted. `overrideConfirmed` is set
+ * only after the student has completed both steps of the override. Passing it
+ * on the first call defeats the whole rule.
  */
 export function authoriseSpend({
   pocket,
@@ -161,28 +166,38 @@ export function authoriseSpend({
   allPockets: readonly Pocket[];
   overrideConfirmed?: boolean;
 }): SpendAuthorisation {
-  const calculation = calculatePocket(pocket);
+  if (overrideConfirmed) return new SpendPermitted({ wasOverride: true });
 
-  if (calculation.isLocked) {
-    if (overrideConfirmed) {
-      return new SpendPermitted({ wasOverride: true });
-    }
-    const shortfall = amount.subtract(calculation.remaining);
+  const { remaining } = calculatePocket(pocket);
+  const available = remaining.isPositive ? remaining : Money.zero;
+  const shortfall = amount.subtract(available);
+  const atRisk: AtRiskPocket[] = essentialsAtRisk(allPockets)
+    .filter((entry) => entry.templateId !== pocket.templateId)
+    .map((entry) => ({
+      templateId: entry.templateId,
+      name: entry.name,
+      remaining: remainingIn(entry),
+    }));
+
+  if (shortfall.isPositive) {
     return new RequiresOverride({
+      overrideKind: OverrideKind.transfer,
       pocketName: pocket.name,
-      shortfall: shortfall.isNegative ? Money.zero : shortfall,
-      remaining: calculation.remaining,
-      sources: surplusPocketsFrom(allPockets, {
-        excludingTemplateId: pocket.templateId,
-      }),
+      shortfall,
+      remaining,
+      atRisk,
+      sources: surplusPocketsFrom(allPockets, { excludingTemplateId: pocket.templateId }),
     });
   }
 
-  const after = calculation.remaining.subtract(amount);
-  if (after.isNegative) {
-    return new SpendPermittedWithWarning({
+  if (isLockedIn(pocket, allPockets)) {
+    return new RequiresOverride({
+      overrideKind: OverrideKind.consent,
       pocketName: pocket.name,
-      overspend: after.negate(),
+      shortfall: Money.zero,
+      remaining,
+      atRisk,
+      sources: [],
     });
   }
 

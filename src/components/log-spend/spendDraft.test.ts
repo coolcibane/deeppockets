@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { Money } from '../../domain/money';
 import { Pocket } from '../../domain/models/pocket';
-import { authoriseSpend } from '../../domain/rules/spendAuthorisation';
+import { OverrideKind, RequiresOverride, authoriseSpend } from '../../domain/rules/spendAuthorisation';
 import {
   EMPTY_SPEND,
   canLog,
+  consentReasonFor,
   descriptionFor,
+  joinNames,
   limitHelperFor,
   overrideReasonFor,
   pocketFor,
@@ -37,7 +39,7 @@ const SAVINGS = pocket('tpl-savings', 'Savings', { allocated: 3000, spent: 1000 
 const SOCIAL = pocket('tpl-social', 'Social', { allocated: 400, spent: 520 });
 /** Never funded. */
 const STOKVEL = pocket('tpl-stokvel', 'Stokvel');
-/** Essential, 5% left — the locked state FR5 protects. */
+/** Essential, 5% left: under a tenth, so the non-essential pockets are locked (FR5). */
 const GROCERIES = pocket('tpl-groceries', 'Groceries', {
   allocated: 2000,
   spent: 1900,
@@ -73,20 +75,24 @@ describe('the form gate', () => {
     expect(pocketFor(draft({ templateId: 'tpl-gone' }), POCKETS)).toBeNull();
   });
 
-  // The gate is a screen, not a disabled button: a locked pocket must still be
+  // The gate is a screen, not a disabled button: a refused spend must still be
   // submittable, or the student is stopped with no explanation and no route to
   // the override.
-  it('stays open for a locked pocket', () => {
-    const locked = draft({ amount: Money.rands(200), templateId: 'tpl-groceries' });
+  it('stays open for a spend past what the pocket holds (transfer)', () => {
+    const short = draft({ amount: Money.rands(200), templateId: 'tpl-groceries' });
+
+    expect(canLog(short, POCKETS)).toBe(true);
+    const answer = authoriseSpend({ pocket: GROCERIES, amount: Money.rands(200), allPockets: POCKETS });
+    expect(answer.isPermitted).toBe(false);
+    expect((answer as RequiresOverride).overrideKind).toBe(OverrideKind.transfer);
+  });
+
+  it('stays open for a locked pocket (consent)', () => {
+    const locked = draft({ amount: Money.rands(20), templateId: 'tpl-savings' });
 
     expect(canLog(locked, POCKETS)).toBe(true);
-    expect(
-      authoriseSpend({
-        pocket: GROCERIES,
-        amount: Money.rands(200),
-        allPockets: POCKETS,
-      }).isPermitted
-    ).toBe(false);
+    const answer = authoriseSpend({ pocket: SAVINGS, amount: Money.rands(20), allPockets: POCKETS });
+    expect((answer as RequiresOverride).overrideKind).toBe(OverrideKind.consent);
   });
 });
 
@@ -181,5 +187,21 @@ describe('what reaches the ledger', () => {
     expect(overrideReasonFor(SOCIAL, Money.rands(120))).toBe(
       'Moved R120,00 from Social'
     );
+  });
+
+  it('names the essential pockets a consent override went ahead against', () => {
+    expect(consentReasonFor([{ name: 'Groceries' }])).toBe('Spent while Groceries was under a tenth');
+    expect(consentReasonFor([{ name: 'Rent' }, { name: 'Groceries' }])).toBe(
+      'Spent while Rent and Groceries were under a tenth'
+    );
+  });
+});
+
+describe('joinNames', () => {
+  it('reads as a list in a sentence', () => {
+    expect(joinNames([])).toBe('');
+    expect(joinNames(['Groceries'])).toBe('Groceries');
+    expect(joinNames(['Rent', 'Groceries'])).toBe('Rent and Groceries');
+    expect(joinNames(['Rent', 'Groceries', 'Transport'])).toBe('Rent, Groceries and Transport');
   });
 });

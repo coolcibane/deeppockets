@@ -5,10 +5,10 @@ import { Money } from '../../domain/money';
 import { Pocket } from '../../domain/models/pocket';
 import { calculateVelocity } from '../../domain/rules/velocity';
 import {
+  OverrideKind,
   RequiresOverride,
   applyOverrideTransfer,
   authoriseSpend,
-  surplusPocketsFrom,
 } from '../../domain/rules/spendAuthorisation';
 import {
   OverrideStep,
@@ -37,7 +37,10 @@ function pocket(
   });
 }
 
-/** Essential and at 5% — the locked state (FR5: essential + warning). */
+/**
+ * Essential and at 5%: under a tenth, so it locks the two non-essential
+ * pockets beside it (FR5), and has R100 for a R300 spend (FR3).
+ */
 const GROCERIES = pocket('tpl-groceries', 'Groceries', {
   allocated: 2000,
   spent: 1900,
@@ -50,28 +53,35 @@ const LAUNDRY = pocket('tpl-laundry', 'Laundry', { allocated: 400, spent: 50, or
 const POCKETS = [GROCERIES, SOCIAL, LAUNDRY];
 const SPEND = Money.rands(300);
 
-const SOURCES = surplusPocketsFrom(POCKETS, { excludingTemplateId: 'tpl-groceries' });
+/** R300 from Groceries, which has R100: a transfer of the R200 shortfall. */
+const SHORT = authoriseSpend({ pocket: GROCERIES, amount: SPEND, allPockets: POCKETS }) as RequiresOverride;
+const TRANSFER = { kind: OverrideKind.transfer, sources: SHORT.sources, transferAmount: SHORT.shortfall };
 
-describe('the locked pocket this gate exists for', () => {
-  it('is refused, with somewhere for the money to come from', () => {
-    const answer = authoriseSpend({
-      pocket: GROCERIES,
-      amount: SPEND,
-      allPockets: POCKETS,
-    });
+/** R50 from Social, which has it but is locked while Groceries is low: consent. */
+const LOCKED = authoriseSpend({ pocket: SOCIAL, amount: Money.rands(50), allPockets: POCKETS }) as RequiresOverride;
+const CONSENT = { kind: OverrideKind.consent, sources: [], transferAmount: Money.zero };
 
-    expect(answer).toBeInstanceOf(RequiresOverride);
-    expect(answer.isPermitted).toBe(false);
-    expect((answer as RequiresOverride).hasNoSources).toBe(false);
+describe('the two refusals this gate exists for', () => {
+  it('a spend past what the pocket holds is a transfer of the shortfall', () => {
+    expect(SHORT).toBeInstanceOf(RequiresOverride);
+    expect(SHORT.overrideKind).toBe(OverrideKind.transfer);
+    expect(SHORT.shortfall).toEqual(Money.rands(200));
+    expect(SHORT.hasNoSources).toBe(false);
   });
 
   it('offers the richest pocket first', () => {
-    expect(SOURCES.map((source) => source.name)).toEqual(['Social', 'Laundry']);
-    expect(SOURCES[0].surplus).toEqual(Money.rands(800));
+    expect(SHORT.sources.map((source) => source.name)).toEqual(['Social', 'Laundry']);
+    expect(SHORT.sources[0].surplus).toEqual(Money.rands(800));
+  });
+
+  it('a locked pocket with the money is consent, naming the pocket at risk', () => {
+    expect(LOCKED.overrideKind).toBe(OverrideKind.consent);
+    expect(LOCKED.atRisk.map((entry) => entry.name)).toEqual(['Groceries']);
+    expect(LOCKED.sources).toEqual([]);
   });
 });
 
-describe('the two steps, in order', () => {
+describe('the two steps, in order — transfer', () => {
   it('opens on the cost, with nothing acknowledged', () => {
     expect(UNSTARTED.step).toBe(OverrideStep.cost);
     expect(UNSTARTED.acknowledgedAt).toBeNull();
@@ -86,7 +96,7 @@ describe('the two steps, in order', () => {
       acknowledgedAt: null,
     };
 
-    expect(canOverride(forged, SOURCES, SPEND)).toBe(false);
+    expect(canOverride(forged, TRANSFER)).toBe(false);
   });
 
   it('refuses a source chosen before the cost was seen', () => {
@@ -94,20 +104,20 @@ describe('the two steps, in order', () => {
   });
 
   it('reaches step two only through the cost', () => {
-    const seen = acknowledgeCost(UNSTARTED);
+    const seen = acknowledgeCost(UNSTARTED, OverrideKind.transfer);
 
     expect(seen.step).toBe(OverrideStep.source);
     expect(seen.acknowledgedAt).not.toBeNull();
-    expect(canOverride(seen, SOURCES, SPEND)).toBe(false);
+    expect(canOverride(seen, TRANSFER)).toBe(false);
 
     const chosen = chooseSource(seen, 'tpl-social');
-    expect(canOverride(chosen, SOURCES, SPEND)).toBe(true);
+    expect(canOverride(chosen, TRANSFER)).toBe(true);
   });
 
   it('starts over when the student backs out', () => {
-    const chosen = chooseSource(acknowledgeCost(UNSTARTED), 'tpl-social');
+    const chosen = chooseSource(acknowledgeCost(UNSTARTED, OverrideKind.transfer), 'tpl-social');
 
-    expect(canOverride(backToCost(), SOURCES, SPEND)).toBe(false);
+    expect(canOverride(backToCost(), TRANSFER)).toBe(false);
     expect(backToCost().sourceTemplateId).toBeNull();
     expect(backToCost().acknowledgedAt).toBeNull();
     // And the one that was in progress is untouched — nothing mutates.
@@ -115,28 +125,51 @@ describe('the two steps, in order', () => {
   });
 });
 
-describe('the source has to be able to cover it', () => {
-  const ready = acknowledgeCost(UNSTARTED);
+describe('the two steps, in order — consent', () => {
+  it('goes from the cost to a confirmation, with no source to choose', () => {
+    const seen = acknowledgeCost(UNSTARTED, OverrideKind.consent);
+
+    expect(seen.step).toBe(OverrideStep.confirm);
+    expect(canOverride(seen, CONSENT)).toBe(true);
+    expect(() => chooseSource(seen, 'tpl-laundry')).toThrow();
+  });
+
+  it('will not confirm without the cost having been seen', () => {
+    const forged = { step: OverrideStep.confirm, sourceTemplateId: null, acknowledgedAt: null };
+
+    expect(canOverride(forged, CONSENT)).toBe(false);
+    expect(canOverride(UNSTARTED, CONSENT)).toBe(false);
+  });
+
+  it('is not a transfer: a consent confirmation does not earn a transfer', () => {
+    const seen = acknowledgeCost(UNSTARTED, OverrideKind.consent);
+
+    expect(canOverride(seen, TRANSFER)).toBe(false);
+  });
+});
+
+describe('the source has to be able to cover the shortfall', () => {
+  const ready = acknowledgeCost(UNSTARTED, OverrideKind.transfer);
 
   it('accepts a pocket with exactly enough', () => {
     // Laundry has R350 spare.
     const chosen = chooseSource(ready, 'tpl-laundry');
 
-    expect(canOverride(chosen, SOURCES, Money.rands(350))).toBe(true);
-    expect(canOverride(chosen, SOURCES, Money.rands(351))).toBe(false);
+    expect(canOverride(chosen, { ...TRANSFER, transferAmount: Money.rands(350) })).toBe(true);
+    expect(canOverride(chosen, { ...TRANSFER, transferAmount: Money.rands(351) })).toBe(false);
   });
 
   it('refuses a pocket that is not on offer', () => {
-    // The locked pocket cannot fund itself, so it is not among the sources.
+    // The short pocket cannot fund itself, so it is not among the sources.
     const chosen = chooseSource(ready, 'tpl-groceries');
 
-    expect(canOverride(chosen, SOURCES, SPEND)).toBe(false);
+    expect(canOverride(chosen, TRANSFER)).toBe(false);
   });
 
-  it('refuses a spend of nothing', () => {
+  it('refuses a transfer of nothing', () => {
     const chosen = chooseSource(ready, 'tpl-social');
 
-    expect(canOverride(chosen, SOURCES, Money.zero)).toBe(false);
+    expect(canOverride(chosen, { ...TRANSFER, transferAmount: Money.zero })).toBe(false);
   });
 });
 
@@ -215,25 +248,25 @@ describe('the write the second step earns', () => {
     const { from, to } = applyOverrideTransfer({
       from: SOCIAL,
       to: GROCERIES,
-      amount: SPEND,
+      amount: SHORT.shortfall,
     });
 
-    expect(from.allocated).toEqual(Money.rands(600));
-    expect(to.allocated).toEqual(Money.rands(2300));
+    expect(from.allocated).toEqual(Money.rands(700));
+    expect(to.allocated).toEqual(Money.rands(2200));
     // The ledger stays a record of what was bought; the budget stays a record
     // of what was planned.
     expect(from.spent).toEqual(SOCIAL.spent);
     expect(to.spent).toEqual(GROCERIES.spent);
   });
 
-  it('unlocks the pocket it funded', () => {
+  it('makes the spend fit: the shortfall is exactly what was missing', () => {
     const { from, to } = applyOverrideTransfer({
       from: SOCIAL,
       to: GROCERIES,
-      amount: SPEND,
+      amount: SHORT.shortfall,
     });
 
-    // The point of the transfer: the spend that needed a gate now fits.
+    // Groceries now holds R300, and essentials are never locked.
     expect(
       authoriseSpend({
         pocket: to,
@@ -257,7 +290,7 @@ describe('the write the second step earns', () => {
 
 describe('when nothing can fund it', () => {
   it('says so rather than showing an empty picker', () => {
-    // One pocket, locked, and nothing else with anything spare.
+    // One pocket short, and nothing else with anything spare.
     const alone = [GROCERIES, pocket('tpl-broke', 'Airtime', { allocated: 100, spent: 100 })];
     const answer = authoriseSpend({
       pocket: GROCERIES,
@@ -267,11 +300,11 @@ describe('when nothing can fund it', () => {
 
     expect(answer.hasNoSources).toBe(true);
     expect(
-      canOverride(
-        chooseSource(acknowledgeCost(UNSTARTED), 'tpl-broke'),
-        answer.sources,
-        SPEND
-      )
+      canOverride(chooseSource(acknowledgeCost(UNSTARTED, OverrideKind.transfer), 'tpl-broke'), {
+        kind: OverrideKind.transfer,
+        sources: answer.sources,
+        transferAmount: answer.shortfall,
+      })
     ).toBe(false);
   });
 });

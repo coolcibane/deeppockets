@@ -1,10 +1,16 @@
 /**
  * The override gate.
  *
- * FR5's isolation rule in screen form: an essential pocket in the warning
- * state refuses a spend until the student has been through two deliberate
- * steps, and is told what the spend costs the rest of the month before the
- * second one.
+ * FR3 and FR5's isolation rules in screen form. Two kinds (`OverrideKind`):
+ *
+ * - **Transfer** — the spend is more than its pocket holds, essential or not.
+ *   The cost, then the pocket the shortfall comes out of.
+ * - **Consent** — a non-essential pocket, locked because an essential one is
+ *   under a tenth, with the money for this spend. The cost, naming the pocket
+ *   at risk, then a yes. Nothing moves.
+ *
+ * Both are logged: the spend carries `was_override` and a reason naming what
+ * moved or what was at risk.
  *
  * A modal, reached by a push from Log spend. Both of those matter together: a
  * gate is an interruption, so it covers what it interrupts; and backing out of
@@ -16,8 +22,8 @@
  * An override is two writes — allocation moves between two pockets, then the
  * spend lands — and they are one decision. A transfer without its spend leaves
  * money moved for a purchase that never got recorded; a spend without its
- * transfer puts a locked essential pocket further into the red, which is the
- * state this rule exists to prevent. So both go inside one transaction, which
+ * transfer puts the pocket past what it holds, which is the state this rule
+ * exists to prevent. A consent override is the spend alone. So both go inside one transaction, which
  * is what `saveAllocationIn` and `recordSpendIn` are for.
  *
  * Log spend cannot do it, because it does not know which pocket the money came
@@ -65,11 +71,13 @@ import type { CurrentAllowance } from '@/db/pockets';
 import { Money } from '@/domain/money';
 import type { Pocket } from '@/domain/models/pocket';
 import {
+  OverrideKind,
   RequiresOverride,
   applyOverrideTransfer,
   authoriseSpend,
+  type AtRiskPocket,
 } from '@/domain/rules/spendAuthorisation';
-import { overrideReasonFor } from '@/components/log-spend';
+import { consentReasonFor, joinNames, overrideReasonFor } from '@/components/log-spend';
 import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
 import {
@@ -138,7 +146,7 @@ function Unreachable({ onBack }: { onBack: () => void }) {
         variant="empty"
         icon="triangle-alert"
         title="There is no spend to authorise"
-        message="This screen stands between a locked pocket and a spend. It opens by itself when one is needed."
+        message="This screen stands between a refused spend and the ledger. It opens by itself when one is needed."
         action={{ label: 'Go back', onPress: onBack }}
       />
     </ScreenShell>
@@ -172,9 +180,9 @@ function Gate({
 
   /**
    * The figures the period has moved on to since Log spend asked. A spend that
-   * no longer needs the gate is let through rather than held: the lock is
-   * about the state of the pocket, and if that state has changed the refusal
-   * is no longer true.
+   * no longer needs the gate is let through rather than held: the refusal is
+   * about the state of the pockets, and if that has changed it is no longer
+   * true.
    */
   if (!(authorisation instanceof RequiresOverride)) {
     return (
@@ -182,8 +190,8 @@ function Gate({
         <NothingState
           variant="empty"
           icon="piggy-bank"
-          title={`${pocket.name} is no longer locked`}
-          message="Its figures have changed since this spend was started, so it does not need the override any more. Log it as an ordinary spend."
+          title={`${pocket.name} no longer needs the override`}
+          message="The figures have changed since this spend was started. Log it as an ordinary spend."
           action={{ label: 'Back to the spend', onPress: onBack }}
         />
       </ScreenShell>
@@ -197,7 +205,7 @@ function Gate({
           variant="empty"
           icon="triangle-alert"
           title="There is nowhere to take it from"
-          message={`${pocket.name} is essential and nearly empty, and no other pocket has enough to spare. Money has to come from somewhere, so the split has to change before this spend can happen.`}
+          message={`That is ${formatMoney(authorisation.shortfall.cents)} more than ${pocket.name} has, and no other pocket has enough to spare. Money has to come from somewhere, so the split has to change before this spend can happen.`}
           action={{
             label: 'Adjust split',
             onPress: () => router.replace('/allocate'),
@@ -207,35 +215,46 @@ function Gate({
     );
   }
 
+  const kind = authorisation.overrideKind;
+  const transfer = kind === OverrideKind.transfer;
+  // A transfer moves the shortfall, so the pocket ends at exactly nothing.
+  const transferAmount = authorisation.shortfall;
   const source =
     progress.sourceTemplateId === null
       ? null
       : (pockets.find((entry) => entry.templateId === progress.sourceTemplateId) ?? null);
-  const ready = canOverride(progress, authorisation.sources, amount);
+  const ready = canOverride(progress, {
+    kind,
+    sources: authorisation.sources,
+    transferAmount,
+  });
 
   const confirm = () => {
-    if (!ready || source === null || allowance === null) return;
+    if (!ready || allowance === null || (transfer && source === null)) return;
 
     try {
-      const moved = applyOverrideTransfer({ from: source, to: pocket, amount });
-      const after = pockets.map((entry) =>
-        entry.templateId === moved.from.templateId
-          ? moved.from
-          : entry.templateId === moved.to.templateId
-            ? moved.to
-            : entry
-      );
+      const moved =
+        transfer && source !== null
+          ? applyOverrideTransfer({ from: source, to: pocket, amount: transferAmount })
+          : null;
 
       // One transaction: the transfer and the spend land together or not at
       // all. See this file's header.
       database.transaction((tx) => {
-        saveAllocationIn(tx, {
-          allowanceId: allowance.allowanceId,
-          entries: after.map((entry) => ({
-            templateId: entry.templateId,
-            amount: entry.allocated,
-          })),
-        });
+        if (moved !== null) {
+          saveAllocationIn(tx, {
+            allowanceId: allowance.allowanceId,
+            entries: pockets.map((entry) => ({
+              templateId: entry.templateId,
+              amount:
+                entry.templateId === moved.from.templateId
+                  ? moved.from.allocated
+                  : entry.templateId === moved.to.templateId
+                    ? moved.to.allocated
+                    : entry.allocated,
+            })),
+          });
+        }
         const transactionId = recordSpendIn(tx, {
           transactionId: newId(),
           pocketId: requirePocketId(pocket),
@@ -244,7 +263,10 @@ function Gate({
           occurredAt: new Date(),
           // Earned by `canOverride`, and nowhere else.
           wasOverride: true,
-          overrideReason: overrideReasonFor(source, amount),
+          overrideReason:
+            source !== null && transfer
+              ? overrideReasonFor(source, transferAmount)
+              : consentReasonFor(authorisation.atRisk),
         });
         // A list being logged is marked in the same transaction, for the
         // reason Log spend gives.
@@ -292,12 +314,14 @@ function Gate({
               label={
                 onCost
                   ? `Spend ${amount.format()} anyway`
-                  : source === null
-                    ? 'Choose where it comes from'
-                    : `Move ${amount.format()} from ${source.name}`
+                  : !transfer
+                    ? `Spend ${amount.format()} from ${pocket.name}`
+                    : source === null
+                      ? 'Choose where it comes from'
+                      : `Move ${transferAmount.format()} from ${source.name}`
               }
               disabled={onCost ? false : !ready}
-              onPress={onCost ? () => setProgress(acknowledgeCost(progress)) : confirm}
+              onPress={onCost ? () => setProgress(acknowledgeCost(progress, kind)) : confirm}
             />
           </DockedBarSurface>
         ) : (
@@ -312,8 +336,12 @@ function Gate({
     >
       <InlineAlert
         flavour="critical"
-        title={`${pocket.name} is locked`}
-        message={`It is essential and has ${formatMoney(authorisation.remaining.cents)} left. FR5 keeps an essential pocket from quietly borrowing, so this takes two steps.`}
+        title={
+          transfer
+            ? `${formatMoney(transferAmount.cents)} more than ${pocket.name} has`
+            : `${pocket.name} is locked`
+        }
+        message={refusalFor(authorisation, pocket)}
       />
 
       {onCost ? (
@@ -322,13 +350,21 @@ function Gate({
           amount={amount}
           pockets={pockets}
           allowance={allowance}
+          atRisk={authorisation.atRisk}
         />
+      ) : !transfer ? (
+        <>
+          <Text variant="heading">{`Spend it from ${pocket.name}?`}</Text>
+          <Text variant="meta" color={theme.color.subLine}>
+            {`${formatMoney(amount.cents)} comes out of ${pocket.name}, leaving ${formatMoney(authorisation.remaining.subtract(amount).cents)}. ${joinNames(authorisation.atRisk.map((p) => p.name))} ${authorisation.atRisk.length === 1 ? 'stays' : 'stay'} under a tenth until money is moved in. The spend is marked as an override.`}
+          </Text>
+        </>
       ) : (
         <>
-          <Text variant="heading">Where does it come from?</Text>
+          <Text variant="heading">Where does the rest come from?</Text>
           <Text variant="meta" color={theme.color.subLine}>
             Money has to come from somewhere. Whichever pocket you pick gives up{' '}
-            {formatMoney(amount.cents)} of its allocation — richest first.
+            {formatMoney(transferAmount.cents)} of its allocation — richest first.
           </Text>
           {authorisation.sources.map((candidate) => (
             <SourceChoice
@@ -339,7 +375,7 @@ function Gate({
                   ?.iconKey ?? ''
               }
               chosen={candidate.templateId === progress.sourceTemplateId}
-              enough={candidate.surplus.gte(amount)}
+              enough={candidate.surplus.gte(transferAmount)}
               onChoose={() => setProgress(chooseSource(progress, candidate.templateId))}
             />
           ))}
@@ -347,6 +383,23 @@ function Gate({
       )}
     </ScreenShell>
   );
+}
+
+/**
+ * The refusal, in a sentence: why this spend needs the override, and — when
+ * an essential pocket is under a tenth — which one.
+ */
+function refusalFor(authorisation: RequiresOverride, pocket: Pocket): string {
+  const { atRisk, remaining } = authorisation;
+  const names = joinNames(atRisk.map((entry) => entry.name));
+  const verb = atRisk.length === 1 ? 'has' : 'have';
+  if (authorisation.overrideKind === OverrideKind.consent) {
+    return `${names} ${verb} under a tenth left, so spending from a non-essential pocket takes your OK until ${atRisk.length === 1 ? 'it is' : 'they are'} topped up. This comes out of ${pocket.name}'s own money and nothing moves.`;
+  }
+  const has = remaining.isPositive ? formatMoney(remaining.cents) : 'nothing left';
+  const risk =
+    atRisk.length > 0 && !pocket.isEssential ? ` ${names} ${verb} under a tenth left, too.` : '';
+  return `${pocket.name} has ${has}. The rest has to come from another pocket, so this takes two steps.${risk}`;
 }
 
 /**
@@ -363,11 +416,14 @@ function Cost({
   amount,
   pockets,
   allowance,
+  atRisk,
 }: {
   pocket: Pocket;
   amount: Money;
   pockets: Pocket[];
   allowance: CurrentAllowance | null;
+  /** The trade-off: the essential pockets under a tenth, named first. */
+  atRisk: readonly AtRiskPocket[];
 }) {
   const theme = useTheme();
 
@@ -396,6 +452,17 @@ function Cost({
     >
       <Text variant="heading">What this costs the rest of the month</Text>
 
+      {atRisk.map((entry) => (
+        <Line
+          key={entry.templateId}
+          label={`${entry.name} has`}
+          value={
+            entry.remaining.isNegative
+              ? `${formatMoney(entry.remaining.negate().cents)} over`
+              : `${formatMoney(entry.remaining.cents)} left`
+          }
+        />
+      ))}
       <Line label={`Spending ${formatMoney(amount.cents)} from ${pocket.name}`} />
       <Line
         label="Leaves you"

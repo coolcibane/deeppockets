@@ -15,18 +15,25 @@
  * that fails is proof that something was misread, and a confident misreading is
  * the dangerous kind.
  *
- * # The lock still applies
+ * # The spend gate still applies
  *
  * A receipt is several spends at once, and `recordReceipt` does not ask the
  * spend gate. So this does, per pocket, with that pocket's share of the whole
- * receipt: a locked essential pocket (FR-05) cannot be spent from here any
- * more than from Log spend. The screen says which, and the fix is to move
- * those lines or log them through Log spend's override on their own.
+ * receipt. A share the gate refuses cannot be logged from here any more than
+ * from Log spend: a non-essential pocket FR5 has locked (`locked`), or a share
+ * more than its pocket holds (`short`, FR3). The screen says which, and the
+ * fix is to move those lines or log them on their own through Log spend, which
+ * can take them through the override. A receipt cannot: it is one write for
+ * several pockets, and an override is a decision about one.
  */
 
 import { Money } from '../../domain/money';
 import type { Pocket } from '../../domain/models/pocket';
-import { RequiresOverride, authoriseSpend } from '../../domain/rules/spendAuthorisation';
+import {
+  OverrideKind,
+  RequiresOverride,
+  authoriseSpend,
+} from '../../domain/rules/spendAuthorisation';
 import type { AllowancePeriod } from '../../domain/dates';
 import type { ReceiptLine } from '../../db/ledger';
 import type { ReceiptReading } from '../../lib/receiptSchema';
@@ -96,32 +103,56 @@ export function perPocket(draft: ReceiptDraft): Map<string, Money> {
   return out;
 }
 
+/** A pocket's share the spend gate refused. */
+export interface RefusedShare {
+  readonly name: string;
+  readonly amount: Money;
+}
+
 export interface DraftProblems {
   readonly unassigned: number;
   readonly empty: number;
-  readonly locked: readonly { readonly name: string; readonly amount: Money }[];
+  /** Non-essential pockets FR5 has locked: an essential one is under a tenth. */
+  readonly locked: readonly RefusedShare[];
+  /** Shares more than their pocket holds (FR3). */
+  readonly short: readonly RefusedShare[];
+  /** The essential pockets under a tenth, for the sentence about `locked`. */
+  readonly atRisk: readonly string[];
 }
 
 export function problemsWith(draft: ReceiptDraft, pockets: readonly Pocket[]): DraftProblems {
-  const locked: { name: string; amount: Money }[] = [];
+  const locked: RefusedShare[] = [];
+  const short: RefusedShare[] = [];
+  let atRisk: readonly string[] = [];
   for (const [templateId, amount] of perPocket(draft)) {
     const pocket = pockets.find((p) => p.templateId === templateId);
     if (pocket === undefined) continue;
-    if (authoriseSpend({ pocket, amount, allPockets: pockets }) instanceof RequiresOverride) {
+    const answer = authoriseSpend({ pocket, amount, allPockets: pockets });
+    if (!(answer instanceof RequiresOverride)) continue;
+    if (answer.overrideKind === OverrideKind.consent) {
       locked.push({ name: pocket.name, amount });
+      atRisk = answer.atRisk.map((entry) => entry.name);
+    } else {
+      short.push({ name: pocket.name, amount });
     }
   }
   return {
     unassigned: draft.lines.filter((line) => line.templateId === null).length,
     empty: draft.lines.filter((line) => line.amountCents <= 0 || line.description.trim() === '').length,
     locked,
+    short,
+    atRisk,
   };
 }
 
 export function canLogDraft(draft: ReceiptDraft, pockets: readonly Pocket[]): boolean {
   const problems = problemsWith(draft, pockets);
   return (
-    draft.lines.length > 0 && problems.unassigned === 0 && problems.empty === 0 && problems.locked.length === 0
+    draft.lines.length > 0 &&
+    problems.unassigned === 0 &&
+    problems.empty === 0 &&
+    problems.locked.length === 0 &&
+    problems.short.length === 0
   );
 }
 

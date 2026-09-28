@@ -24,7 +24,6 @@ export class PocketCalculation {
   readonly remaining: Money;
   readonly fraction: number;
   readonly health: PocketHealth;
-  readonly isLocked: boolean;
 
   /**
    * Spent past what the pocket had. Always `critical`; a screen adds the
@@ -60,7 +59,6 @@ export class PocketCalculation {
     remaining: Money;
     fraction: number;
     health: PocketHealth;
-    isLocked: boolean;
     over: boolean;
     unfunded: boolean;
     spentOut: boolean;
@@ -69,7 +67,6 @@ export class PocketCalculation {
     this.remaining = props.remaining;
     this.fraction = props.fraction;
     this.health = props.health;
-    this.isLocked = props.isLocked;
     this.over = props.over;
     this.unfunded = props.unfunded;
     this.spentOut = props.spentOut;
@@ -177,15 +174,42 @@ export function isSpentOut(pocket: Pocket): boolean {
 }
 
 /**
- * The isolation rule. An essential pocket in the warning state refuses spend
- * until the student has been through the two-step override.
+ * FR5's lock, as the deck states it: the acute threshold locks the
+ * *non-essential* pockets, to preserve essential funds.
  *
- * Only `warning`, not `critical`: a pocket at zero or below has no money to
- * protect, and a spend from it is reported as an overspend instead. A
- * non-essential pocket is never locked, however deep in the red it is.
+ * An essential pocket under a tenth of what it started the month with —
+ * `warning`, or `critical` because it is spent out or over — puts the month's
+ * essentials at risk. While any is, every non-essential pocket is locked:
+ * spending from one takes the consent override, a trade-off naming the pocket
+ * at risk and then the PIN. The point is the one the deck makes: to stop the
+ * grocery money going on takeaways while groceries are nearly gone.
+ *
+ * The lock lifts by itself as soon as no essential pocket is under a tenth —
+ * money moved in on Allocate, or a new month — because it is derived here at
+ * read time and never stored. Essential pockets are never locked.
+ *
+ * An unfunded essential pocket (nothing allocated, carried in or spent) does
+ * not count. It has no budget to be a tenth of, and a pocket the student has
+ * not set up yet is not a pocket at risk — the distinction `isUnfunded` draws
+ * for the meter.
+ *
+ * Decided 2026-09-28. It replaces the build's earlier rule, which locked the
+ * essential pocket itself between 0 and 10% — the opposite behaviour, which
+ * put friction on the last of the grocery money and none on the takeaway that
+ * ate it, and stopped protecting the pocket once it reached zero.
  */
-export function isLocked(pocket: Pocket): boolean {
-  return pocket.isEssential && healthOf(pocket) === PocketHealth.warning;
+export function essentialsAtRisk(pockets: readonly Pocket[]): Pocket[] {
+  return pockets.filter(
+    (pocket) =>
+      pocket.isEssential &&
+      !isUnfunded(pocket) &&
+      fractionOf(pocket) < PocketThresholds.warning
+  );
+}
+
+/** Whether spending from `pocket` needs the consent override this month. */
+export function isLockedIn(pocket: Pocket, pockets: readonly Pocket[]): boolean {
+  return !pocket.isEssential && essentialsAtRisk(pockets).length > 0;
 }
 
 /** All of the above in one pass. */
@@ -199,7 +223,6 @@ export function calculatePocket(pocket: Pocket): PocketCalculation {
     remaining,
     fraction,
     health,
-    isLocked: pocket.isEssential && health === PocketHealth.warning,
     over: remaining.isNegative,
     unfunded: base.isZero && pocket.spent.isZero,
     spentOut: !base.isZero && remaining.isZero,
@@ -218,10 +241,6 @@ export function calculatePocket(pocket: Pocket): PocketCalculation {
  * meter's fill colour is derived from its level (§7.14), but the thresholds
  * were only ever written down per pocket. This adds no number and no
  * threshold; it reuses both.
- *
- * `isLocked` is always false. The warning lock protects one essential pocket
- * from being spent out (FR5); a period is not a thing spend is authorised
- * against, so there is nothing here to lock.
  */
 export function calculateTotal(pockets: readonly Pocket[]): PocketCalculation {
   const base = Money.sum(pockets.map(baseOf));
@@ -234,7 +253,6 @@ export function calculateTotal(pockets: readonly Pocket[]): PocketCalculation {
     remaining,
     fraction,
     health: healthOfFraction(fraction),
-    isLocked: false,
     over: remaining.isNegative,
     unfunded: base.isZero && spent.isZero,
     spentOut: !base.isZero && remaining.isZero,

@@ -41,13 +41,14 @@ import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { joinNames } from '@/components/log-spend';
 import { spendLinesFrom, overrideCountIn, type SpendLine } from '@/components/pocket';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { liveLinesFor, restoreTransaction, voidTransaction } from '@/db/ledger';
 import { usePeriod } from '@/db/usePeriod';
 import type { Pocket } from '@/domain/models/pocket';
 import { RolloverPolicy } from '@/domain/models/enums';
-import { calculatePocket } from '@/domain/rules/pocketCalculations';
+import { calculatePocket, essentialsAtRisk, isLockedIn } from '@/domain/rules/pocketCalculations';
 import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
 import {
@@ -103,7 +104,7 @@ export default function PocketDetailScreen() {
         pocket === null ? (
           <Missing title={title} onBack={goBack} />
         ) : (
-          <Detail pocket={pocket} onBack={goBack} onChanged={reload} />
+          <Detail pocket={pocket} pockets={state.pockets} onBack={goBack} onChanged={reload} />
         )
       ) : null}
     </SafeAreaView>
@@ -165,10 +166,13 @@ function Missing({ title, onBack }: { title: string; onBack: () => void }) {
 
 function Detail({
   pocket,
+  pockets,
   onBack,
   onChanged,
 }: {
   pocket: Pocket;
+  /** The whole month: FR5's lock on this pocket depends on the others. */
+  pockets: readonly Pocket[];
   onBack: () => void;
   /** Re-reads the period, after a void or an undo moves `spent`. */
   onChanged: () => void;
@@ -302,9 +306,9 @@ function Detail({
           )
         }
       >
-        <Warning pocket={pocket} lines={lines} />
+        <Warning pocket={pocket} pockets={pockets} lines={lines} />
 
-        <Breakdown pocket={pocket} />
+        <Breakdown pocket={pocket} locked={isLockedIn(pocket, pockets)} />
 
         <Text variant="heading">
           {lines.length === 0
@@ -392,9 +396,9 @@ function heroFor(pocket: Pocket): HeroProps {
  * `allocated + carriedIn − spent` is three. Read down the card, so §1 rule 4
  * makes it `radius-card` rather than a row.
  */
-function Breakdown({ pocket }: { pocket: Pocket }) {
+function Breakdown({ pocket, locked }: { pocket: Pocket; locked: boolean }) {
   const theme = useTheme();
-  const { remaining, over, overspend, isLocked, health } = calculatePocket(pocket);
+  const { remaining, over, overspend, health } = calculatePocket(pocket);
 
   return (
     <Surface
@@ -421,7 +425,7 @@ function Breakdown({ pocket }: { pocket: Pocket }) {
       >
         <Text variant="meta" color={theme.color.subLine}>
           {pocket.isEssential ? 'Essential' : 'Not essential'}
-          {isLocked ? ' · locked' : ''}
+          {locked ? ' · locked' : ''}
         </Text>
         {/* §8: the health word, on screen and not only in a label. */}
         <Text variant="meta" color={theme.color[over ? 'critical' : health]}>
@@ -453,8 +457,17 @@ const ROLLOVER: Record<RolloverPolicy, string> = {
 };
 
 /** §7.11 — the worst true thing about this one pocket, and the fix. */
-function Warning({ pocket, lines }: { pocket: Pocket; lines: SpendLine[] }) {
-  const { over, overspend, remaining, isLocked } = calculatePocket(pocket);
+function Warning({
+  pocket,
+  pockets,
+  lines,
+}: {
+  pocket: Pocket;
+  pockets: readonly Pocket[];
+  lines: SpendLine[];
+}) {
+  const { over, overspend } = calculatePocket(pocket);
+  const atRisk = essentialsAtRisk(pockets);
   const adjust = { label: 'Adjust split', onPress: () => router.push('/allocate') };
 
   if (over) {
@@ -468,12 +481,12 @@ function Warning({ pocket, lines }: { pocket: Pocket; lines: SpendLine[] }) {
     );
   }
 
-  if (isLocked) {
+  if (isLockedIn(pocket, pockets)) {
     return (
       <InlineAlert
         flavour="caution"
         title="Locked"
-        message={`It is essential and has ${formatMoney(remaining.cents)} left, so spending from it takes the two-step override.`}
+        message={`${joinNames(atRisk.map((entry) => entry.name))} ${atRisk.length === 1 ? 'has' : 'have'} under a tenth left, so spending from ${pocket.name} takes your OK until ${atRisk.length === 1 ? 'it is' : 'they are'} topped up.`}
         action={adjust}
       />
     );
@@ -485,7 +498,7 @@ function Warning({ pocket, lines }: { pocket: Pocket; lines: SpendLine[] }) {
       <InlineAlert
         flavour="informational"
         title={`${overrides} ${overrides === 1 ? 'spend' : 'spends'} went through the override`}
-        message="Money was moved out of another pocket to cover them. They are marked in the list below."
+        message="Each one either moved money in from another pocket or went ahead while an essential pocket was low. They are marked in the list below."
       />
     );
   }

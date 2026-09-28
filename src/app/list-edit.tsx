@@ -17,6 +17,7 @@ import { useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PocketChoice } from '@/components/log-spend';
+import { isLockedIn } from '@/domain/rules/pocketCalculations';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { ListRefused, addOfferToList, createList, listDetailFor, updateList } from '@/db/lists';
 import { usePeriod } from '@/db/usePeriod';
@@ -140,6 +141,7 @@ export default function ListEditScreen() {
           <PocketChoice
             key={pocket.templateId}
             pocket={pocket}
+            locked={isLockedIn(pocket, pockets)}
             chosen={pocket.templateId === templateId}
             onChoose={() => setTemplateId(pocket.templateId)}
           />
