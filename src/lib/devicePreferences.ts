@@ -101,3 +101,25 @@ export function dismissNudge(userId: string, today: string, kind: string): void 
     // Not remembered: the nudge shows again next time Home is read.
   }
 }
+
+/**
+ * BR-06: whether the automatic push may use mobile data. Off by default — it
+ * waits for Wi-Fi — and per phone, because it is about this phone's data plan.
+ */
+const MOBILE_DATA_KEY = 'deep-pockets.sync-on-mobile-data';
+
+export function readSyncOnMobileData(): boolean {
+  try {
+    return Storage.getItemSync(MOBILE_DATA_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export function writeSyncOnMobileData(on: boolean): void {
+  try {
+    Storage.setItemSync(MOBILE_DATA_KEY, on ? 'on' : 'off');
+  } catch {
+    // Not remembered: the push keeps waiting for Wi-Fi, the safe default.
+  }
+}

@@ -10,7 +10,7 @@ import type { OutboxCounts } from '../db/syncOutbox';
 import { CalendarMonth } from '../domain/rules/calendar';
 import type { ServerOnlyPeriod } from './pull';
 
-export type SyncPhase = 'idle' | 'syncing' | 'offline' | 'signedOut';
+export type SyncPhase = 'idle' | 'syncing' | 'offline' | 'signedOut' | 'waitingForWifi';
 
 /**
  * §7.19's four states. `attention` is anything that will not clear by
@@ -53,6 +53,11 @@ export function pillFor({ phase, lastSyncedAt, counts, serverOnly }: SyncSnapsho
     return { state: 'offline', label: waiting > 0 ? `Offline · ${waiting} to send` : 'Offline' };
   }
   if (phase === 'signedOut') return { state: 'offline', label: 'Signed out' };
+  // BR-06: on mobile data, set to wait for Wi-Fi. The offline glyph, because
+  // nothing is being sent; the words say why.
+  if (phase === 'waitingForWifi' && waiting > 0) {
+    return { state: 'offline', label: `Waiting for Wi-Fi · ${waiting} to send` };
+  }
   if (waiting > 0) return { state: 'synced', label: `${waiting} to send` };
   return { state: 'synced', label: lastSyncedAt === null ? 'Synced' : `Synced ${clockTime(lastSyncedAt)}` };
 }
@@ -67,6 +72,9 @@ export function syncSentence({ phase, lastSyncedAt, counts, serverOnly }: SyncSn
   }
   if (counts.conflicts > 0) {
     return `${counts.conflicts} ${counts.conflicts === 1 ? 'change was' : 'changes were'} not accepted — either the server has a newer version from another phone, or it refused the change. Everything still works on this phone. ${last}`;
+  }
+  if (phase === 'waitingForWifi' && waiting > 0) {
+    return `On mobile data, so ${waiting} ${waiting === 1 ? 'change waits' : 'changes wait'} for Wi-Fi. Sync now sends ${waiting === 1 ? 'it' : 'them'} anyway, and Profile can let the app sync on mobile data every time. ${last}`;
   }
   if (phase === 'offline') {
     return `No connection. ${waiting > 0 ? `${waiting} ${waiting === 1 ? 'change is' : 'changes are'} saved on this phone and will be sent when there is signal.` : 'Nothing is waiting to be sent.'} ${last}`;

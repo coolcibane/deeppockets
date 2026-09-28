@@ -28,6 +28,7 @@
  * app carries on against the local database exactly as before (NFR3).
  */
 
+import * as Network from 'expo-network';
 import { usePathname } from 'expo-router';
 import {
   createContext,
@@ -46,7 +47,9 @@ import { useDatabase } from '@/db/DatabaseProvider';
 import { keepPhoneVersions, outboxCounts, type OutboxCounts } from '@/db/syncOutbox';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
+import { readSyncOnMobileData } from '@/lib/devicePreferences';
 import { readLastSync, writeLastSync } from './lastSync';
+import { holdForWifi } from './networkPolicy';
 import { bringBackServerCopy, syncAccount, type ServerOnlyPeriod } from './pull';
 import { OfflineError, SignedOutError, type RejectedRow } from './push';
 import { supabaseBackend } from './supabaseBackend';
@@ -77,6 +80,15 @@ const SyncContext = createContext<SyncState | null>(null);
 
 const EMPTY: OutboxCounts = { pending: 0, conflicts: 0, deletions: 0 };
 
+/** What the phone is connected by, as `expo-network` names it, or null when it cannot say. */
+async function connectionType(): Promise<string | null> {
+  try {
+    return (await Network.getNetworkStateAsync()).type ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function SyncProvider({ children }: { children: ReactNode }) {
   const database = useDatabase();
   const { session } = useAuth();
@@ -97,6 +109,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   // The run in flight, sync or bring-back; one at a time.
   const running = useRef<Promise<void> | null>(null);
   const again = useRef(false);
+  // A Sync now that arrived while a push was running: the next round is manual.
+  const againManual = useRef(false);
 
   const recount = useCallback(() => {
     if (userId === undefined) return;
@@ -108,15 +122,35 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
   }, [database, userId]);
 
-  const sync = useCallback(async () => {
+  /**
+   * One push, or a round of them. `manual` is the student asking — Sync now,
+   * keep this phone's, bring back — which is BR-06's override: it goes over
+   * mobile data too. Everything else waits for Wi-Fi unless the student set
+   * "Also sync on mobile data" (`networkPolicy.ts`).
+   */
+  const sync = useCallback(async (manual = false) => {
     if (userId === undefined) return;
     if (running.current !== null) {
       again.current = true;
+      if (manual) againManual.current = true;
       return;
     }
+    let manualThis = manual;
     const run = (async () => {
       do {
         again.current = false;
+        const hold = holdForWifi({
+          connectionType: await connectionType(),
+          manual: manualThis,
+          mobileDataAllowed: readSyncOnMobileData(),
+        });
+        manualThis = againManual.current;
+        againManual.current = false;
+        if (hold) {
+          setPhase('waitingForWifi');
+          recount();
+          continue;
+        }
         setPhase('syncing');
         try {
           const outcome = await syncAccount(database, backend, userId, {
@@ -192,8 +226,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       running.current = null;
     }
     // The first sync after it: the server now has nothing the phone lacks,
-    // so it pushes, completes, and the check is not asked again.
-    void sync();
+    // so it pushes, completes, and the check is not asked again. The student
+    // asked for this, so it goes on mobile data too.
+    void sync(true);
   }, [backend, database, recount, reloadBudget, sync, userId]);
 
   // Opening the app, and every screen change after it.
@@ -209,6 +244,14 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return () => subscription.remove();
   }, [sync]);
 
+  // BR-06: Wi-Fi arriving is when a push that waited for it goes.
+  useEffect(() => {
+    const subscription = Network.addNetworkStateListener((state) => {
+      if (state.type === Network.NetworkStateType.WIFI) void sync();
+    });
+    return () => subscription.remove();
+  }, [sync]);
+
   const value = useMemo<SyncState>(
     () => ({
       phase,
@@ -217,12 +260,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       rejected,
       failure,
       serverOnly,
-      syncNow: () => void sync(),
+      syncNow: () => void sync(true),
       keepPhoneVersions: () => {
         if (userId === undefined) return;
         database.transaction((tx) => keepPhoneVersions(tx, userId));
         setRejected([]);
-        void sync();
+        void sync(true);
       },
       bringBack,
     }),

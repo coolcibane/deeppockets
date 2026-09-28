@@ -97,3 +97,15 @@ describe('a first sync held for the server copy', () => {
     expect(sentence).toContain('Nothing is sent from this phone until you choose');
   });
 });
+
+describe('waiting for Wi-Fi (BR-06)', () => {
+  it('says so, with what is waiting', () => {
+    const held = snap({ phase: 'waitingForWifi', counts: { ...clean, pending: 3 } });
+    expect(pillFor(held)).toEqual({ state: 'offline', label: 'Waiting for Wi-Fi · 3 to send' });
+    expect(syncSentence(held)).toMatch(/^On mobile data, so 3 changes wait for Wi-Fi\. Sync now sends them anyway/);
+  });
+
+  it('says nothing about Wi-Fi when there is nothing to send', () => {
+    expect(pillFor(snap({ phase: 'waitingForWifi' })).label).toBe('Synced 14:02');
+  });
+});

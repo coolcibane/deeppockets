@@ -34,7 +34,11 @@ import { latestClosedAllowanceId } from '@/db/periodClose';
 import { allTemplatesFor, currentAllowanceFor } from '@/db/pockets';
 import { setBiometricEnabled, studentFor, updateDisplayName } from '@/db/student';
 import { useAppearance } from '@/lib/appearance';
-import type { ThemePreference } from '@/lib/devicePreferences';
+import {
+  readSyncOnMobileData,
+  writeSyncOnMobileData,
+  type ThemePreference,
+} from '@/lib/devicePreferences';
 import { useAuth } from '@/lib/auth';
 import { avatarUri, chooseAvatar, removeAvatar } from '@/lib/avatar';
 import { biometricAvailable, confirmWithBiometric } from '@/lib/biometrics';
@@ -150,6 +154,7 @@ export default function ProfileScreen() {
 
         <Section title="This phone">
           <AppearanceRows />
+          <MobileDataRow />
           <UnlockRows
             userId={userId}
             biometricEnabled={data.student?.biometricEnabled ?? false}
@@ -324,6 +329,35 @@ function Identity({
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * BR-06 / NFR6: the override for Wi-Fi-first sync. Off by default, so the
+ * automatic push waits for Wi-Fi; on, it goes over mobile data too. Sync now
+ * overrides once whatever this says (`sync/networkPolicy.ts`).
+ */
+function MobileDataRow() {
+  const [on, setOn] = useState(readSyncOnMobileData);
+  const { syncNow } = useSync();
+  return (
+    <ControlRow>
+      <Switch
+        value={on}
+        onValueChange={(next) => {
+          setOn(next);
+          writeSyncOnMobileData(next);
+          if (next) syncNow();
+        }}
+        label="Also sync on mobile data"
+        // §7.15: every off state carries its consequence.
+        subLine={
+          on
+            ? 'On — changes go to the server over Wi-Fi or mobile data.'
+            : 'Off — changes wait for Wi-Fi. Sync now sends them anyway.'
+        }
+      />
+    </ControlRow>
   );
 }
 
