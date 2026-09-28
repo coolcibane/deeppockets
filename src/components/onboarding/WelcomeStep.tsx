@@ -56,8 +56,9 @@ export function WelcomeStep({
       />
 
       <Text variant="meta" color={theme.color.subLine}>
-        Everything you enter stays on this phone. Your pockets, your spending
-        and your PIN are not sent anywhere.
+        Your pockets and spending are kept on this phone and backed up to your
+        account, so they can come back on another phone. Your PIN stays on this
+        phone and is never sent anywhere.
       </Text>
     </OnboardingShell>
   );

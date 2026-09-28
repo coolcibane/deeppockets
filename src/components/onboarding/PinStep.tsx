@@ -41,7 +41,8 @@ import {
 import { OnboardingShell } from './OnboardingShell';
 
 export interface PinStepProps {
-  completed: number;
+  /** Null when restoring an account (§7.26), which is not one of the five steps. */
+  completed: number | null;
   onBack?: () => void;
   biometric: boolean;
   onBiometricChange: (enabled: boolean) => void;

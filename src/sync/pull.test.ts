@@ -13,7 +13,7 @@ import { allowance, appUser, pocketRollover, shoppingList } from '../db/schema';
 import { createTestDatabase } from '../db/testing/nodeSqliteClient';
 import type { Database } from '../db/types';
 import { OfflineError, pushOutbox } from './push';
-import { bringBackServerCopy, syncAccount } from './pull';
+import { bringBackServerCopy, fetchServerCopy, monthsToRestore, restoreServerCopy, syncAccount } from './pull';
 import { FakeServer } from './testing/fakeServer';
 
 const { writeOnboarding } = await import('../db/onboarding');
@@ -193,5 +193,48 @@ describe('bringBackServerCopy', () => {
 
     expect(month().allowanceId).toBe(fresh);
     expect(pockets().map((p) => p.name)).toContain('Food');
+  });
+});
+
+describe('restoring before onboarding', () => {
+  it('offers the server’s months to a phone with none of its own', async () => {
+    const { allowanceId } = await aMonthOnTheServer();
+    clearLocalData(db, USER_ID);
+
+    expect(await monthsToRestore(db, server, USER_ID)).toEqual([{ allowanceId, periodStart: '2025-09-05' }]);
+  });
+
+  it('offers nothing to a phone that has a month of its own, and does not ask', async () => {
+    await aMonthOnTheServer();
+    clearAndStartOver();
+    const asked = vi.spyOn(server, 'rowsWhere');
+
+    expect(await monthsToRestore(db, server, USER_ID)).toEqual([]);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('offers nothing when the server has nothing', async () => {
+    expect(await monthsToRestore(db, server, USER_ID)).toEqual([]);
+  });
+
+  it('restores the account with the PIN chosen for this phone, with nothing left to send', async () => {
+    const { allowanceId } = await aMonthOnTheServer();
+    clearLocalData(db, USER_ID);
+
+    const copy = await fetchServerCopy(server, USER_ID);
+    restoreServerCopy(db, USER_ID, copy, { pinHash: 'chosen-at-restore', biometricEnabled: true });
+
+    expect(month().allowanceId).toBe(allowanceId);
+    const user = db.select().from(appUser).where(eq(appUser.userId, USER_ID)).get()!;
+    expect(user.pinHash).toBe('chosen-at-restore');
+    expect(user.biometricEnabled).toBe(true);
+    expect(outboxCounts(db, USER_ID)).toEqual({ pending: 0, conflicts: 0, deletions: 0 });
+  });
+
+  it('will not bring a copy back to a phone with no PIN to open it with', async () => {
+    await aMonthOnTheServer();
+    clearLocalData(db, USER_ID);
+
+    await expect(bringBackServerCopy(db, server, USER_ID)).rejects.toThrow('no PIN');
   });
 });

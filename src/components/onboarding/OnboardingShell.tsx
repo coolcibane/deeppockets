@@ -41,8 +41,12 @@ import {
 
 export interface OnboardingShellProps {
   title: string;
-  /** How many of the five are behind the student, for §7.19's bar. */
-  completed: number;
+  /**
+   * How many of the five are behind the student, for §7.19's bar. Null draws
+   * no bar: the restore screens before onboarding (§7.26) are not among the
+   * five, and a bar at nought would promise steps that never come.
+   */
+  completed: number | null;
   /** Absent on the first step, where there is nothing to go back to. */
   onBack?: () => void;
   /** One line under the title saying what this step is for. */
@@ -142,14 +146,16 @@ export function OnboardingShell({
     >
       <ScreenHeader title={title} onBack={onBack} />
 
-      <View
-        style={{
-          paddingHorizontal: theme.spacing.space4,
-          paddingBottom: theme.spacing.space4,
-        }}
-      >
-        <OnboardingProgress completed={completed} />
-      </View>
+      {completed !== null ? (
+        <View
+          style={{
+            paddingHorizontal: theme.spacing.space4,
+            paddingBottom: theme.spacing.space4,
+          }}
+        >
+          <OnboardingProgress completed={completed} />
+        </View>
+      ) : null}
 
       <ScrollView
         ref={scroller}

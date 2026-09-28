@@ -42,6 +42,7 @@ import { useSync } from '@/sync/SyncProvider';
 import {
   Avatar,
   Button,
+  InlineAlert,
   ScreenShell,
   SegmentedControl,
   SettingRow,
@@ -408,6 +409,13 @@ function UnlockRows({
  * pushing a second copy of one (`sync/pull.ts`). What this phone had not yet
  * sent is lost, and the helper line says how much.
  *
+ * Confirmed first, because it cannot be undone: the row opens a §7.11 alert
+ * under itself saying what goes, with the unsent count in it, then *Keep it*
+ * and the clear in quiet `critical` ink, last and lowest (§7.3). Inline, not
+ * a sheet — nothing on Profile opens one (§7.21). The alert is `critical`
+ * when unsent changes would be lost and `caution` when everything is already
+ * on the server, which keeps it.
+ *
  * One delete, cascading from `app_user`. `useBudgetReload` is what makes the
  * gate look again afterwards: without it this screen would be left sitting
  * over a database whose rows it has just removed.
@@ -419,10 +427,15 @@ function StartOverRow() {
   const reloadBudget = useBudgetReload();
   const { counts } = useSync();
   const [note, setNote] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const userId = session?.user.id;
-  const unsent = counts.pending + counts.deletions;
+  // Not on the server: waiting to be sent, deletes it has not heard about, and
+  // rows it refused or holds a newer copy of.
+  const unsent = counts.pending + counts.deletions + counts.conflicts;
+  const changes = `${unsent} ${unsent === 1 ? 'change' : 'changes'}`;
 
   const clear = () => {
+    setConfirming(false);
     if (userId === undefined) {
       setNote('Signed out — there is nothing here to clear.');
       return;
@@ -441,14 +454,35 @@ function StartOverRow() {
 
   return (
     <>
-      <SettingRow label="Clear this phone" value="Start over from onboarding" onPress={clear} />
-      <Text variant="meta" color={theme.color.inkMute}>
-        {`Your account’s copy on the server stays; only this phone is cleared.${
-          unsent > 0
-            ? ` ${unsent} ${unsent === 1 ? 'change' : 'changes'} not yet sent from this phone would be lost.`
-            : ''
-        }`}
-      </Text>
+      <SettingRow
+        label="Clear this phone"
+        value="Start over on this phone"
+        onPress={() => {
+          setNote(null);
+          setConfirming(true);
+        }}
+      />
+      {confirming ? (
+        <View style={{ rowGap: theme.spacing.space2 }}>
+          <InlineAlert
+            flavour={unsent > 0 ? 'critical' : 'caution'}
+            title="Clear this phone?"
+            message={
+              unsent > 0
+                ? `Everything on this phone is deleted: its months, pockets, spends, goals and lists. ${changes} made here ${unsent === 1 ? 'has' : 'have'} not reached the server and will be lost for good. The server keeps its copy of the rest.`
+                : 'Everything on this phone is deleted: its months, pockets, spends, goals and lists. All of it is already on the server, which keeps its copy, so it can be brought back.'
+            }
+          />
+          <Button tier="secondary" label="Keep it" onPress={() => setConfirming(false)} />
+          <Button tier="quiet" critical label="Clear this phone" onPress={clear} />
+        </View>
+      ) : (
+        <Text variant="meta" color={theme.color.inkMute}>
+          {`Your account’s copy on the server stays; only this phone is cleared.${
+            unsent > 0 ? ` ${changes} not yet sent from this phone would be lost.` : ''
+          }`}
+        </Text>
+      )}
       {note !== null ? (
         <Text variant="meta" color={theme.color.subLine}>
           {note}

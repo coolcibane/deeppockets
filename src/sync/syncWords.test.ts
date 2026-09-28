@@ -74,6 +74,11 @@ describe('a first sync held for the server copy', () => {
     expect(monthsIn([{ allowanceId: 'a-aug', periodStart: '2026-08-07' }, september, october])).toBe(
       'August, September and October'
     );
+    const year = ['2026-05-01', '2026-06-05', '2026-07-03', '2026-08-07', '2026-09-04'].map((periodStart) => ({
+      allowanceId: periodStart,
+      periodStart,
+    }));
+    expect(monthsIn(year)).toBe('5 months, May to September');
   });
 
   it('needs attention, over offline and over rows waiting — it will not clear by waiting', () => {

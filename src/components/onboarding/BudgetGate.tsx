@@ -8,6 +8,14 @@
  * it again. What the app cannot render is a period that is not there, so that
  * is what it asks about.
  *
+ * # A month on the server first
+ *
+ * "No month on this phone" does not mean a new student: the account may have
+ * months on the server, from another phone or from before *Clear this phone*.
+ * So where this gate would start onboarding it renders `ServerCopyGate`, which
+ * asks the server first and offers those months back — skipping onboarding —
+ * and runs onboarding only if the student declines or there is nothing there.
+ *
  * A conditional render rather than a route, for the reason `RootNavigator`
  * gives for the login screen: there is no frame in which someone sees app
  * chrome they are not ready for, and nothing to unwind afterwards. It also
@@ -21,9 +29,10 @@
  * the whole point of it. Calling it here would throw on the first render.
  *
  * It does not need the hook either. The driver is synchronous, so the read is
- * a plain expression, and only three things can change its answer: onboarding
- * finishing, which calls `reload` itself; Profile clearing the data, which
- * does too; and the calendar.
+ * a plain expression, and only these can change its answer: onboarding
+ * finishing or an account being restored, which call `reload` themselves;
+ * Profile clearing the data and Settings bringing the server's copy back,
+ * which do too; and the calendar.
  *
  * # The calendar: closing a period
  *
@@ -58,7 +67,7 @@ import { closeElapsedPeriod, type ClosedPeriod } from '@/db/periodClose';
 import { currentAllowanceFor, type CurrentAllowance } from '@/db/pockets';
 import { useAuth } from '@/lib/auth';
 import { NothingState, useTheme } from '@/theme';
-import { OnboardingFlow } from './OnboardingFlow';
+import { ServerCopyGate } from './ServerCopyGate';
 
 export interface BudgetGateProps {
   children: ReactNode;
@@ -188,13 +197,15 @@ export function BudgetGate({ children, fallback = null }: BudgetGateProps) {
 
   if (state.allowance === null) {
     return (
-      <OnboardingFlow
+      <ServerCopyGate
+        // Keyed, so a second student signing in on this phone is asked afresh.
+        key={userId}
         userId={userId}
         // The part of the email before the @, as a first guess at a name the
         // student then corrects. Better than an empty field, and never shown
         // anywhere without their having seen it on step 1.
         suggestedName={suggestedNameFrom(session?.user.email)}
-        onComplete={reload}
+        onDone={reload}
       />
     );
   }

@@ -488,6 +488,12 @@ export function localAllowanceIds(tx: Readable, userId: string): Set<string> {
 /** Every row the server holds for one student, table by table, as PostgREST returned it. */
 export type ServerCopy = ReadonlyMap<SyncedTable, readonly ServerRow[]>;
 
+/** What unlocks the app on this phone: never on the server, so never in a `ServerCopy`. */
+export interface PhoneCredentials {
+  readonly pinHash: string;
+  readonly biometricEnabled: boolean;
+}
+
 type Value = ServerRow[string] | undefined;
 
 const text = (value: Value): string => String(value);
@@ -504,11 +510,15 @@ const instant = (value: Value, fallback: number): number => instantOrNull(value)
 /**
  * Replaces this student's rows on the phone with the server's copy of them.
  *
- * What *Bring back the server's copy* does, on a phone that was cleared (or is
- * new) and has since set up a month of its own. The two cannot be merged — the
- * server allows one allowance per student per month, and the phone's fresh
- * month has a new id for a month the server already has — so this is a
- * replacement, and the student is told so before it runs.
+ * Two callers. Before onboarding, on a phone with no month of its own, the
+ * gate's restore offer (`ServerCopyGate`) — the student chooses a PIN for this
+ * phone and it is passed in as `credentials`. And *Bring back the server's
+ * copy* in Settings, on a phone that set up a month of its own first (the
+ * offer was declined, or the server could not be reached): the two cannot be
+ * merged — the server allows one allowance per student per month, and the
+ * phone's fresh month has a new id for a month the server already has — so
+ * this is a replacement, the student is told so before it runs, and the
+ * phone's own PIN is kept.
  *
  * One transaction. The student's `app_user` row is deleted, which cascades to
  * everything they own on the phone, exactly as *Clear this phone* does; then
@@ -518,8 +528,9 @@ const instant = (value: Value, fallback: number): number => instantOrNull(value)
  * What the server never had comes from the phone or from the rule the phone
  * writes it by:
  *
- * - `pin_hash` and `biometric_enabled` stay as this phone has them: the PIN
- *   the student chose here is still their PIN.
+ * - `pin_hash` and `biometric_enabled` are `credentials` where given, and
+ *   otherwise stay as this phone has them: the PIN the student chose here is
+ *   still their PIN.
  * - `disbursed_on` is the period's start, as every allowance written on the
  *   phone has it.
  * - `was_user_override` is false: whether a close was moved by hand is not on
@@ -533,7 +544,12 @@ const instant = (value: Value, fallback: number): number => instantOrNull(value)
  * Deletes this phone was waiting to send are dropped with the rows they
  * belonged to.
  */
-export function replaceWithServerCopy(tx: Transactor, userId: string, copy: ServerCopy): void {
+export function replaceWithServerCopy(
+  tx: Transactor,
+  userId: string,
+  copy: ServerCopy,
+  credentials: PhoneCredentials | null = null
+): void {
   const rows = (table: SyncedTable) => copy.get(table) ?? [];
   const now = Date.now();
 
@@ -547,9 +563,10 @@ export function replaceWithServerCopy(tx: Transactor, userId: string, copy: Serv
   if (rows('allowance').length === 0) {
     throw new Error('The server returned no months for this account, so this phone was left as it is.');
   }
-  const phoneUser = tx.select().from(appUser).where(eq(appUser.userId, userId)).get();
-  if (phoneUser === undefined) {
-    throw new Error('This phone has no student to keep the PIN of.');
+  const phone =
+    credentials ?? tx.select().from(appUser).where(eq(appUser.userId, userId)).get() ?? null;
+  if (phone === null) {
+    throw new Error('This phone has no PIN for this student yet, so there is nothing to open the app with.');
   }
 
   tx.delete(appUser).where(eq(appUser.userId, userId)).run();
@@ -563,8 +580,8 @@ export function replaceWithServerCopy(tx: Transactor, userId: string, copy: Serv
     .values({
       userId,
       displayName: text(serverUser.display_name),
-      pinHash: phoneUser.pinHash,
-      biometricEnabled: phoneUser.biometricEnabled,
+      pinHash: phone.pinHash,
+      biometricEnabled: phone.biometricEnabled,
       onboardedAt: instantOrNull(serverUser.onboarded_at),
       createdAt: createdAt(serverUser),
       updatedAt: updatedAt(serverUser),

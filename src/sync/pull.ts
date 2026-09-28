@@ -1,6 +1,19 @@
 /**
- * The first sync on a phone: whether the server already has this account's
- * months, and bringing them back if it does.
+ * A phone meeting an account that already has months on the server: finding
+ * them, and bringing them back.
+ *
+ * # Before onboarding
+ *
+ * The first place it is asked is the gate that decides whether onboarding
+ * runs (`ServerCopyGate`). A phone with no month of its own asks the server
+ * for the account's months (`monthsToRestore`); if there are any, the student
+ * is offered them back and skips onboarding — choosing a PIN for this phone is
+ * all that is left, because the PIN is never on the server. Only if they
+ * decline, or the server has nothing, does onboarding run. A student who set
+ * up seven pockets and then had them replaced would think the app lost their
+ * work, so the offer comes before any is set up.
+ *
+ * # After onboarding: the backstop
  *
  * # Why the first sync is different
  *
@@ -13,9 +26,11 @@
  * fresh allowance would be refused and sit there "not synced" for good, and
  * the new pockets would land beside the old ones.
  *
- * So until this phone has completed one sync for the account — after *Clear
- * this phone*, which forgets that it had, and equally on a new phone or a
- * reinstall — every sync first asks the server for the account's allowances.
+ * The gate cannot always ask — no signal when onboarding starts — and a
+ * student may decline. So, as well, until this phone has completed one sync
+ * for the account — after *Clear this phone*, which forgets that it had, and
+ * equally on a new phone or a reinstall — every sync first asks the server for
+ * the account's allowances.
  * If the server has one this phone does not, nothing is pushed: the sync is
  * *held*, the pill says so, and Settings offers to bring the server's copy
  * down in place of the phone's (`replaceWithServerCopy`). Nothing is ever
@@ -30,6 +45,7 @@ import type { Database } from '../db/types';
 import {
   localAllowanceIds,
   replaceWithServerCopy,
+  type PhoneCredentials,
   type ServerCopy,
   type ServerRow,
   type SyncedTable,
@@ -55,6 +71,21 @@ export async function serverOnlyPeriods(
     .filter((row) => !onPhone.has(String(row.allowance_id)))
     .map((row) => ({ allowanceId: String(row.allowance_id), periodStart: String(row.period_start) }))
     .sort((a, b) => a.periodStart.localeCompare(b.periodStart));
+}
+
+/**
+ * The gate's question: the months to offer back before onboarding. Empty when
+ * the phone has any month of its own for this account — replacing it at the
+ * gate would delete work nobody was asked about, and Settings' offer covers
+ * that phone once it syncs.
+ */
+export async function monthsToRestore(
+  db: Database,
+  backend: SyncBackend,
+  userId: string
+): Promise<ServerOnlyPeriod[]> {
+  if (localAllowanceIds(db, userId).size > 0) return [];
+  return serverOnlyPeriods(db, backend, userId);
 }
 
 export type SyncOutcome =
@@ -112,8 +143,21 @@ export async function fetchServerCopy(backend: SyncBackend, userId: string): Pro
 }
 
 /**
- * *Bring back the server's copy*: reads the whole account first, then
- * replaces the phone's rows in one transaction. A read that fails part-way —
+ * The gate's restore, once the student has chosen a PIN for this phone: the
+ * copy fetched when they said yes, written in one transaction.
+ */
+export function restoreServerCopy(
+  db: Database,
+  userId: string,
+  copy: ServerCopy,
+  credentials: PhoneCredentials
+): void {
+  db.transaction((tx) => replaceWithServerCopy(tx, userId, copy, credentials));
+}
+
+/**
+ * *Bring back the server's copy* in Settings: reads the whole account first,
+ * then replaces the phone's rows in one transaction, keeping this phone's PIN. A read that fails part-way —
  * signal lost on the fifth table — throws before anything on the phone has
  * changed.
  */

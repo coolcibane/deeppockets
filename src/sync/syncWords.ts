@@ -31,9 +31,14 @@ export function clockTime(date: Date): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-/** "September", "September and October", "July, August and September". */
+/**
+ * "September", "September and October", "July, August and September" — and
+ * past three, "5 months, May to September", because a year of names is not a
+ * sentence anyone reads to the end. Periods arrive oldest first.
+ */
 export function monthsIn(periods: readonly ServerOnlyPeriod[]): string {
   const names = periods.map(({ periodStart }) => CalendarMonth.monthNames[Number(periodStart.slice(5, 7)) - 1]);
+  if (names.length > 3) return `${names.length} months, ${names[0]} to ${names[names.length - 1]}`;
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
