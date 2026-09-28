@@ -34,13 +34,13 @@
  * `mergeMatches` combines them and keeps the best evidence per product, so a
  * product found twice is not scored twice.
  *
- * # What a catalogue without stock or sponsorship can honestly say
+ * # What a catalogue without stock can honestly say
  *
- * `ProductOffer` carries `inStock` and `isSponsored`; `schema_v4.sql` has
- * columns for neither, so every offer is in stock and none is sponsored. That
- * is not a stub standing in for data that exists elsewhere — the data does not
- * exist. FR-09's demotion is implemented and tested in `recommendation.ts` and
- * has nothing to bite on until a retailer feed provides it.
+ * `ProductOffer` carries `inStock` and `isSponsored`. `is_sponsored` is a
+ * column (FR9, added 2026-09-28; three demo offers set) and is read here.
+ * There is no stock column in `schema_v4.sql`, so every offer is in stock.
+ * That is not a stub standing in for data that exists elsewhere — the data
+ * does not exist, which is also why Shop has no in-stock filter.
  */
 
 import { inArray, sql } from 'drizzle-orm';
@@ -271,6 +271,7 @@ function offersForProducts(
       productId: productPrice.productId,
       priceCents: productPrice.priceCents,
       observedAt: productPrice.observedAt,
+      isSponsored: productPrice.isSponsored,
       retailerId: retailer.retailerId,
       retailerName: retailer.name,
       retailerType: retailer.retailerType,
@@ -315,7 +316,7 @@ function offersForProducts(
         retailerType: retailerTypeFromWire(row.retailerType),
         location: new GeoPoint(row.latitude, row.longitude),
         inStock: true,
-        isSponsored: false,
+        isSponsored: row.isSponsored,
         scrapedAt: fromEpochMs(row.observedAt),
       })
     );

@@ -75,10 +75,11 @@ export function reasonsFor(
 
   const reasons = new Map<string, string>();
   for (const entry of ranked) {
-    reasons.set(
-      entry.offer.priceId,
-      reasonFor(entry, { capCents, pocketName }, cheapest, comparableCount)
-    );
+    const reason = reasonFor(entry, { capCents, pocketName }, cheapest, comparableCount);
+    // FR9: a paid placement says so first, whatever else is true of it. An
+    // advertisement that reads like advice is the thing the demotion exists
+    // to stop, and the label is the half of that the student can see.
+    reasons.set(entry.offer.priceId, entry.offer.isSponsored ? `Sponsored · ${reason}` : reason);
   }
   return reasons;
 }

@@ -63,6 +63,9 @@ export function productDetailView(
   const best = ranked[0]?.offer ?? null;
   const shops = ranked.map(({ offer, km }, index) => {
     const parts = [
+      // FR9: labelled wherever it is shown. Not demoted here — this list is
+      // sorted on price alone, so a paid place cannot move it.
+      offer.isSponsored ? 'Sponsored' : null,
       index === 0 && ranked.length > 1 ? 'Cheapest' : null,
       offer.unitPrice === null ? 'No pack size to compare' : offer.unitPrice.label,
       formatKm(km),

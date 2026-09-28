@@ -30,6 +30,8 @@
 --     supabase/migrations/20260928100000_shopping_lists.sql (section 5b)
 --   * updated_at on every table the app pushes    — see
 --     supabase/migrations/20260928110000_sync_updated_at.sql
+--   * product_price.is_sponsored (FR9)            — see
+--     supabase/migrations/20260928120000_sponsored_offers.sql
 --
 -- Conventions:
 --   * All money is BIGINT cents. Never float, never numeric.
@@ -331,7 +333,10 @@ create table product_price (
   retailer_id   uuid not null references retailer(retailer_id) on delete cascade,
   price_cents   bigint not null check (price_cents > 0),
   observed_at   timestamptz not null default now(),
-  is_current    boolean not null default true
+  is_current    boolean not null default true,
+  -- FR9: a paid placement, demoted by the ranking and labelled on the row.
+  -- See supabase/migrations/20260928120000_sponsored_offers.sql.
+  is_sponsored  boolean not null default false
 );
 
 create unique index price_one_current_per_pair
@@ -724,7 +729,8 @@ select
     when 'L'    then 'L'
     when 'UNIT' then 'unit'
   end              as unit_label,
-  pp.observed_at
+  pp.observed_at,
+  pp.is_sponsored
 from product_price pp
   join product  p on p.product_id  = pp.product_id
   join retailer r on r.retailer_id = pp.retailer_id

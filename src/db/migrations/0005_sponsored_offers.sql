@@ -1,0 +1,3 @@
+ALTER TABLE `product_price` ADD `is_sponsored` integer DEFAULT false NOT NULL;--> statement-breakpoint
+-- FR9 demo data: three offers marked sponsored so the demotion has something to bite on. No retailer has paid for anything. None is the cheapest per unit for its product, so the demotion is visible rather than hidden by price. supabase/migrations/20260928120000_sponsored_offers.sql sets the same three on the server.
+UPDATE `product_price` SET `is_sponsored` = 1 WHERE `price_id` IN ('prc-maize-meal-5kg-pick-n-pay-musgrave','prc-white-bread-loaf-700g-pick-n-pay-musgrave','prc-full-cream-milk-1l-checkers-overport');

@@ -251,6 +251,20 @@ select b.product_id,
      )
    );
 
+-- FR9 DEMO DATA: three offers marked sponsored so the demotion shows. No
+-- retailer has paid for anything; see
+-- supabase/migrations/20260928120000_sponsored_offers.sql.
+update product_price pp
+   set is_sponsored = true
+  from product p, retailer r
+ where pp.product_id = p.product_id
+   and pp.retailer_id = r.retailer_id
+   and (p.name, r.name) in (
+     ('Maize Meal 5kg', 'Pick n Pay Musgrave'),
+     ('White Bread Loaf 700g', 'Pick n Pay Musgrave'),
+     ('Full Cream Milk 1L', 'Checkers Overport')
+   );
+
 -- ============================================================
 -- CHECKS
 -- ============================================================

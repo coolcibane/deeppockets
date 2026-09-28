@@ -231,3 +231,16 @@ describe('defaultPayingPocket', () => {
     expect(defaultPayingPocket([], null)).toBeNull();
   });
 });
+
+describe('sponsored offers (FR9)', () => {
+  it('are labelled first and ranked below an equal unpaid offer', () => {
+    const { results } = search(enriched);
+    const sponsored = results.find((r) => r.ranked.offer.priceId === 'prc-maize-meal-5kg-pick-n-pay-musgrave')!;
+    const unpaid = results.find((r) => r.ranked.offer.priceId === 'prc-maize-meal-5kg-checkers-overport')!;
+
+    expect(sponsored.reason).toMatch(/^Sponsored · /);
+    expect(unpaid.reason).not.toMatch(/Sponsored/);
+    // The demotion is ×0.55 on the final score, last and unconditional.
+    expect(results.indexOf(sponsored)).toBeGreaterThan(results.indexOf(unpaid));
+  });
+});

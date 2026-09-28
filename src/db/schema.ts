@@ -718,11 +718,12 @@ export const syncDeletion = sqliteTable(
  * No sync columns: reference data has no local edits to push, so there is
  * nothing for the outbox to walk.
  *
- * `product_price` carries no `is_sponsored` or `in_stock` because
- * `schema_v4.sql` has neither. `ProductOffer` has both, so the read path
- * supplies the only honest values a catalogue without those columns can:
- * everything in stock, nothing sponsored. FR-09's demotion is implemented and
- * tested in `recommendation.ts`; it has no data to bite on yet.
+ * `product_price` carries `is_sponsored` (FR9, added 2026-09-28 on both
+ * sides) but no `in_stock`, because `schema_v4.sql` has no stock data.
+ * `ProductOffer` has both, so the read path supplies the only honest value a
+ * catalogue without stock can: everything in stock. Shop offers no in-stock
+ * filter for the same reason — a filter over data that does not exist would
+ * be a fake one.
  */
 
 const retailerTypeValues = Object.values(RetailerType);
@@ -801,6 +802,12 @@ export const productPrice = sqliteTable(
     priceCents: integer('price_cents').notNull(),
     observedAt: integer('observed_at').notNull(),
     isCurrent: integer('is_current', { mode: 'boolean' }).notNull().default(true),
+    /**
+     * FR9. A paid placement, which `rankOffers` demotes (×0.55, last) and the
+     * row labels "Sponsored". Per offer, not per product: a retailer pays for
+     * its own shelf. The three set in migration 0005 are demo data.
+     */
+    isSponsored: integer('is_sponsored', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
     index('idx_price_product').on(table.productId),

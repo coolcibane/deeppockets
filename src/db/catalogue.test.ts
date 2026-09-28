@@ -176,12 +176,24 @@ describe('an offer as the rules see it', () => {
     close();
   });
 
-  it('says what a catalogue with no stock or sponsorship data can honestly say', () => {
+  it('says what a catalogue with no stock data can honestly say: all in stock', () => {
     const { db, close } = open();
     const { offers } = searchCatalogue(db, ['rice']);
 
     expect(offers.every((o) => o.inStock)).toBe(true);
-    expect(offers.every((o) => !o.isSponsored)).toBe(true);
+    close();
+  });
+
+  it('reads the sponsored flag: the three demo offers, and nothing else (FR9)', () => {
+    const { db, close } = open();
+    const { offers } = searchCatalogue(db, ['maize meal', 'bread', 'milk', 'rice']);
+    const sponsored = offers.filter((o) => o.isSponsored).map((o) => o.priceId).sort();
+
+    expect(sponsored).toEqual([
+      'prc-full-cream-milk-1l-checkers-overport',
+      'prc-maize-meal-5kg-pick-n-pay-musgrave',
+      'prc-white-bread-loaf-700g-pick-n-pay-musgrave',
+    ]);
     close();
   });
 });
