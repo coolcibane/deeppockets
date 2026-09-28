@@ -39,6 +39,11 @@ export function formatKm(km: number): string {
 export interface ReasonContext {
   /** The student's cap, when they set one. §7.19: it explains, never blocks. */
   readonly capCents: number | null;
+  /**
+   * The pocket Shop is ranking against (FR8), when there is one. Budget fit
+   * moves a row, so the line has to say when it did (NFR9).
+   */
+  readonly pocketName?: string | null;
 }
 
 /**
@@ -50,7 +55,7 @@ export interface ReasonContext {
  */
 export function reasonsFor(
   ranked: readonly RankedOffer[],
-  { capCents }: ReasonContext = { capCents: null }
+  { capCents, pocketName = null }: ReasonContext = { capCents: null }
 ): Map<string, string> {
   // The cheapest comparable unit price per unit. Per unit, because rand per
   // kilogram and rand per litre are not the same scale and calling one of them
@@ -70,14 +75,17 @@ export function reasonsFor(
 
   const reasons = new Map<string, string>();
   for (const entry of ranked) {
-    reasons.set(entry.offer.priceId, reasonFor(entry, { capCents }, cheapest, comparableCount));
+    reasons.set(
+      entry.offer.priceId,
+      reasonFor(entry, { capCents, pocketName }, cheapest, comparableCount)
+    );
   }
   return reasons;
 }
 
 function reasonFor(
   entry: RankedOffer,
-  { capCents }: ReasonContext,
+  { capCents, pocketName = null }: ReasonContext,
   cheapest: ReadonlyMap<PackUnit, number>,
   comparableCount: ReadonlyMap<PackUnit, number>
 ): string {
@@ -90,6 +98,15 @@ function reasonFor(
   if (capCents !== null && offer.price.cents > capCents) {
     const over = new Money(offer.price.cents - capCents);
     return `${over.format()} over your cap · ${distance}`;
+  }
+
+  // Then the pocket it would be paid from (FR8): the two budget facts that
+  // pushed the row down, said in the words of the pocket rather than a score.
+  if (pocketName !== null && entry.exceedsPocket) {
+    return `More than ${pocketName} has left · ${distance}`;
+  }
+  if (pocketName !== null && entry.pushesPocketIntoWarning) {
+    return `Leaves ${pocketName} under a tenth · ${distance}`;
   }
 
   const unitPrice = offer.unitPrice;

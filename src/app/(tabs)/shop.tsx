@@ -28,12 +28,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   CapField,
+  PayingFrom,
   SearchField,
+  defaultPayingPocket,
   runShopSearch,
   summarise,
   type ShopSearchResult,
 } from '@/components/shop';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { usePeriod } from '@/db/usePeriod';
+import type { Pocket } from '@/domain/models/pocket';
+import { readShopPocket, writeShopPocket } from '@/lib/devicePreferences';
 import { catalogueSize } from '@/db/catalogue';
 import { addOfferToList, openListsFor } from '@/db/lists';
 import { useAuth } from '@/lib/auth';
@@ -67,6 +72,15 @@ export default function ShopScreen() {
   const [phase, setPhase] = useState<Phase>({ status: 'idle' });
   const { session } = useAuth();
   const userId = session?.user.id;
+
+  // FR8: the pocket results are ranked against. Re-read on focus with the
+  // month, so a spend logged on another tab is in the budget fit.
+  const { state: period } = usePeriod(database, userId);
+  const pockets = period.status === 'ready' ? period.pockets : [];
+  const [chosenTemplateId, setChosenTemplateId] = useState<string | null>(() =>
+    userId === undefined ? null : readShopPocket(userId)
+  );
+  const paying = defaultPayingPocket(pockets, chosenTemplateId);
   const [added, setAdded] = useState<{
     listId: string;
     name: string;
@@ -118,7 +132,7 @@ export default function ShopScreen() {
   );
 
   const search = useCallback(
-    async (text: string, cap: number | undefined) => {
+    async (text: string, cap: number | undefined, pocket: Pocket | null) => {
       const trimmed = text.trim();
       if (trimmed === '') return;
       setPhase({ status: 'searching' });
@@ -137,6 +151,7 @@ export default function ShopScreen() {
           query: trimmed,
           enrichment,
           capCents: cap ?? null,
+          pocket,
           limit: layout.shopResultLimit,
         }),
       });
@@ -190,7 +205,7 @@ export default function ShopScreen() {
         <SearchField
           query={query}
           onChangeQuery={setQuery}
-          onSubmit={() => void search(query, capCents)}
+          onSubmit={() => void search(query, capCents, paying)}
           capCents={capCents}
           onPressCap={() => setCapOpen((open) => !open)}
           helper="Prices are per kilogram or litre, so packs of different sizes compare."
@@ -203,16 +218,26 @@ export default function ShopScreen() {
             onSet={(cents) => {
               setCapOpen(false);
               setCapCents(cents);
-              void search(query, cents);
+              void search(query, cents, paying);
             }}
             onClear={() => {
               setCapOpen(false);
               setCapCents(undefined);
-              void search(query, undefined);
+              void search(query, undefined, paying);
             }}
             onCancel={() => setCapOpen(false)}
           />
         ) : null}
+
+        <PayingFrom
+          pockets={pockets}
+          paying={paying}
+          onChoose={(pocket) => {
+            setChosenTemplateId(pocket.templateId);
+            if (userId !== undefined) writeShopPocket(userId, pocket.templateId);
+            if (phase.status === 'done') void search(phase.result.query, capCents, pocket);
+          }}
+        />
 
         {phase.status === 'searching' ? <Searching /> : null}
         {phase.status === 'done' ? (
@@ -220,7 +245,7 @@ export default function ShopScreen() {
             result={phase.result}
             onAdd={add}
             addedPriceId={added?.priceId ?? null}
-            onRetry={() => void search(phase.result.query, capCents)}
+            onRetry={() => void search(phase.result.query, capCents, paying)}
             onClear={() => {
               setQuery('');
               setPhase({ status: 'idle' });
@@ -231,7 +256,7 @@ export default function ShopScreen() {
           <Idle
             onTry={() => {
               setQuery(EXAMPLE_QUERY);
-              void search(EXAMPLE_QUERY, capCents);
+              void search(EXAMPLE_QUERY, capCents, paying);
             }}
           />
         ) : null}

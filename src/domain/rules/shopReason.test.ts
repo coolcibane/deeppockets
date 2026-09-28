@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { Money } from '../money';
+import { Pocket } from '../models/pocket';
 import { OfferBuilder } from '../testing/offerFixtures';
 import { rankOffers } from './recommendation';
 import { formatKm, reasonsFor } from './shopReason';
@@ -89,5 +90,49 @@ describe('distance', () => {
     expect(formatKm(2.14)).toBe('2,1 km');
     expect(formatKm(0)).toBe('0,0 km');
     expect(formatKm(12.96)).toBe('13,0 km');
+  });
+});
+
+describe('the pocket it would be paid from (FR8)', () => {
+  const pocket = (spentRands: number) =>
+    new Pocket({
+      pocketId: 'pocket-groc',
+      templateId: 'tpl-groc',
+      name: 'Groceries',
+      isEssential: true,
+      colourIndex: 0,
+      displayOrder: 0,
+      allocated: Money.rands(500),
+      spent: Money.rands(spentRands),
+    });
+
+  it('says when a buy is more than the pocket has left', () => {
+    // R100 left: the 10kg bag at R124,99 is more than that.
+    const said = reasonsFor(rankOffers({ offers: field(), pocket: pocket(400) }), {
+      capCents: null,
+      pocketName: 'Groceries',
+    });
+
+    expect(said.get('p-10kg')).toBe('More than Groceries has left · 1,2 km');
+  });
+
+  it('says when a buy would take the pocket under a tenth', () => {
+    // R160 left: the 10kg bag leaves R35,01 of R500, 7% — under a tenth.
+    const said = reasonsFor(rankOffers({ offers: field(), pocket: pocket(340) }), {
+      capCents: null,
+      pocketName: 'Groceries',
+    });
+
+    expect(said.get('p-10kg')).toBe('Leaves Groceries under a tenth · 1,2 km');
+    expect(said.get('p-2-5kg')).toMatch(/more than the cheapest/);
+  });
+
+  it('gives way to the cap, which is the student’s own number', () => {
+    const said = reasonsFor(rankOffers({ offers: field(), pocket: pocket(400) }), {
+      capCents: 10000,
+      pocketName: 'Groceries',
+    });
+
+    expect(said.get('p-10kg')).toMatch(/over your cap/);
   });
 });

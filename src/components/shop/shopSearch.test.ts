@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { createTestDatabase } from '../../db/testing/nodeSqliteClient';
 import { Money } from '../../domain/money';
+import { Pocket } from '../../domain/models/pocket';
 import { expandQuery } from '../../domain/rules/productSearch';
 import { DegradedReason, localEnrichment, type SearchEnrichment } from '../../lib/searchEnrich';
-import { runShopSearch } from './shopSearch';
+import { defaultPayingPocket, runShopSearch } from './shopSearch';
 
 /** What the Edge Function answers for "mielie meal" when it is reachable. */
 const enriched: SearchEnrichment = {
@@ -166,5 +167,67 @@ describe('a search that matched nothing', () => {
 
     expect(matchedNothing).toBe(true);
     expect(results).toEqual([]);
+  });
+});
+
+describe('ranking against a pocket (FR8, "Paying from")', () => {
+  // A Groceries pocket with R60 left: the 10kg bag costs more than that, so
+  // the budget-fit term — dead code until Shop passed a pocket — now moves it.
+  const groceries = new Pocket({
+    pocketId: 'pocket-groc',
+    templateId: 'tpl-groc',
+    name: 'Groceries',
+    isEssential: true,
+    colourIndex: 0,
+    displayOrder: 0,
+    allocated: Money.rands(1000),
+    spent: Money.rands(940),
+  });
+
+  function searchFrom(pocket: Pocket | null) {
+    const { db, close } = createTestDatabase();
+    try {
+      return runShopSearch(db, { query: 'mielie meal', enrichment: enriched, capCents: null, pocket, limit: ROOM });
+    } finally {
+      close();
+    }
+  }
+
+  it('moves what the pocket cannot pay for below what it can', () => {
+    const plain = searchFrom(null).results;
+    const paying = searchFrom(groceries).results;
+
+    expect(plain[0].ranked.offer.name).toBe('Maize Meal 10kg');
+    // The bag is more than twice what Groceries has left, so it stops
+    // winning. (A pack a few rand over can still lead: the budget term treats
+    // up to a fifth over as a near miss, not a refusal.)
+    const bag = paying.findIndex((r) => r.ranked.offer.name === 'Maize Meal 10kg');
+    expect(bag).toBeGreaterThan(0);
+    expect(paying[0].ranked.offer.price.cents).toBeLessThan(paying[bag].ranked.offer.price.cents);
+  });
+
+  it('says so in the row, naming the pocket (NFR9)', () => {
+    const paying = searchFrom(groceries).results;
+    const bag = paying.find((r) => r.ranked.offer.name === 'Maize Meal 10kg')!;
+
+    expect(bag.ranked.exceedsPocket).toBe(true);
+    expect(bag.reason).toMatch(/^More than Groceries has left · /);
+  });
+});
+
+describe('defaultPayingPocket', () => {
+  const pocket = (templateId: string, name: string, displayOrder: number, isEssential = false) =>
+    new Pocket({ pocketId: null, templateId, name, isEssential, colourIndex: 0, displayOrder });
+  const month = [pocket('tpl-fun', 'Takeaways', 0), pocket('tpl-groc', 'Groceries', 1, true), pocket('tpl-bus', 'Transport', 2, true)];
+
+  it('is the one chosen last, while it is still in the month', () => {
+    expect(defaultPayingPocket(month, 'tpl-bus')?.name).toBe('Transport');
+  });
+
+  it('falls back to the first essential pocket, then the first pocket', () => {
+    expect(defaultPayingPocket(month, null)?.name).toBe('Groceries');
+    expect(defaultPayingPocket(month, 'tpl-gone')?.name).toBe('Groceries');
+    expect(defaultPayingPocket([pocket('tpl-fun', 'Takeaways', 0)], null)?.name).toBe('Takeaways');
+    expect(defaultPayingPocket([], null)).toBeNull();
   });
 });

@@ -59,3 +59,22 @@ export function readMotionPreference(): MotionPreference {
 export function writeMotionPreference(value: MotionPreference): void {
   Storage.setItemSync(MOTION_KEY, value);
 }
+
+/** Which pocket Shop ranks against (FR8), per student, as a template id. */
+const shopPocketKey = (userId: string) => `deep-pockets.shop-pocket.${userId}`;
+
+export function readShopPocket(userId: string): string | null {
+  try {
+    return Storage.getItemSync(shopPocketKey(userId));
+  } catch {
+    return null;
+  }
+}
+
+export function writeShopPocket(userId: string, templateId: string): void {
+  try {
+    Storage.setItemSync(shopPocketKey(userId), templateId);
+  } catch {
+    // A choice not remembered falls back to the first essential pocket.
+  }
+}

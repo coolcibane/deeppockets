@@ -39,6 +39,7 @@
  */
 
 import { Money } from '../../domain/money';
+import type { Pocket } from '../../domain/models/pocket';
 import { applyFilters, SearchFilters } from '../../domain/rules/productSearch';
 import { rankOffers, type RankedOffer } from '../../domain/rules/recommendation';
 import { reasonsFor } from '../../domain/rules/shopReason';
@@ -78,11 +79,19 @@ export function runShopSearch(
     query,
     enrichment,
     capCents,
+    pocket = null,
     limit,
   }: {
     query: string;
     enrichment: SearchEnrichment;
     capCents: number | null;
+    /**
+     * The pocket this would be paid from (FR8, "Paying from" on Shop). Gives
+     * `rankOffers` its budget-fit term — what is left in the pocket, and
+     * whether a buy would take it under a tenth — and names the pocket in the
+     * reason when that moved a row. Null ranks on value alone.
+     */
+    pocket?: Pocket | null;
     /**
      * How many rows the caller has room for.
      *
@@ -109,7 +118,7 @@ export function runShopSearch(
   // Everything except the cap. Stock and radius are the defaults, and the cap
   // is left out on purpose — see the header.
   const kept = applyFilters(offers, new SearchFilters()).kept;
-  const byValue = rankOffers({ offers: kept, textScores });
+  const byValue = rankOffers({ offers: kept, pocket, textScores });
 
   // What fits, then what does not. Two passes rather than a comparator,
   // because this has to be stable and two filters cannot be anything else:
@@ -125,7 +134,7 @@ export function runShopSearch(
   const ranked = sorted.slice(0, limit);
   // Over the rows that will be shown, so "cheapest per kg" means cheapest
   // among what the student is actually looking at.
-  const reasons = reasonsFor(ranked, { capCents });
+  const reasons = reasonsFor(ranked, { capCents, pocketName: pocket?.name ?? null });
 
   return {
     query,
@@ -193,4 +202,23 @@ export function summarise({ enrichment }: ShopSearchResult): SearchSummary {
     message: `${why}${terms} Matched on your words and the built-in synonyms.`,
     canRetry: true,
   };
+}
+
+/**
+ * The pocket Shop ranks against when the student has not chosen one here: the
+ * one they chose last on this phone, while it is still in the month; else the
+ * first essential pocket, which is the one a shop is most likely paid from;
+ * else the first pocket. Null only with no pockets at all.
+ */
+export function defaultPayingPocket(
+  pockets: readonly Pocket[],
+  rememberedTemplateId: string | null
+): Pocket | null {
+  const ordered = [...pockets].sort((a, b) => a.displayOrder - b.displayOrder);
+  return (
+    ordered.find((pocket) => pocket.templateId === rememberedTemplateId) ??
+    ordered.find((pocket) => pocket.isEssential) ??
+    ordered[0] ??
+    null
+  );
 }
