@@ -12,7 +12,6 @@
  */
 
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -28,7 +27,8 @@ import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
 import { checkPin, hashPin } from '@/lib/pin';
 import { pinWarning, wrongPinsSoFar } from '@/lib/pinAttempts';
-import { Button, PinDots, PinKeypad, ScreenShell, Text, useTheme } from '@/theme';
+import { Button, ScreenShell, Text, useTheme } from '@/theme';
+import { PinArea } from '@/components/lock/PinArea';
 
 const PROMPT = {
   current: 'Your current PIN first.',
@@ -87,7 +87,7 @@ export default function ChangePinScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <ScreenShell title={title} onBack={goBack}>
+      <ScreenShell title={title} onBack={goBack} fill={state.step !== 'done'}>
         <Text variant="meta" color={theme.color.inkMute}>
           {failure ?? PROMPT[state.step]}
         </Text>
@@ -95,17 +95,13 @@ export default function ChangePinScreen() {
         {state.step === 'done' ? (
           <Button label="Done" size="lg" onPress={goBack} />
         ) : (
-          <>
-            <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
-              <PinDots filled={state.entry.length} shakeKey={state.shakeKey} />
-            </View>
-            {state.step === 'current' && pinWarning(wrong) !== null ? (
-              <Text variant="meta" color={theme.color.subLine}>
-                {pinWarning(wrong)}
-              </Text>
-            ) : null}
-            <PinKeypad onDigit={digit} onDelete={() => setState((s) => deletePinDigit(s))} />
-          </>
+          <PinArea
+            filled={state.entry.length}
+            shakeKey={state.shakeKey}
+            note={state.step === 'current' ? pinWarning(wrong) : null}
+            onDigit={digit}
+            onDelete={() => setState((s) => deletePinDigit(s))}
+          />
         )}
       </ScreenShell>
     </SafeAreaView>

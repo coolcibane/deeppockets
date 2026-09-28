@@ -93,8 +93,6 @@ import {
   DockedBarSurface,
   InlineAlert,
   NothingState,
-  PinDots,
-  PinKeypad,
   PIN_LENGTH,
   ScreenShell,
   Surface,
@@ -104,6 +102,7 @@ import {
   layout,
   useTheme,
 } from '@/theme';
+import { PinArea } from '@/components/lock/PinArea';
 
 export default function OverrideScreen() {
   const theme = useTheme();
@@ -338,6 +337,8 @@ function Gate({
     <ScreenShell
       title="Override"
       onBack={onBack}
+      // §7.17: on the PIN step the keypad sits low, in thumb reach.
+      fill={onPin}
       docked={
         failure === null ? (
           <DockedBarSurface
@@ -412,15 +413,10 @@ function Gate({
               ? `To move ${formatMoney(transferAmount.cents)} from ${source.name} and spend ${formatMoney(amount.cents)} from ${pocket.name}.`
               : `To spend ${formatMoney(amount.cents)} from ${pocket.name}.`}
           </Text>
-          <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
-            <PinDots filled={pinEntry.length} shakeKey={pinShake} />
-          </View>
-          {pinWarning(wrongPins) !== null ? (
-            <Text variant="meta" color={theme.color.subLine}>
-              {pinWarning(wrongPins)}
-            </Text>
-          ) : null}
-          <PinKeypad
+          <PinArea
+            filled={pinEntry.length}
+            shakeKey={pinShake}
+            note={pinWarning(wrongPins)}
             onDigit={pinDigit}
             onDelete={() => {
               if (!checkingPin) setPinEntry((current) => current.slice(0, -1));

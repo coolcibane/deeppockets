@@ -32,12 +32,11 @@ import { markFirstScreen } from '@/lib/startupTiming';
 import {
   Button,
   PIN_LENGTH,
-  PinDots,
-  PinKeypad,
   ScreenShell,
   Text,
   useTheme,
 } from '@/theme';
+import { PinArea } from './PinArea';
 
 export function AppLock({ children }: { children: ReactNode }) {
   const database = useDatabase();
@@ -139,46 +138,40 @@ function LockScreen({
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <ScreenShell title="Deep Pockets">
+      <ScreenShell title="Deep Pockets" fill>
         <Text variant="meta" color={theme.color.inkMute}>
           {`Enter your PIN, ${student.displayName}.`}
         </Text>
 
-        <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
-          <PinDots filled={entry.length} shakeKey={shakeKey} />
-        </View>
-        {pinWarning(wrong) !== null ? (
-          <Text variant="meta" color={theme.color.subLine}>
-            {pinWarning(wrong)}
-          </Text>
-        ) : null}
-
-        <PinKeypad
+        <PinArea
+          filled={entry.length}
+          shakeKey={shakeKey}
+          note={pinWarning(wrong)}
           onDigit={digit}
           onDelete={() => {
             if (!checking) setEntry((current) => current.slice(0, -1));
           }}
-        />
-
-        <View style={{ rowGap: theme.spacing.space2 }}>
-          {sensor ? (
-            <Button
-              tier="secondary"
-              label="Use fingerprint or face"
-              onPress={() =>
-                void confirmWithBiometric('Open Deep Pockets').then((ok) => {
-                  if (ok) onUnlock('biometric');
-                })
-              }
-            />
-          ) : null}
-          {/*
-            The way back from a forgotten PIN: the password proves more than the
-            PIN does, and after it Profile sets a new PIN without the old one.
-            Nothing on the phone is deleted by signing out.
-          */}
-          <Button tier="quiet" label="Forgot your PIN? Sign out" onPress={() => void signOut()} />
-        </View>
+        >
+          <View style={{ rowGap: theme.spacing.space2 }}>
+            {sensor ? (
+              <Button
+                tier="secondary"
+                label="Use fingerprint or face"
+                onPress={() =>
+                  void confirmWithBiometric('Open Deep Pockets').then((ok) => {
+                    if (ok) onUnlock('biometric');
+                  })
+                }
+              />
+            ) : null}
+            {/*
+              The way back from a forgotten PIN: the password proves more than the
+              PIN does, and after it Profile sets a new PIN without the old one.
+              Nothing on the phone is deleted by signing out.
+            */}
+            <Button tier="quiet" label="Forgot your PIN? Sign out" onPress={() => void signOut()} />
+          </View>
+        </PinArea>
       </ScreenShell>
     </SafeAreaView>
   );

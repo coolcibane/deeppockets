@@ -153,6 +153,12 @@ export interface ScreenShellProps {
   tabBar?: ReactNode;
   /** Opens already scrolled — for showing the collapsed state without a touch. */
   initialScrollY?: number;
+  /**
+   * The content fills the screen, so a block with `marginTop: 'auto'` sits at
+   * the bottom of it — how a PIN keypad is drawn in thumb reach (§7.17). A
+   * screen too short for everything scrolls as usual.
+   */
+  fill?: boolean;
 }
 
 /** §7.1 — header `chrome` 56 / scrolling content / tab bar `chrome` 56, gutter `space-4`, `space-8` clearance above the bar. */
@@ -165,6 +171,7 @@ export function ScreenShell({
   docked,
   tabBar,
   initialScrollY,
+  fill = false,
 }: ScreenShellProps) {
   const theme = useTheme();
   const { scrollHandler, compactBalanceStyle, hairlineStyle } = useHeaderCollapse();
@@ -195,6 +202,7 @@ export function ScreenShell({
           paddingHorizontal: theme.spacing.space4,
           paddingBottom: theme.spacing.space8,
           rowGap: theme.spacing.space4,
+          ...(fill ? { flexGrow: 1 } : null),
         }}
       >
         {hero ? <Hero {...hero} /> : null}

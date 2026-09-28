@@ -14,7 +14,6 @@
  */
 
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { clearLocalData } from '@/db/budget';
@@ -32,12 +31,11 @@ import {
   Button,
   InlineAlert,
   PIN_LENGTH,
-  PinDots,
-  PinKeypad,
   ScreenShell,
   Text,
   useTheme,
 } from '@/theme';
+import { PinArea } from '@/components/lock/PinArea';
 
 export default function DeleteAccountScreen() {
   const theme = useTheme();
@@ -97,7 +95,7 @@ export default function DeleteAccountScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
-      <ScreenShell title="Delete account" onBack={goBack}>
+      <ScreenShell title="Delete account" onBack={goBack} fill>
         <InlineAlert
           flavour="critical"
           title="Delete your account?"
@@ -105,26 +103,21 @@ export default function DeleteAccountScreen() {
         />
 
         <Text variant="heading">{busy ? 'Deleting your account…' : 'Enter your PIN to delete it'}</Text>
-        <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
-          <PinDots filled={entry.length} shakeKey={shakeKey} />
-        </View>
-        {pinWarning(wrong) !== null ? (
-          <Text variant="meta" color={theme.color.subLine}>
-            {pinWarning(wrong)}
-          </Text>
-        ) : null}
-        <PinKeypad
-          onDigit={digit}
-          onDelete={() => {
-            if (!busy) setEntry((current) => current.slice(0, -1));
-          }}
-        />
-
         {failure !== null ? (
           <InlineAlert flavour="critical" title="Not deleted" message={failure} />
         ) : null}
 
-        <Button tier="secondary" label="Keep my account" onPress={goBack} />
+        <PinArea
+          filled={entry.length}
+          shakeKey={shakeKey}
+          note={pinWarning(wrong)}
+          onDigit={digit}
+          onDelete={() => {
+            if (!busy) setEntry((current) => current.slice(0, -1));
+          }}
+        >
+          <Button tier="secondary" label="Keep my account" onPress={goBack} />
+        </PinArea>
       </ScreenShell>
     </SafeAreaView>
   );

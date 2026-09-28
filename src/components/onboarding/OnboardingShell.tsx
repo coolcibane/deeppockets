@@ -66,6 +66,8 @@ export interface OnboardingShellProps {
   };
   /** Sits above the action, in the docked slot: a count, a total, a refusal. */
   actionNote?: ReactNode;
+  /** As `ScreenShell`'s: the content fills the screen, so the PIN keypad can sit low (§7.17). */
+  fill?: boolean;
 }
 
 /**
@@ -101,6 +103,7 @@ export function OnboardingShell({
   children,
   action,
   actionNote,
+  fill = false,
 }: OnboardingShellProps) {
   const theme = useTheme();
   const scroller = useRef<ScrollView>(null);
@@ -163,6 +166,7 @@ export function OnboardingShell({
           paddingHorizontal: theme.spacing.space4,
           paddingBottom: theme.spacing.space8,
           rowGap: theme.spacing.space4,
+          ...(fill ? { flexGrow: 1 } : null),
         }}
         keyboardShouldPersistTaps="handled"
         // iOS only, and the half of `usePageScroll` that makes the scroll

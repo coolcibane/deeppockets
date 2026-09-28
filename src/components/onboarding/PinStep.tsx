@@ -27,17 +27,15 @@
 
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
 
 import {
   InlineAlert,
   PIN_LENGTH,
-  PinDots,
-  PinKeypad,
   Switch,
   Text,
   useTheme,
 } from '@/theme';
+import { PinArea } from '../lock/PinArea';
 import { OnboardingShell } from './OnboardingShell';
 
 export interface PinStepProps {
@@ -129,6 +127,7 @@ export function PinStep({
   return (
     <OnboardingShell
       title={confirming ? 'Confirm your PIN' : 'Choose a PIN'}
+      fill
       completed={completed}
       onBack={onBack}
       intro={
@@ -156,25 +155,21 @@ export function PinStep({
         />
       ) : null}
 
-      <View style={{ alignItems: 'center', paddingVertical: theme.spacing.space4 }}>
-        <PinDots filled={entry.length} shakeKey={shakeKey} />
-      </View>
-
-      <PinKeypad onDigit={digit} onDelete={remove} />
-
-      {sensor ? (
-        <Switch
-          value={biometric}
-          onValueChange={onBiometricChange}
-          label="Use your fingerprint or face instead"
-          subLine="You will still need the PIN sometimes. This setting stays on this phone."
-        />
-      ) : (
-        <Text variant="meta" color={theme.color.subLine}>
-          This phone has no fingerprint or face unlock set up, so the PIN is how
-          you will open the app.
-        </Text>
-      )}
+      <PinArea filled={entry.length} shakeKey={shakeKey} onDigit={digit} onDelete={remove}>
+        {sensor ? (
+          <Switch
+            value={biometric}
+            onValueChange={onBiometricChange}
+            label="Use your fingerprint or face instead"
+            subLine="You will still need the PIN sometimes. This setting stays on this phone."
+          />
+        ) : (
+          <Text variant="meta" color={theme.color.subLine}>
+            This phone has no fingerprint or face unlock set up, so the PIN is how
+            you will open the app.
+          </Text>
+        )}
+      </PinArea>
     </OnboardingShell>
   );
 }
