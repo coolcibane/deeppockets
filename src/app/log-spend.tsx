@@ -292,6 +292,16 @@ function Entry({
         }
       />
 
+      {/*
+        The other way in: a till slip read into several lines at once. In this
+        modal's place, so closing it returns to whatever this was opened over.
+        Not offered when this is a list being logged — that spend is already
+        filled in from the list.
+      */}
+      {listId === undefined ? (
+        <Button label="Scan a receipt instead" tier="quiet" onPress={() => router.replace('/receipt')} />
+      ) : null}
+
       <TextField
         label="What for"
         value={draft.description}

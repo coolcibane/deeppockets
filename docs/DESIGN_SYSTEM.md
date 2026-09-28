@@ -759,6 +759,18 @@ These four are built entirely from values above and have no bespoke number. They
 
 **Settings' Sync group** carries the pill's state in a sentence, the refusals, the two buttons, and a **server check**: with the account's own session it asks how many accounts it can read (one — its own) and tries to write into another account (refused by row-level security). It is how RLS is shown from inside the app rather than the SQL console.
 
+### 7.25 Scan a receipt
+
+*Added 2026-09-28.* Reached from Log spend (*Scan a receipt instead*, quiet), and presented in its place.
+
+**How it reads.** Expo Go carries no text recognition, so the photo is shrunk on the phone and read on the server by Groq's vision model, through the `receipt-read` function; it needs signal, and the photo is not kept. Every failure — no signal, too slow, not a receipt — is a §7.10 error card saying what did not happen ("Nothing was logged"), with *Take another photo*, and the docked bar keeps *Log it by hand*, which works offline.
+
+**Review.** A clear reading whose lines add up to the printed total is shown as rows: the pocket's disc (dropped to `track-pressed`, dashed like an unfunded row, until a pocket is chosen), the line and its amount; a tap opens the line as fields. **FR-04's manual form** — every line open as fields, under a caution alert saying why — is shown when the reading's confidence is under 0.80 *or* its lines do not add up to the printed total, however sure the reading was. *Every line from* sets all lines' pocket at once with §7.12 filter chips; each line has the same chips.
+
+**The lock still applies.** Each pocket's share of the receipt is put through the spend gate; a locked essential pocket is named in a caution alert and logging waits until those lines move or go through Log spend's override on their own.
+
+**Logging.** §7.19's docked total bar, labelled with the slip's printed total beside the lines' own; the action states the amount and, across several pockets, how many. One write for the whole receipt, when the student says so, and never before.
+
 ---
 
 ## 8. Accessibility

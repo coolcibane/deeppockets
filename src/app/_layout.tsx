@@ -172,6 +172,7 @@ function AppStack() {
       */}
       <Stack.Screen name="log-spend" options={MODAL} />
       <Stack.Screen name="override" options={MODAL} />
+      <Stack.Screen name="receipt" options={MODAL} />
     </Stack>
   );
 }

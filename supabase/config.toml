@@ -9,3 +9,11 @@ entrypoint = "./functions/search-enrich/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/search-enrich/*.html" ]
+
+[functions.receipt-read]
+enabled = true
+# The caller's session is checked inside the function instead: it asks the
+# auth server about the bearer token before anything goes to Groq.
+verify_jwt = false
+import_map = "./functions/receipt-read/deno.json"
+entrypoint = "./functions/receipt-read/index.ts"
