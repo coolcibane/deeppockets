@@ -268,16 +268,29 @@ export interface TransactionRowProps {
   icon: PocketIconName;
   selected?: boolean;
   onPress?: () => void;
+  /** §7.2's reveal panel — on Pocket detail, Void. */
+  swipeAction?: SwipeAction;
   forcePressed?: boolean;
 }
 
-export function TransactionRow({ merchant, detail, amountCents, hue, icon, selected, onPress, forcePressed }: TransactionRowProps) {
+export function TransactionRow({
+  merchant,
+  detail,
+  amountCents,
+  hue,
+  icon,
+  selected,
+  onPress,
+  swipeAction,
+  forcePressed,
+}: TransactionRowProps) {
   const theme = useTheme();
   return (
     <RowFrame
       accessibilityLabel={`${merchant}, ${spokenMoney(amountCents)}, ${detail}`}
       onPress={onPress}
       selected={selected}
+      swipeAction={swipeAction}
       forcePressed={forcePressed}
     >
       {() => (

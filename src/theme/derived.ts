@@ -106,6 +106,7 @@ export const derived = {
     shopResultLimit: note(20, 'NEW NUMBER: §7 gives no list any length. Twenty, because a Shop result list is ranked by unit price and everything past the top is what the ranking already judged the worse buy — a student scrolling to row forty is reading answers the app put there last on purpose. Bounded too: the list renders into one ScrollView on an entry-level Android.'),
     swipeWord: note('meta', 'Type step for the word on the swipe panel (weight 600).'),
     swipePanelRadius: note(radius.card, 'Matches the row it sits behind.'),
+    swipeVoidGlyph: note('x', 'The swipe panel’s glyph-lg is unnamed (§7.2 says only "icon plus the word"). x, the glyph the kitchen sink has drawn on that panel since it was built; the word "Void" beside it carries the meaning.'),
     pickerSwatchGap: note(spacing.space2, 'Gap between the 56 hue swatches.'),
     pickerCheckGlyph: note('lg', 'Check on the selected swatch.'),
     pickerIconGlyph: note('md', 'Icon-grid glyphs: the pocket glyph size everywhere else (disc-md).'),

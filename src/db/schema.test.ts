@@ -18,6 +18,7 @@ import {
   recordSpend,
   storedSpendFor,
   voidTransaction,
+  restoreTransaction,
 } from './ledger';
 import {
   allowance,
@@ -286,6 +287,27 @@ describe('spent_amount integrity', () => {
     // The first void stands; a retry does not rewrite history.
     const row = allLinesFor(db, POCKET_ID)[0];
     expect(row.voidedAt).toBe(new Date(2025, 8, 10).getTime());
+  });
+
+  it('restoring a voided line counts it again, and restoring a live one does nothing', () => {
+    const id = recordSpend(db, {
+      transactionId: 'txn-undo',
+      pocketId: POCKET_ID,
+      amount: Money.rands(200),
+      occurredAt: new Date(2025, 8, 8),
+    });
+    voidTransaction(db, id);
+    expect(storedSpendFor(db, POCKET_ID)).toEqual(Money.zero);
+
+    restoreTransaction(db, id);
+    expect(storedSpendFor(db, POCKET_ID)).toEqual(Money.rands(200));
+    expectLedgerAndStoredAgree([POCKET_ID]);
+    expect(liveLinesFor(db, POCKET_ID).map((t) => t.transactionId)).toEqual([id]);
+
+    restoreTransaction(db, id);
+    expect(storedSpendFor(db, POCKET_ID)).toEqual(Money.rands(200));
+    // And it owes the server the change.
+    expect(allLinesFor(db, POCKET_ID)[0].syncStatus).toBe(SyncStatus.pending);
   });
 
   it('T-100 an edit to the amount recomputes the pocket', () => {

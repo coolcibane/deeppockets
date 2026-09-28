@@ -415,7 +415,7 @@ The line is drawn in `critical-on-hero`, **not** `critical`. Light's `critical` 
 | unfunded | dashed `hairline` border, disc drops to `track-pressed`, **no bar and no glyph** (a 0% bar reads as broken). Sub-line "Nothing budgeted yet · tap to fund". Still tappable |
 | spent to zero | `R0,00` in `ink`, a **full-width solid `critical`** bar and the critical glyph. No `Over by` line — nothing is owed. Solid, not hatched: the hatch belongs to overspent (§7.14) |
 | over | amount reads `R0,00` in `ink` — never a signed figure; a `critical` `meta` line "Over by R120,40" sits beneath and carries the overspend alone; meter is 45° hatch at full width |
-| swipe | `swipe-reveal` 72 panel, `critical` ground, `glyph-lg` icon **plus** the word. Destructive actions are never icon-only |
+| swipe | `swipe-reveal` 72 panel, `critical` ground, `glyph-lg` icon **plus** the word. Destructive actions are never icon-only. The panel never acts on its own: it opens a §7.7 confirmation naming what goes, with the keep action first and the destructive one quiet in `critical`, last and lowest — and where the action can be undone, §7.8's toast offers Undo after. First used on Pocket detail's spends: "Void", with `x` (*added 2026-09-28*) |
 | skeleton | see 7.9 |
 
 **Variants** (same primitive, different trailing content):

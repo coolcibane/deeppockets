@@ -25,20 +25,25 @@
  * in. Voided rows are not live and do not appear — but they stay in the table,
  * so the recomputation behind `spent` is still auditable.
  *
- * There is no swipe-to-void here. `voidTransaction` exists and works, but a
- * destructive action needs §7.2's reveal panel and a confirmation, and a spend
- * removed by accident is a figure the student cannot get back from this
- * screen. It belongs in its own change.
+ * # Voiding a spend
+ *
+ * Swipe a spend left for §7.2's reveal panel — `critical`, the glyph and the
+ * word, "Void". The panel does not void: it asks, in a §7.7 sheet that names
+ * the spend and says what voiding does to the pocket, with "Keep it" first and
+ * the void quiet in `critical` ink, last and lowest (§7.3). Only then is the
+ * line voided — a soft delete, so the recomputation stays auditable — and
+ * §7.8's toast takes the docked slot for its six seconds with Undo, which
+ * restores it. A spend voided by accident is one tap from coming back.
  */
 
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { spendLinesFrom, overrideCountIn, type SpendLine } from '@/components/pocket';
 import { useDatabase } from '@/db/DatabaseProvider';
-import { liveLinesFor } from '@/db/ledger';
+import { liveLinesFor, restoreTransaction, voidTransaction } from '@/db/ledger';
 import { usePeriod } from '@/db/usePeriod';
 import type { Pocket } from '@/domain/models/pocket';
 import { RolloverPolicy } from '@/domain/models/enums';
@@ -46,6 +51,7 @@ import { calculatePocket } from '@/domain/rules/pocketCalculations';
 import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
 import {
+  BottomSheetHost,
   Button,
   DockedBarSurface,
   HEALTH_WORD,
@@ -56,6 +62,7 @@ import {
   SkeletonRow,
   Surface,
   Text,
+  Toast,
   TransactionRow,
   decided,
   formatMoney,
@@ -69,7 +76,7 @@ export default function PocketDetailScreen() {
   const theme = useTheme();
   const { session } = useAuth();
   const database = useDatabase();
-  const { state } = usePeriod(database, session?.user.id);
+  const { state, reload } = usePeriod(database, session?.user.id);
   const goBack = useGoBack('/');
 
   const { templateId, name } = useLocalSearchParams<{
@@ -96,7 +103,7 @@ export default function PocketDetailScreen() {
         pocket === null ? (
           <Missing title={title} onBack={goBack} />
         ) : (
-          <Detail pocket={pocket} onBack={goBack} />
+          <Detail pocket={pocket} onBack={goBack} onChanged={reload} />
         )
       ) : null}
     </SafeAreaView>
@@ -156,10 +163,24 @@ function Missing({ title, onBack }: { title: string; onBack: () => void }) {
   );
 }
 
-function Detail({ pocket, onBack }: { pocket: Pocket; onBack: () => void }) {
+function Detail({
+  pocket,
+  onBack,
+  onChanged,
+}: {
+  pocket: Pocket;
+  onBack: () => void;
+  /** Re-reads the period, after a void or an undo moves `spent`. */
+  onChanged: () => void;
+}) {
   const theme = useTheme();
   const database = useDatabase();
   const calculation = calculatePocket(pocket);
+  const [confirming, setConfirming] = useState<SpendLine | null>(null);
+  const [voided, setVoided] = useState<{ line: SpendLine; seq: number } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  // Bumped on "Keep it", so the row that was swiped remounts closed.
+  const [rowsKey, setRowsKey] = useState(0);
 
   /**
    * Re-read whenever the period is, which `usePeriod` does on focus — coming
@@ -176,6 +197,31 @@ function Detail({ pocket, onBack }: { pocket: Pocket; onBack: () => void }) {
     [database, pocket.pocketId, pocket.spent.cents]
   );
 
+  const confirmVoid = () => {
+    if (confirming === null) return;
+    const line = confirming;
+    setConfirming(null);
+    try {
+      voidTransaction(database, line.transactionId);
+      setFailure(null);
+      setVoided((current) => ({ line, seq: (current?.seq ?? 0) + 1 }));
+      onChanged();
+    } catch (error) {
+      setFailure(`Nothing was voided — ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  const undo = () => {
+    if (voided === null) return;
+    try {
+      restoreTransaction(database, voided.line.transactionId);
+      setVoided(null);
+      onChanged();
+    } catch (error) {
+      setFailure(`It could not be put back — ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
   const logSpend = useCallback(
     () =>
       router.push({
@@ -186,56 +232,126 @@ function Detail({ pocket, onBack }: { pocket: Pocket; onBack: () => void }) {
   );
 
   return (
-    <ScreenShell
-      title={pocket.name}
-      onBack={onBack}
-      hero={heroFor(pocket)}
-      docked={
-        <DockedBarSurface
-          style={{ rowGap: layout.stackGap, paddingVertical: theme.spacing.space3 }}
-        >
-          <Button label="Log a spend" size="lg" onPress={logSpend} />
+    <BottomSheetHost
+      open={confirming !== null}
+      onDismiss={() => {
+        setConfirming(null);
+        setRowsKey((key) => key + 1);
+      }}
+      title={confirming === null ? 'Void this spend?' : `Void ${formatMoney(confirming.amount.cents)}?`}
+      subLine={confirming === null ? undefined : `${confirming.title} · ${confirming.detail}`}
+      content={
+        confirming === null ? undefined : (
+          <Text variant="meta" color={theme.color.inkMute}>
+            {`It comes off ${pocket.name}'s spending, so ${pocket.name} has ${formatMoney(confirming.amount.cents)} more left. The line stays in the record, marked void.${
+              confirming.wasOverride
+                ? ' The money moved from another pocket to cover it stays where it was moved.'
+                : ''
+            }`}
+          </Text>
+        )
+      }
+      actions={
+        <>
           <Button
-            label="Adjust split"
-            tier="quiet"
-            onPress={() => router.push('/allocate')}
+            size="lg"
+            tier="secondary"
+            label="Keep it"
+            onPress={() => {
+              setConfirming(null);
+              setRowsKey((key) => key + 1);
+            }}
           />
-        </DockedBarSurface>
+          <Button
+            size="lg"
+            tier="quiet"
+            critical
+            label={confirming === null ? 'Void' : `Void ${formatMoney(confirming.amount.cents)}`}
+            onPress={confirmVoid}
+          />
+        </>
       }
     >
-      <Warning pocket={pocket} lines={lines} />
+      <ScreenShell
+        title={pocket.name}
+        onBack={onBack}
+        hero={heroFor(pocket)}
+        docked={
+          voided !== null ? (
+            // §7.8: the toast takes the slot, and the bar returns underneath
+            // when it expires.
+            <Toast
+              key={voided.seq}
+              visible
+              kind="success"
+              message={`Voided ${formatMoney(voided.line.amount.cents)}`}
+              action={{ label: 'Undo', onPress: undo }}
+              onExpire={() => setVoided(null)}
+            />
+          ) : (
+            <DockedBarSurface
+              style={{ rowGap: layout.stackGap, paddingVertical: theme.spacing.space3 }}
+            >
+              <Button label="Log a spend" size="lg" onPress={logSpend} />
+              <Button
+                label="Adjust split"
+                tier="quiet"
+                onPress={() => router.push('/allocate')}
+              />
+            </DockedBarSurface>
+          )
+        }
+      >
+        <Warning pocket={pocket} lines={lines} />
 
-      <Breakdown pocket={pocket} />
+        <Breakdown pocket={pocket} />
 
-      <Text variant="heading">
-        {lines.length === 0
-          ? 'Nothing spent yet'
-          : `${lines.length} ${lines.length === 1 ? 'spend' : 'spends'} this month`}
-      </Text>
+        <Text variant="heading">
+          {lines.length === 0
+            ? 'Nothing spent yet'
+            : `${lines.length} ${lines.length === 1 ? 'spend' : 'spends'} this month`}
+        </Text>
 
-      {lines.length === 0 ? (
-        // §7.10's empty owning the content area: no border, and the hero above
-        // stays because the money exists.
-        <NothingState
-          variant="empty"
-          icon="plus"
-          title="Nothing has come out of this pocket"
-          message={`Every ${formatMoney(calculation.base.cents)} of it is still here. Spends you log against it show up in this list.`}
-          action={{ label: 'Log a spend', onPress: logSpend }}
-        />
-      ) : (
-        lines.map((line) => (
-          <TransactionRow
-            key={line.transactionId}
-            merchant={line.title}
-            detail={line.detail}
-            amountCents={line.amount.cents}
-            hue={pocket.colourIndex}
-            icon={pocketIconName(pocket.iconKey)}
+        {failure !== null ? (
+          <Text variant="meta" color={theme.color.subLine}>
+            {failure}
+          </Text>
+        ) : null}
+
+        {lines.length === 0 ? (
+          // §7.10's empty owning the content area: no border, and the hero above
+          // stays because the money exists.
+          <NothingState
+            variant="empty"
+            icon="plus"
+            title="Nothing has come out of this pocket"
+            message={`Every ${formatMoney(calculation.base.cents)} of it is still here. Spends you log against it show up in this list.`}
+            action={{ label: 'Log a spend', onPress: logSpend }}
           />
-        ))
-      )}
-    </ScreenShell>
+        ) : (
+          <>
+            {lines.map((line) => (
+              <TransactionRow
+                key={`${line.transactionId}-${rowsKey}`}
+                merchant={line.title}
+                detail={line.detail}
+                amountCents={line.amount.cents}
+                hue={pocket.colourIndex}
+                icon={pocketIconName(pocket.iconKey)}
+                swipeAction={{
+                  label: 'Void',
+                  icon: layout.swipeVoidGlyph,
+                  onPress: () => setConfirming(line),
+                }}
+              />
+            ))}
+            <Text variant="meta" color={theme.color.subLine}>
+              Swipe a spend left to void it.
+            </Text>
+          </>
+        )}
+      </ScreenShell>
+    </BottomSheetHost>
   );
 }
 

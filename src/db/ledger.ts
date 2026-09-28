@@ -294,6 +294,31 @@ export function voidTransaction(
 }
 
 /**
+ * Undoes a void: the line counts again, and its pocket is recomputed.
+ *
+ * What §7.8's Undo calls in the seconds after a swipe-to-void. A void is a
+ * soft delete precisely so this is possible — the row never left — and
+ * restoring one that is not voided does nothing, for the same reason voiding
+ * twice does nothing: a double tap must not rewrite history.
+ */
+export function restoreTransaction(db: Database, transactionId: string): void {
+  db.transaction((tx) => {
+    const row = tx
+      .select({ pocketId: transactionRecord.pocketId, voidedAt: transactionRecord.voidedAt })
+      .from(transactionRecord)
+      .where(eq(transactionRecord.transactionId, transactionId))
+      .get();
+    if (row === undefined || row.voidedAt === null) return;
+
+    tx.update(transactionRecord)
+      .set({ voidedAt: null, syncStatus: SyncStatus.pending, updatedAt: Date.now() })
+      .where(eq(transactionRecord.transactionId, transactionId))
+      .run();
+    recomputeSpentAmount(tx, row.pocketId);
+  });
+}
+
+/**
  * Edits a line's amount, description or pocket, recomputing whatever it
  * touched.
  *
