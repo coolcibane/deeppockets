@@ -340,9 +340,16 @@ Profile adds one switch, *Reduce motion*, which forces the reduced variants on (
 | `ease-standard` | `cubic-bezier(0.22, 0.61, 0.36, 1)` | every timed transition that is not one of the two below |
 | `ease-linear` | linear | error shake keyframes, undo drain, loading ring |
 | `ease-scroll` | linear on a 0→1 scroll progress, no duration | header collapse only |
-| `spring.value` | `withSpring({ damping: 18, stiffness: 220, mass: 1 })` | a money figure that has just changed — nothing else springs |
+| `spring.value` | `withSpring({ damping: 18, stiffness: 220, mass: 1 })` | a money figure that has just changed, and the hero's view-switch count (behaviour 7) |
+| `spring.glide` | `withSpring({ damping: 14, stiffness: 180, mass: 1 })` | things that travel sideways and may overshoot a little: the tab highlight, the hero's view dot, the day segments separating |
+| `spring.push` | `withSpring({ damping: 20, stiffness: 200, mass: 1 })` | Home → pocket only: the push lands a hair past and settles (behaviour 6) |
+| `spring.press` | `withSpring({ damping: 9, stiffness: 240, mass: 0.8 })`, run separately on `scaleX` and `scaleY` | the release half of the press wobble (behaviour 8) |
+| `press.squash` | 0.05 · 0.025 on surfaces wider than 240 | how far a press squashes: `scaleX 1 + 0.6a`, `scaleY 1 − 1.2a` |
+| `stagger.segment` | 30ms | delay between day segments as the hero meter splits |
 | `push.parallax` | 0.30× screen width | how far the outgoing screen travels |
 | `push.dim` | opacity 0.72 | the outgoing screen's only depth cue |
+
+Springs are no longer reserved for money (*revised 2026-09-30*): the four spring tokens above are the whole set, each with one job, and nothing springs outside them.
 
 **Four component constants — durations, not transitions.** They belong to their components, not to this token set: skeleton pulse `450ms`, undo dwell `6 000ms`, stepper hold-delay `400ms`, stepper repeat `90ms`.
 
@@ -366,15 +373,25 @@ Rises into the tab island's place on `translateY`; no scale, no shadow, no secon
 0 → 900ms pulse (opacity 1 ⇄ 0.55, 450ms alternating). At 900ms the skeleton fades out (quick) while the content fades in with `scale 0.98 → 1` (standard). The two overlap deliberately, so the row gains detail instead of swapping. Nothing reflows: same `row`, same radius, same disc position.
 *Reduced:* no pulse, no scale — the skeleton holds still, then crossfades.
 
-**5 · Tab change** — `duration.quick` · `ease-standard`.
-A crossfade between a dim and a violet copy of the same tab: colour animated without repainting the bar. No pill, no travel, no filled shape. Label weight steps 500 → 600 with the hue.
-*Reduced:* instant swap — a tab that fades feels laggy, and there is no travel to soften.
+**5 · Tab change** — highlight on `spring.glide`, screens on `duration.quick` · `ease-standard`. *Revised 2026-09-30.*
+One `violet-tint` highlight sits behind the active slot and glides to the new one with a small overshoot. It skips the Spend slot: Spend is an action, not a place, so the highlight never lands on or passes behind it — travel from Shop to Lists is measured across it. Glyph and label stay `ink` and step 500 → 600 on `duration.quick`; colour no longer carries the selection, the highlight does. The screens themselves **crossfade** on `duration.quick` — no slide between tabs, because the tabs are peers, not a sequence.
+*Reduced:* the highlight crossfades in place on `duration.quick`, no travel; screens still crossfade.
 
 **6 · Page push** — `duration.standard` · `ease-standard` · `push.parallax` · `push.dim`.
 Incoming screen translates in from the right edge; the outgoing screen travels 30% of the width and dims to 0.72. That dim is the only depth cue — there is no second shadow to spend.
-*Reduced:* crossfade at `duration.standard`, no translate, dim still applies.
+**Home → pocket** runs the same geometry on `spring.push` instead of the timed curve, so the detail lands a hair past its edge and settles (≈460ms). It is the one push that springs: opening a pocket is the app's most frequent move, and the settle makes it feel physical. *Added 2026-09-30.*
+*Reduced:* crossfade at `duration.standard`, no translate, dim still applies — for the pocket push too.
 
-This is the app's **only** page transition, and it drives real navigation, not just a demo. *Added 2026-09-21.* Every stack push uses it — a tab to a detail (Home → pocket, Shop → product, Lists → list), and Profile to Settings or the kitchen sink. Modals use it too: Log spend and the override gate are presented rather than pushed, but they arrive on this same curve, because a second transition arriving with the platform's modal preset would be motion nobody chose.
+This is the app's **only** page transition, and it drives real navigation, not just a demo. *Added 2026-09-21.* Every stack push uses it — a tab to a detail (Home → pocket, Shop → product, Lists → list), and Profile to Settings or the kitchen sink. Modals use it too: Log spend and the override gate are presented rather than pushed, but they arrive on this same curve — the Spend pill does **not** grow into Log spend; that expansion was tried and set aside on 2026-09-30, because a second transition arriving with the platform's modal preset would be motion nobody chose.
+
+**7 · Hero view switch** (Remaining ⇄ Per day) — `spring.value`, `spring.glide`, `duration.standard`. *Added 2026-09-30.*
+A tap anywhere on the hero switches views. The figure **counts** from one value to the other on `spring.value` — one animated node, left-anchored on the `R`, so the digit count may change mid-count without the row beside it moving (the hero has no row beside it). The over-label and sub-line swap on `duration.standard` · `ease-standard`: outgoing rises 10px and fades, incoming rises in from 10px below. The meter opens into one segment per day: the gap grows 0 → 4 on `spring.glide`, each segment rounds and recolours with `stagger.segment` between them. The view dot glides on `spring.glide`.
+*Reduced:* the whole hero crossfades on `duration.standard` — no count, no split, no glide.
+RN: the count is a Reanimated shared value driving `animatedProps.text` on a non-editable `TextInput` (Expo Go cannot animate `<Text>` content on the UI thread).
+
+**8 · Press** — squash on `duration.quick`, release on `spring.press`. *Added 2026-09-30.*
+Every pressable — buttons, rows, tiles, keypad keys, chips, tabs, the Spend pill, the hero — squashes wide and flat while held (`press.squash`), then on release stretches tall and settles like jelly, `scaleX` and `scaleY` on separate springs so they wobble out of step. Surfaces wider than 240 use half the amount. The pressed colour (§7.2, §7.3) still applies alongside. One light haptic (`Haptics.impactAsync(Light)`) on release, never on press-in. Transform only, never layout, so nothing beside it moves.
+*Reduced:* no scale; the pressed colour alone.
 
 **Back is a pop, everywhere.** The §7.1 back arrow, the edge swipe and Android's hardware button all run the same pop, so they cannot disagree. A detail returns to the list it was opened from and a modal dismisses to whatever it covered — never to a fixed screen. Where a screen can be cold-started into (a deep link, a reload in Expo Go) and there is no stack to pop, back replaces with the screen it would have been pushed from.
 
@@ -393,6 +410,8 @@ This is the app's **only** page transition, and it drives real navigation, not j
 
 **Hero:** `surface-hero` ground, `radius-card` 20, `micro` over-label in `ink-on-dark-dim`, `figure` balance in `ink-on-hero`, `meta` sub-line, meter on `track-on-hero`. It scrolls away over `collapse-distance`; the compact header keeps the balance at `body` 600 + `meta` cents.
 
+**Two views, one tap.** *Added 2026-09-30.* Tapping the hero switches between **Remaining** (the balance, of the allowance, days to payday, one meter) and **Per day until payday** (what is left ÷ days to payday, cents floored, with one meter segment per day grouped by calendar week, today lit). Two 6px dots top-right say which view is showing. The switch is behaviour 7.
+
 **Home has no docked bar.** *Revised 2026-09-21.* Log spend used to sit in Home's docked slot as well as in §7.13's centre action, which put the same action twice on one screen, stacked. The centre action is on every tab, so it is the one entry point; Home's docked slot is empty and the space goes to the rows. The slot itself stays — it is where the §7.8 toast lands, and where a screen with a real docked total will use it.
 
 **Over.** The hero carries an `Over by …` line, the same one §7.2 gives a pocket row: `meta`, sitting directly under the balance, above the sub-line. Without it the over-hero has only its hatch, which says *that* the month is over and never *by how much* — and magnitude is the part a student can act on. The balance itself still reads `R0,00` in `ink-on-hero` (§9, question 1); no minus glyph enters money.
@@ -410,7 +429,7 @@ The line is drawn in `critical-on-hero`, **not** `critical`. Light's `critical` 
 | State | What changes |
 | --- | --- |
 | default | as above |
-| pressed | surface → `sunken`, meter track → `track-pressed`. No scale, no shadow |
+| pressed | surface → `sunken`, meter track → `track-pressed`, plus the press wobble (behaviour 8). No shadow |
 | selected | `violet-line` border 1px + `violet-tint` ground, meter track → `track-selected`. Never a filled row |
 | unfunded | dashed `hairline` border, disc drops to `track-pressed`, **no bar and no glyph** (a 0% bar reads as broken). Sub-line "Nothing budgeted yet · tap to fund". Still tappable |
 | spent to zero | `R0,00` in `ink`, a **full-width solid `critical`** bar and the critical glyph. No `Over by` line — nothing is owed. Solid, not hatched: the hatch belongs to overspent (§7.14) |
@@ -435,7 +454,7 @@ Three tiers and nothing else: **primary** (violet fill), **secondary** (`raised`
 | State | Primary | Secondary / quiet |
 | --- | --- | --- |
 | default | `violet` fill, `paper` label | as above |
-| pressed | fill → `violet-ink`. No scale | ground → `sunken` |
+| pressed | fill → `violet-ink`, plus the press wobble (behaviour 8) | ground → `sunken`, plus behaviour 8 |
 | disabled | `sunken` fill, `ink-dim` label (5.2:1). Stays in place, never removed | `ink-dim` label, hairline unchanged |
 | loading | fill unchanged, label swaps to the present tense ("Moving…"), plus a `violet-line` ring with a `paper` arc turning once every `900ms` on `ease-linear` | quiet tier does not load |
 | error | **not a button state.** The button shakes (behaviour 1) and never changes colour | same |
@@ -586,15 +605,15 @@ One spec for every chip in the app. There is no ink-filled chip and no sunken un
 
 ### 7.13 Tab bar
 
-**Anatomy** — `chrome` 56, `raised`, `hairline` top, no shadow. Four fixed slots — **Home · Shop · Lists · Profile** — around one centre action: a `violet` filled disc with a `paper` plus glyph, which is Log spend and is reachable from every screen. The disc is a plain circle on the island: no shadow, no overhang.
+**Anatomy** — *revised 2026-09-30.* A floating island: inset 16 from the sides and bottom, 64 tall, `raised` with a `hairline` all round, corners at half its height on `superellipse(1.5)` (iOS `borderCurve: 'continuous'`; Android draws round), no shadow. Four fixed slots — **Home · Shop · Lists · Profile** — around one centre action, **Log spend**: a `violet` pill 44 tall labelled "+ Spend" (`glyph-sm` plus, `meta` 600 `paper`), 1.3× a slot's width, reachable from every screen. The label is the point: a bare plus did not say what it adds.
 
-Each slot: a navigation glyph (§4.3 — Phosphor fill, never the outline identity glyph of the same object) at `glyph-lg` 20 above `caption` 10/13. Active is `violet` glyph and label at weight 600; inactive is `ink-dim` at 500.
+Each slot: a navigation glyph (§4.3 — Phosphor fill, never the outline identity glyph of the same object) at `glyph-lg` 20 above `caption` 10/13. Active sits on a `violet-tint` highlight 52 tall with the island's corner shape, glyph and label `ink` at 600; inactive is `ink-dim` at 500. The highlight, not colour, says which tab is open (behaviour 5).
 
 **A slot is sized by the bar, not by either of its labels.** The two weights do not set the same word to the same width, so stacking the selected and unselected copies and letting one size the box makes that width a cap on the other's. Sizing for the unselected copy wrapped `Profile` to `Profil / e`; sizing for the selected one truncated `Home` to `Ho…`. A slot takes its full screen ÷ 5 — 72 at 360dp — and both copies lay out inside that. One line, no wrap and no truncation, at 360dp, for all four, in every combination of which slot is active. *Added 2026-09-21; revised the same day, after the first fix moved the defect rather than removing it.*
 
 **States** — active · inactive · pressed (`ink` glyph, no ground) · replaced (while a toast shows, the island's footprint is the toast's; the bar returns when it expires).
 
-No pill, no filled shape and no travel behind the selected tab. Colour crossfades on `duration.quick` (behaviour 5).
+One highlight travels behind the tabs on `spring.glide`, skipping the Spend slot (behaviour 5). Content scrolls under the island; screens keep 96 of bottom padding so the last row clears it.
 
 ### 7.14 Pocket (the signature component)
 
@@ -806,6 +825,15 @@ Onboarding step 1's closing line now says what sync made true: "Your pockets and
 
 **Log spend.** Its `caution` alert says which override the spend needs — "Takeaways is locked" (consent) or "R20,00 more than Takeaways has" (transfer; "No other pocket has enough to spare. Adjust the split before spending this." when nothing can fund it) — and the primary reads "Spend R…" because the next tap opens the gate.
 
+**The spend preview** (*added 2026-09-30*). Under the amount and pocket, Log spend shows live what the spend would do, before anything is saved. It is **read-only**: one pure domain function (`previewSpend`, React-free) reads the same figures the gate reads and writes nothing. The preview informs and never bypasses anything. A spend that needs an override still goes through the gate and the PIN (BR-05).
+- **Card:** a §7.33 change-row card titled "What this costs the rest of the month" and closed with "Nothing has been spent or moved yet.", both taken from the gate. The rows are an at-risk essential line when one is under a tenth ("Groceries has R30,00 left"), the selected pocket before → after with its meter at the after level, and per day before → after from `dailyBudgetFor`. There is no shortfall figure, no per-pocket daily budget and no projection.
+- **Alert** (§7.11 caution, above the card, only when it applies):
+  - Transfer: "R20,00 more than Social has" · "Where does the rest come from?"
+  - Consent: "Social is locked" · "Spend it from Social?"
+  - A spend that would take an essential pocket under a tenth: "2 non-essential pockets would lock" · "Groceries would have R72,00 left, under a tenth, so spending from the others takes your OK until it is topped up." This is the Home lock alert in the conditional.
+- **Empty or zero amount:** nothing is drawn.
+- **Tone:** the preview states consequences and never judges them. No colour on figures and no advice.
+
 **The gate** (a modal pushed over Log spend). A `critical` §7.11 alert naming the refusal, then two steps; the way out is secondary above, the way through quiet `critical` last (§7.3).
 - *Step one, the cost:* "What this costs the rest of the month" — each essential pocket at risk first ("Groceries has R30,00 left"), then the spend, what is left for how many days, the per-day figure and how much it drops. "Nothing has been spent or moved yet." Action: *Spend R… anyway*.
 - *Step two, transfer:* "Where does the rest come from?" — healthy pockets with surplus, richest first; the pocket chosen gives up the **shortfall**, so the spent pocket ends at exactly nothing. Action: *Move R… from Printing*.
@@ -856,6 +884,21 @@ Order when more than one is true: ahead of the month, spare near payday, steady 
 
 *2026-09-28.* A local "this rate does not reach payday" notification was built (off by default, a Profile switch, at most one a day at 18:00, in Home's own words) and **removed the same day**. SDK 57's documentation says local notifications remain available in Expo Go on Android; on a handset, `expo-notifications` throws as soon as it is imported ("Android Push notifications … removed from Expo Go with the release of SDK 53"), and the three routes that imported it failed to load. The instruction for this case was to stop rather than work around it, so there is no notification and no switch. Home's pace alert (§7.11) still says it in the app. Bringing the notification back needs a development build instead of Expo Go — a decision about how testers install the app. The code is in the history (`d514c94`).
 
+
+### 7.33 Change row (before → after)
+
+*Added 2026-09-30, for the Log spend preview (§7.27).* The system had no way to show one figure becoming another, so this is the one new part. It is a §7.2 statement row with a second figure and adds no colour, size or radius.
+
+**Anatomy** — `radius-none`, `hairline` between rows, read down a column, never pressable. Label `meta` `ink-mute` on the left. On the right, on one baseline: the before figure at `body` 400 `ink-dim`, an `arrow-right` at `glyph-sm` `ink-dim`, then the after figure at `body` 600 `ink`, both numeric with row-rule cents. The before figure is demoted, never struck through.
+
+**Rules**
+- Money is never coloured by sign, so the after figure stays `ink` even when it is lower. The row states the change and does not judge it.
+- A pocket's change row may carry that pocket's `bar` meter underneath, drawn at the **after** level with its health glyph (§7.14 fill rules). This is the only status on the row.
+- The after figure is never below `R0,00`. When a spend is bigger than the pocket, the after figure reads `R0,00` and the §7.11 alert above the card names the difference.
+- Screen reader: "Social, 120 rand, becomes 40 rand".
+
+**Where it is used** — the Log spend preview card, titled with the gate's own heading "What this costs the rest of the month" and closed with its line "Nothing has been spent or moved yet." (§7.27). The card has at most three rows: an at-risk essential line when one is under a tenth, the selected pocket's change row, and the per-day change row (`dailyBudgetFor`). With no amount entered, the card is not drawn.
+
 ---
 
 ## 8. Accessibility
@@ -894,7 +937,7 @@ Dark theme: `ink` 18.0, `ink-mute` 10.3, `ink-dim` 5.4, `violet` 9.3, and on `vi
 
 Desaturated, the four bars still rank by pattern alone, and the greyscale ladder descends cleanly in both themes. A destructive action always shows the word beside the icon. The spend override is distinguishable by **position** (last and lowest) as well as by colour.
 
-**Reduce motion** is read from `AccessibilityInfo` and applies to all six behaviours (section 6.2). Nothing becomes invisible or instant enough to miss; information-bearing motion — the undo drain — keeps running.
+**Reduce motion** is read from `AccessibilityInfo` and applies to all eight behaviours (section 6.2). Nothing becomes invisible or instant enough to miss; information-bearing motion — the undo drain — keeps running.
 
 **Screen reader** — money reads as spoken rands and cents (`accessibilityLabel="2 184 rand 60"`), not as the glyph string. A row's label is name + amount + health word. The meter is not focusable; its state is in the row's label.
 
