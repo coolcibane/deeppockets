@@ -10,6 +10,7 @@ import { POCKET_IDENTITY } from './pocketIdentity';
 import { radius } from './radius';
 import { size } from './size';
 import { spacing } from './spacing';
+import { tabIsland, tabIslandLayout } from './tabIsland';
 import { formatMoney, formatMoneyParts, spokenMoney, stepBelow, type } from './typography';
 
 const NNBSP = '\u202F';
@@ -20,6 +21,7 @@ const doc = readFileSync(resolve(__dirname, '../../../docs/DESIGN_SYSTEM.md'), '
 const lightColourSection = doc.slice(doc.indexOf('### 2.1'), doc.indexOf('### 2.6'));
 const darkColourSection = doc.slice(doc.indexOf('### 2.6'), doc.indexOf('## 3.'));
 const motionSection = doc.slice(doc.indexOf('### 6.1'), doc.indexOf('### 6.2'));
+const tabBarSection = doc.slice(doc.indexOf('### 7.13'), doc.indexOf('### 7.14'));
 
 function camel(token: string): string {
   return token.replace(/[-.]([a-z])/g, (_, letter: string) => letter.toUpperCase());
@@ -213,6 +215,34 @@ describe('motion tokens trace to the doc (§6.1)', () => {
       stepperHoldDelayMs: ms('stepper hold-delay'),
       stepperRepeatMs: ms('stepper repeat'),
     });
+  });
+});
+
+describe('the tab island (§7.13)', () => {
+  const number = (pattern: RegExp) => Number(tabBarSection.match(pattern)![1]);
+
+  it('takes its numbers from the section', () => {
+    expect(tabIsland).toEqual({
+      height: number(/inset \d+ from the sides and bottom, (\d+) tall/),
+      inset: number(/inset (\d+) from the sides and bottom/),
+      highlightHeight: number(/`violet-tint` highlight (\d+) tall/),
+      pillHeight: number(/`violet` pill (\d+) tall/),
+      pillSlots: number(/([\d.]+)× a slot's width/),
+      clearance: number(/screens keep (\d+) of bottom padding/),
+    });
+  });
+
+  it('shares an island of 328 (a 360dp screen) as the section says: 59.6 a slot, the pill 1.3 of them', () => {
+    const layout = tabIslandLayout(360 - 2 * tabIsland.inset);
+    expect(layout.padding).toBe(6);
+    expect(layout.slot).toBeCloseTo(59.62, 2);
+    expect(layout.pill).toBeCloseTo(layout.slot * 1.3, 10);
+    expect(tabBarSection).toContain('59.6 at 360dp');
+    expect(layout.corner).toBe(32);
+    expect(layout.highlightCorner).toBe(26);
+    // Four slots and the pill fill the island exactly, inside the padding.
+    expect(layout.slotX[3] + layout.slot + layout.padding).toBeCloseTo(328, 10);
+    expect(layout.slotX[2]).toBeCloseTo(layout.pillX + layout.pill, 10);
   });
 });
 

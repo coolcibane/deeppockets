@@ -1,9 +1,19 @@
 import { Tabs } from 'expo-router/js-tabs';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TabBar, useTheme, type TabKey } from '@/theme';
+import {
+  IslandFootprint,
+  TabBar,
+  TabIslandProvider,
+  navigatorSpec,
+  tabScreens,
+  useReducedMotion,
+  useTabIsland,
+  useTheme,
+  type TabKey,
+} from '@/theme';
 
 /**
  * The app's tabs, drawn by the design system rather than by the platform.
@@ -15,10 +25,9 @@ import { TabBar, useTheme, type TabKey } from '@/theme';
  * is Phosphor fill on no ground. A platform tab bar cannot hold that line — it
  * draws SF Symbols on iOS and Material Symbols on Android, and Android's `md`
  * set only has outlines, so a house on the Home tab and a house on a Rent
- * pocket read as the same mark. §7.13's four fixed slots, the centre action,
- * "no pill, no filled shape and no travel behind the selected tab", and the
- * `duration.quick` colour crossfade are all likewise the platform's to decide
- * and not ours.
+ * pocket read as the same mark. §7.13's floating island, its four fixed slots
+ * around the "+ Spend" pill, and the highlight that glides between them
+ * (behaviour 5) are likewise the platform's to decide and not ours.
  *
  * # The 967 KB font this did *not* remove
  *
@@ -76,33 +85,44 @@ const ROUTE_FOR_SLOT: Record<TabKey, string> = {
 
 export default function AppTabs() {
   const theme = useTheme();
+  const reduced = useReducedMotion();
+  const insets = useSafeAreaInsets();
 
   return (
-    <Tabs
-      tabBar={(props) => <DesignSystemTabBar {...props} />}
-      screenOptions={{
-        // Every screen draws its own §7.1 header through `ScreenShell`.
-        headerShown: false,
-        sceneStyle: { backgroundColor: theme.color.background },
-      }}
-    >
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="shop" />
-      <Tabs.Screen name="lists" />
-      <Tabs.Screen name="profile" />
-    </Tabs>
+    // The island floats 16 above the gesture bar, and the four screens keep
+    // its clearance (§7.13) — both read from here.
+    <TabIslandProvider gestureInset={insets.bottom}>
+      <Tabs
+        tabBar={(props) => <DesignSystemTabBar {...props} />}
+        screenOptions={{
+          // Every screen draws its own §7.1 header through `ScreenShell`.
+          headerShown: false,
+          sceneStyle: { backgroundColor: theme.color.background },
+          // Behaviour 5: the screens crossfade on `duration.quick` ·
+          // `ease-standard` — no slide, because the tabs are peers, not a
+          // sequence. Reduced motion crossfades too.
+          animation: 'fade',
+          transitionSpec: navigatorSpec(tabScreens(reduced)),
+        }}
+      >
+        <Tabs.Screen name="index" />
+        <Tabs.Screen name="shop" />
+        <Tabs.Screen name="lists" />
+        <Tabs.Screen name="profile" />
+      </Tabs>
+    </TabIslandProvider>
   );
 }
 
-function DesignSystemTabBar({ state, navigation, insets }: BottomTabBarProps) {
-  const theme = useTheme();
+function DesignSystemTabBar({ state, navigation }: BottomTabBarProps) {
+  const island = useTabIsland();
   const routeName = state.routes[state.index]?.name ?? 'index';
+  if (island === null) return null;
 
   return (
-    // §7.13 fixes the bar at `chrome` 56. The inset below it is the handset's
-    // gesture area, not part of the bar, and is filled with the bar's own
-    // material so nothing shows through under it.
-    <View style={{ backgroundColor: theme.color.surface, paddingBottom: insets.bottom }}>
+    // Over the screens, not below them: content scrolls under the island
+    // (§7.13). While a screen's toast shows, the footprint is the toast's.
+    <IslandFootprint bottom={island.bottom} hidden={island.replaced}>
       <TabBar
         active={SLOT_FOR_ROUTE[routeName] ?? 'home'}
         onChange={(slot) => {
@@ -116,6 +136,6 @@ function DesignSystemTabBar({ state, navigation, insets }: BottomTabBarProps) {
         // existing entry and could dismiss to somewhere else.
         onLogSpend={() => router.push('/log-spend')}
       />
-    </View>
+    </IslandFootprint>
   );
 }

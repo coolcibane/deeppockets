@@ -9,7 +9,7 @@ import { AnimatedMoney } from './Money';
 import { EdgeLight } from './Surface';
 import { Text } from './Text';
 
-/** The docked slot's material, shared by the tab bar's footprint, the toast and the total bar: raised, hairline top, no shadow. */
+/** The docked slot's band — the total bar and a screen's docked actions: raised, hairline top, no shadow. The toast takes the island's shape instead (§7.8). */
 export function DockedBarSurface({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
   const { color } = theme;

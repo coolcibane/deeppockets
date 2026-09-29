@@ -1,7 +1,16 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Text as RNText, StyleSheet, View } from 'react-native';
 
-import { MIN_HIT_TARGET, Surface, Text, ThemeProvider, useTheme } from '@/theme';
+import {
+  IslandFootprint,
+  MIN_HIT_TARGET,
+  Surface,
+  TabIslandProvider,
+  Text,
+  ThemeProvider,
+  useTabIsland,
+  useTheme,
+} from '@/theme';
 
 function describeError(error: unknown): string {
   if (error instanceof Error) return `${error.name}: ${error.message || '(empty message)'}\n${error.stack ?? ''}`;
@@ -162,5 +171,33 @@ export function ForcedReduced({ children }: { children: ReactNode }) {
     <ThemeProvider scheme={theme.scheme} reducedMotion>
       {children}
     </ThemeProvider>
+  );
+}
+
+/**
+ * A phone's lower half, with the tab island floating in its footprint as it
+ * does in the app — so a toast among `children` takes the island's place, and
+ * the island steps out while it shows (§7.13's "replaced").
+ */
+export function IslandStage({ tabBar, children }: { tabBar: ReactNode; children: ReactNode }) {
+  return (
+    <TabIslandProvider>
+      <IslandStageBody tabBar={tabBar}>{children}</IslandStageBody>
+    </TabIslandProvider>
+  );
+}
+
+function IslandStageBody({ tabBar, children }: { tabBar: ReactNode; children: ReactNode }) {
+  const theme = useTheme();
+  const island = useTabIsland();
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.color.background }}>
+      {children}
+      {island ? (
+        <IslandFootprint bottom={island.bottom} hidden={island.replaced}>
+          {tabBar}
+        </IslandFootprint>
+      ) : null}
+    </View>
   );
 }

@@ -29,6 +29,7 @@ export * from './Surface';
 export * from './Switch';
 export * from './SyncPill';
 export * from './TabBar';
+export * from './TabIsland';
 export * from './Text';
 export * from './TextField';
 export * from './Toast';

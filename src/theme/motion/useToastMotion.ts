@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import { cancelAnimation, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { useReducedMotion } from '../ThemeProvider';
+import { layout } from '../derived';
 import { component } from '../tokens/motion';
-import { size } from '../tokens/size';
 import { toastDrain, toastPresence, toastRise } from './plans';
 import { play } from './play';
 
@@ -71,7 +71,7 @@ export function useToastMotion(visible: boolean, { drains = true, onExpire }: To
   }, [run]);
 
   // Read here, not in the worklet below: the plan is plain JavaScript and the style runs on the UI thread.
-  const rise = size.chrome * toastRise(reduced);
+  const rise = layout.toastRise * toastRise(reduced);
   const style = useAnimatedStyle(() => ({
     opacity: presence.get(),
     transform: [{ translateY: (1 - presence.get()) * rise }],

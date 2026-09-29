@@ -6,3 +6,4 @@ export * from './size';
 export * from './elevation';
 export * from './motion';
 export * from './pocketIdentity';
+export * from './tabIsland';

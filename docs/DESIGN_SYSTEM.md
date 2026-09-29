@@ -262,7 +262,7 @@ Cents are always demoted, never dropped, and always `ink-dim`.
 | --- | --- | --- |
 | `field` | 52 | text field and amount field height, fixed |
 | `row` | 68 | list-row min height |
-| `chrome` | 56 | header height, tab bar height, keypad key |
+| `chrome` | 56 | header height, keypad key (the tab bar is §7.13's 64 island, *revised 2026-09-30*) |
 | `header-compact` | 56 | collapsed header height |
 | `collapse-distance` | 178 | scroll distance over which the hero collapses |
 | `disc-md` | 36 | pocket disc in rows and sheets |
@@ -405,7 +405,7 @@ A press that does not land — a scroll or a swipe takes the touch, or the finge
 
 ### 7.1 Screen shell
 
-**Anatomy** — header `chrome` 56 / scrolling content / tab bar `chrome` 56. Gutter `space-4` 16. Cards run full width inside the gutter; nothing bleeds except a hero image. `space-8` 40 of clearance keeps the last row off the bar.
+**Anatomy** — header `chrome` 56 / scrolling content / the §7.13 tab island. Gutter `space-4` 16. Cards run full width inside the gutter; nothing bleeds except a hero image. On the four tabs, content scrolls under the island and keeps 96 of bottom padding plus the gesture bar's inset (§7.13); a pushed screen has no island and keeps `space-8` 40 of clearance. *Revised 2026-09-30.*
 
 **Header:** back arrow at `glyph-lg` 20 in a 36px hit box, optically inset −8px so the glyph aligns to the 16px gutter. Title is `body` 600 `ink`. The hairline exists only when content sits under it — its alpha rides the scroll progress.
 
@@ -610,11 +610,13 @@ One spec for every chip in the app. There is no ink-filled chip and no sunken un
 
 Each slot: a navigation glyph (§4.3 — Phosphor fill, never the outline identity glyph of the same object) at `glyph-lg` 20 above `caption` 10/13. Active sits on a `violet-tint` highlight 52 tall with the island's corner shape, glyph and label `ink` at 600; inactive is `ink-dim` at 500. The highlight, not colour, says which tab is open (behaviour 5).
 
-**A slot is sized by the bar, not by either of its labels.** The two weights do not set the same word to the same width, so stacking the selected and unselected copies and letting one size the box makes that width a cap on the other's. Sizing for the unselected copy wrapped `Profile` to `Profil / e`; sizing for the selected one truncated `Home` to `Ho…`. A slot takes its full screen ÷ 5 — 72 at 360dp — and both copies lay out inside that. One line, no wrap and no truncation, at 360dp, for all four, in every combination of which slot is active. *Added 2026-09-21; revised the same day, after the first fix moved the defect rather than removing it.*
+**A slot is sized by the bar, not by either of its labels.** The two weights do not set the same word to the same width, so stacking the selected and unselected copies and letting one size the box makes that width a cap on the other's. Sizing for the unselected copy wrapped `Profile` to `Profil / e`; sizing for the selected one truncated `Home` to `Ho…`. A slot takes its share of the island, and both copies lay out inside that. One line, no wrap and no truncation, at 360dp, for all four, in every combination of which slot is active. *Added 2026-09-21; revised the same day, after the first fix moved the defect rather than removing it.* The share, since the island (*decided 2026-09-30*): the slots sit inside a 6 padding — (64 − 52) ÷ 2, so the highlight's corners follow the island's — and four slots and the Spend pill, counted as 1.3 of them, divide what is left: (island width − 12) ÷ 5.3, which is 59.6 at 360dp.
 
 **States** — active · inactive · pressed (`ink` glyph, no ground) · replaced (while a toast shows, the island's footprint is the toast's; the bar returns when it expires).
 
 One highlight travels behind the tabs on `spring.glide`, skipping the Spend slot (behaviour 5). Content scrolls under the island; screens keep 96 of bottom padding so the last row clears it.
+
+*Decided 2026-09-30:* the island's bottom 16 is measured above the gesture bar — the safe-area inset — so the tab screens' padding is 96 plus that inset. The highlight is one slot wide. Going past the Spend slot it is hidden wherever it overlaps the pill: it slides into the pill's near edge and out of the far one, never behind the pill and never over it, and the distance it travels is the real one across it.
 
 ### 7.14 Pocket (the signature component)
 
@@ -904,7 +906,7 @@ Order when more than one is true: ahead of the month, spare near payday, steady 
 
 ## 8. Accessibility
 
-**44pt floor.** Every tappable element is at least 44 × 44, measured on the hit box rather than the paint. Where the paint is smaller than 44 the target is expanded with `hitSlop`, and the cases to test are: header back arrow (20px glyph in a 36px box inside a 56px header), `control-sm` chips and stepper buttons (36px paint inside a `row` 68 or a 44+ bar), an editable stepper value (the slot is the track's height, expanded with the same `hitSlop` as the buttons either side), switch (32px track inside a `row` 68), checkbox and radio circle (24px paint), day-picker cell (44 exactly — no shrinking), tab slots (56 tall, width = screen ÷ 5), keypad keys (56), and the sheet grabber (drag works on the whole header area, not the 4px bar).
+**44pt floor.** Every tappable element is at least 44 × 44, measured on the hit box rather than the paint. Where the paint is smaller than 44 the target is expanded with `hitSlop`, and the cases to test are: header back arrow (20px glyph in a 36px box inside a 56px header), `control-sm` chips and stepper buttons (36px paint inside a `row` 68 or a 44+ bar), an editable stepper value (the slot is the track's height, expanded with the same `hitSlop` as the buttons either side), switch (32px track inside a `row` 68), checkbox and radio circle (24px paint), day-picker cell (44 exactly — no shrinking), tab slots (52 tall inside the 64 island, width = the island's share, 59.6 at 360dp — §7.13), keypad keys (56), and the sheet grabber (drag works on the whole header area, not the 4px bar).
 
 **AA pairs — measured, light theme**
 

@@ -15,7 +15,7 @@ import {
 } from '@/theme';
 
 import { GROCERIES, KOTS, SAVINGS } from './data';
-import { Bleed, DEMO_FRAME_HEIGHT, Demo, Frame, Section, SlotSwap } from './parts';
+import { Bleed, DEMO_FRAME_HEIGHT, Demo, ForcedReduced, Frame, IslandStage, Section } from './parts';
 
 const TABS: TabKey[] = ['home', 'shop', 'lists', 'profile'];
 
@@ -73,32 +73,27 @@ export function SheetToastSection() {
       <Section title="7.8 Toast · docked slot">
         <Demo
           state={homeToast === 'failure' ? 'Failure' : 'Success'}
-          note="Takes the tab bar's footprint. Success drains for 6s and pauses while touched; both affected rows hold the selected treatment. Failure waits: no drain, no auto-dismiss."
+          note="Takes the tab island's footprint, radius and hairline, and the island steps out while it shows. Success drains for 6s and pauses while touched; both affected rows hold the selected treatment. Failure waits: no drain, no auto-dismiss."
         >
           <Frame height={DEMO_FRAME_HEIGHT / 2}>
-            <View style={{ flex: 1, backgroundColor: theme.color.background }}>
+            <IslandStage tabBar={<TabBar active={tab} onChange={setTab} />}>
               <View style={{ flex: 1, padding: theme.spacing.space4, rowGap: theme.spacing.space2 }}>
                 <PocketRow {...SAVINGS} selected={confirmed} />
                 <PocketRow {...GROCERIES} selected={confirmed} />
               </View>
-              <SlotSwap
-                base={<TabBar active={tab} onChange={setTab} />}
-                toast={
-                  <Toast
-                    key={homeToastKey}
-                    visible={homeToast !== null}
-                    kind={homeToast ?? 'success'}
-                    message={homeToast === 'failure' ? 'Nothing moved — you’re offline' : `Moved ${formatMoney(12040)} to Groceries`}
-                    action={
-                      homeToast === 'failure'
-                        ? { label: 'Try again', onPress: () => showHomeToast('success') }
-                        : { label: 'Undo', onPress: () => setHomeToast(null) }
-                    }
-                    onExpire={() => setHomeToast(null)}
-                  />
+              <Toast
+                key={homeToastKey}
+                visible={homeToast !== null}
+                kind={homeToast ?? 'success'}
+                message={homeToast === 'failure' ? 'Nothing moved — you’re offline' : `Moved ${formatMoney(12040)} to Groceries`}
+                action={
+                  homeToast === 'failure'
+                    ? { label: 'Try again', onPress: () => showHomeToast('success') }
+                    : { label: 'Undo', onPress: () => setHomeToast(null) }
                 }
+                onExpire={() => setHomeToast(null)}
               />
-            </View>
+            </IslandStage>
           </Frame>
           <Button tier="secondary" label="Show success" onPress={() => showHomeToast('success')} />
           <Button tier="secondary" label="Show failure" onPress={() => showHomeToast('failure')} />
@@ -106,23 +101,22 @@ export function SheetToastSection() {
 
         <Demo
           state="Docked slot on Allocate — confirm wins"
-          note="The live total owns the slot until a write lands; the toast takes it for 6s and the total returns underneath. They never stack."
+          note="The live total owns the slot until a write lands; the toast takes it for 6s, in the island's shape, and the total returns when it expires. They never stack."
         >
           <Frame height={DEMO_FRAME_HEIGHT / 4}>
             <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.color.background }}>
-              <SlotSwap
-                base={<DockedTotalBar label="Left to allocate" totalCents={5000} />}
-                toast={
-                  <Toast
-                    key={allocateToastKey}
-                    visible={allocateToast}
-                    kind="success"
-                    message={`Moved ${formatMoney(5000)} to Data`}
-                    action={{ label: 'Undo', onPress: () => setAllocateToast(false) }}
-                    onExpire={() => setAllocateToast(false)}
-                  />
-                }
-              />
+              {allocateToast ? (
+                <Toast
+                  key={allocateToastKey}
+                  visible
+                  kind="success"
+                  message={`Moved ${formatMoney(5000)} to Data`}
+                  action={{ label: 'Undo', onPress: () => setAllocateToast(false) }}
+                  onExpire={() => setAllocateToast(false)}
+                />
+              ) : (
+                <DockedTotalBar label="Left to allocate" totalCents={5000} />
+              )}
             </View>
           </Frame>
           <Button
@@ -137,33 +131,38 @@ export function SheetToastSection() {
       </Section>
 
       <Section title="7.13 Tab bar">
-        <Demo state="Active · each slot" note="Active: violet glyph and label at 600. Inactive: ink-dim at 500. No pill, no travel.">
+        <Demo
+          state="Active · each slot"
+          note="A floating island, 64 tall, corners at half its height (continuous on iOS, round on Android). Active sits on the violet-tint highlight, glyph and label ink at 600; inactive is ink-dim at 500. The highlight, not colour, says which tab is open."
+        >
           {TABS.map((key) => (
-            <Bleed key={key}>
-              <TabBar active={key} />
-            </Bleed>
+            <TabBar key={key} active={key} />
           ))}
         </Demo>
 
-        <Demo state="Pressed" note="Ink glyph, no ground.">
-          <Bleed>
-            <TabBar active="home" forcePressed="shop" />
-          </Bleed>
+        <Demo state="Pressed" note="Ink glyph, no ground — and a real press wobbles (behaviour 8).">
+          <TabBar active="home" forcePressed="shop" />
         </Demo>
 
-        <Demo state="Tab change — behaviour 5 · try it" note="A crossfade between a dim and a violet copy over 130ms. Reduced: instant.">
-          <Bleed>
+        <Demo
+          state="Tab change — behaviour 5 · try it"
+          note="The highlight glides on spring.glide, with a small overshoot. Past the Spend pill it is hidden where it overlaps it — it never lands on it or passes behind it. Glyph and label step 500 → 600 on duration.quick."
+        >
+          <TabBar active={tab} onChange={setTab} />
+        </Demo>
+
+        <Demo state="Tab change · reduced (forced)" note="No travel: the highlight crossfades in place on duration.quick.">
+          <ForcedReduced>
             <TabBar active={tab} onChange={setTab} />
-          </Bleed>
+          </ForcedReduced>
         </Demo>
 
-        <Demo state="Replaced" note="While a toast shows, the island's footprint is the toast's.">
-          <Bleed>
-            <SlotSwap
-              base={<TabBar active="home" />}
-              toast={<Toast visible kind="failure" message="Nothing moved — you’re offline" action={{ label: 'Try again' }} />}
-            />
-          </Bleed>
+        <Demo state="Replaced" note="While a toast shows, the island's footprint is the toast's; the island is back when it expires.">
+          <Frame height={DEMO_FRAME_HEIGHT / 5}>
+            <IslandStage tabBar={<TabBar active="home" />}>
+              <Toast visible kind="failure" message="Nothing moved — you’re offline" action={{ label: 'Try again' }} />
+            </IslandStage>
+          </Frame>
         </Demo>
       </Section>
 

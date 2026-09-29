@@ -1,8 +1,10 @@
 export { useErrorShake } from './useErrorShake';
 export { useValueChangeAnimation } from './useValueChange';
 export { useSkeletonReveal } from './useSkeletonReveal';
-export { useTabCrossfade } from './useTabCrossfade';
+export { usePress } from './usePress';
 export { usePagePush, pagePushInterpolator, pagePushSpec } from './usePagePush';
 export { useHeaderCollapse } from './useHeaderCollapse';
 export { useToastMotion } from './useToastMotion';
 export { useContinuousRotation } from './useContinuousRotation';
+export { tabScreens } from './plans';
+export { navigatorSpec } from './play';

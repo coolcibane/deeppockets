@@ -11,6 +11,7 @@ import { component } from './tokens/motionValues';
 import { radius } from './tokens/radius';
 import { size } from './tokens/size';
 import { spacing } from './tokens/spacing';
+import { tabIsland } from './tokens/tabIsland';
 import { type } from './tokens/typography';
 
 export interface Entry<T> {
@@ -89,9 +90,9 @@ export const derived = {
     nothingActionGap: note(spacing.space4, 'Nothing-state sentence → action.'),
     nothingActionTier: note({ empty: 'primary', error: 'secondary', fullScreen: 'primary' }, 'Tier of the one action unspecified; error cards stay calm so the surrounding UI stays in charge.'),
     heroMeterGap: note(spacing.space3, 'Hero sub-line → meter.'),
-    dockedBarHeight: note(size.chrome, 'The toast "takes the tab island’s footprint"; the docked total bar shares the slot.'),
-    dockedBarRadius: note(radius.none, 'The island’s radius is never given; §7.13 describes a bar with a hairline top.'),
-    tabCentreDisc: note(size.controlMd, 'Centre-action disc size unspecified; the tap-target floor, so it needs no hitSlop. Pressed follows the primary button.'),
+    dockedBarHeight: note(size.chrome, 'The docked total bar and a screen’s docked actions: no height given; chrome, the height of the bar they used to share the slot with. Revised 2026-09-30: the toast no longer shares this material — it takes the island’s footprint, 64 tall (§7.8).'),
+    dockedBarRadius: note(radius.none, '§7.19 draws the docked total bar with a hairline top, so it is a band and square. Revised 2026-09-30: the island now has corners (half its height), and the toast takes those instead (§7.8).'),
+    toastRise: note(tabIsland.height, 'Behaviour 3: the toast “rises into the tab island’s place on translateY” and gives no distance. Its own height, the island’s 64 (the old bar’s 56 until 2026-09-30).'),
     tabIcons: note(
       { home: 'house', shop: 'basket', lists: 'pencil-simple', profile: 'graduation-cap' },
       'The doc names the slots and (§4.3) the family, not the glyphs. The objects were picked 2026-09-15 — Lists a pencil ("write a list"), Profile a graduation cap because the person is a student — and are drawn as Phosphor fill so they cannot be mistaken for the same objects in the pocket identity set. pencil-simple, the plainer of Phosphor’s two pencils, which was checked rendered at 20 in both themes.',

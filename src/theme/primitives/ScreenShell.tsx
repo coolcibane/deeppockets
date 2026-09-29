@@ -11,6 +11,7 @@ import { Icon } from './Icon';
 import { Meter, type Health } from './Meter';
 import { AnimatedMoney, Money } from './Money';
 import { Press } from './Press';
+import { IslandFootprint, TabIslandProvider, useTabIsland } from './TabIsland';
 import { Text } from './Text';
 
 type AnimatedViewStyle = ComponentProps<typeof Animated.View>['style'];
@@ -151,6 +152,11 @@ export interface ScreenShellProps {
   children: ReactNode;
   /** The docked slot's one occupant. Confirm wins: the toast takes the slot and the screen's bar returns underneath. */
   docked?: ReactNode;
+  /**
+   * An island to float over this screen, for a screen staged outside the
+   * app's tabs — the kitchen sink's. The app's own tab screens get theirs from
+   * the tab layout, which also tells them to keep the island's clearance.
+   */
   tabBar?: ReactNode;
   /** Opens already scrolled — for showing the collapsed state without a touch. */
   initialScrollY?: number;
@@ -162,8 +168,22 @@ export interface ScreenShellProps {
   fill?: boolean;
 }
 
-/** §7.1 — header `chrome` 56 / scrolling content / tab bar `chrome` 56, gutter `space-4`, `space-8` clearance above the bar. */
-export function ScreenShell({
+/**
+ * §7.1 — header `chrome` 56 / scrolling content / the tab island, gutter
+ * `space-4`. On a tab screen the content scrolls under the island and keeps
+ * its 96 of clearance (§7.13); a pushed screen has no island and keeps
+ * `space-8`.
+ */
+export function ScreenShell(props: ScreenShellProps) {
+  if (props.tabBar === undefined) return <ShellBody {...props} />;
+  return (
+    <TabIslandProvider>
+      <ShellBody {...props} />
+    </TabIslandProvider>
+  );
+}
+
+function ShellBody({
   title,
   onBack,
   headerAccessory,
@@ -175,6 +195,7 @@ export function ScreenShell({
   fill = false,
 }: ScreenShellProps) {
   const theme = useTheme();
+  const island = useTabIsland();
   const { scrollHandler, compactBalanceStyle, hairlineStyle } = useHeaderCollapse();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const initialised = useRef(false);
@@ -201,7 +222,7 @@ export function ScreenShell({
         }}
         contentContainerStyle={{
           paddingHorizontal: theme.spacing.space4,
-          paddingBottom: theme.spacing.space8,
+          paddingBottom: island?.clearance ?? theme.spacing.space8,
           rowGap: theme.spacing.space4,
           ...(fill ? { flexGrow: 1 } : null),
         }}
@@ -210,7 +231,11 @@ export function ScreenShell({
         {children}
       </Animated.ScrollView>
       {docked}
-      {tabBar}
+      {tabBar !== undefined && island !== null ? (
+        <IslandFootprint bottom={island.bottom} hidden={island.replaced}>
+          {tabBar}
+        </IslandFootprint>
+      ) : null}
     </View>
   );
 }
