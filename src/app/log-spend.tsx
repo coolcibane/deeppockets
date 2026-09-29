@@ -24,6 +24,14 @@
  * second, silent copy of the isolation rules on this screen — and a disabled
  * button never explains itself, which is the one thing a refusal must do.
  *
+ * # The preview
+ *
+ * Under the amount and the pocket, §7.27's preview says what the spend would
+ * do before anything is saved: at most one alert, then the pocket and the
+ * per-day figure before and after (`previewSpend`). It is read-only and
+ * decides nothing — the primary still asks `authoriseSpend`, so a spend that
+ * needs an override still goes through the gate and the PIN.
+ *
  * # From a list
  *
  * A list's "Log R… from Groceries" opens this with the trolley's total, the
@@ -50,9 +58,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   EMPTY_SPEND,
   PocketChoice,
+  SpendPreviewCard,
   canLog,
   descriptionFor,
-  joinNames,
   limitHelperFor,
   pocketFor,
   shortfallFor,
@@ -62,22 +70,19 @@ import { newId } from '@/db/client';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { recordSpendIn } from '@/db/ledger';
 import { markListLoggedIn } from '@/db/lists';
+import type { CurrentAllowance } from '@/db/pockets';
 import { usePeriod } from '@/db/usePeriod';
 import { Money } from '@/domain/money';
 import type { Pocket } from '@/domain/models/pocket';
 import { isLockedIn } from '@/domain/rules/pocketCalculations';
-import {
-  OverrideKind,
-  RequiresOverride,
-  authoriseSpend,
-} from '@/domain/rules/spendAuthorisation';
+import { RequiresOverride, authoriseSpend } from '@/domain/rules/spendAuthorisation';
+import { previewSpend } from '@/domain/rules/spendPreview';
 import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
 import {
   AmountField,
   Button,
   DockedBarSurface,
-  InlineAlert,
   MAX_SKELETON_ROWS,
   NothingState,
   ScreenShell,
@@ -85,7 +90,6 @@ import {
   Text,
   TextField,
   Toast,
-  formatMoney,
   useTheme,
 } from '@/theme';
 
@@ -105,7 +109,7 @@ export default function LogSpendScreen() {
         <Failed error={state.error} onRetry={reload} onClose={dismiss} />
       ) : null}
       {state.status === 'ready' ? (
-        <Entry pockets={state.pockets} onClose={dismiss} onWritten={reload} />
+        <Entry pockets={state.pockets} allowance={state.allowance} onClose={dismiss} onWritten={reload} />
       ) : null}
     </SafeAreaView>
   );
@@ -147,10 +151,12 @@ function Failed({
 
 function Entry({
   pockets,
+  allowance,
   onClose,
   onWritten,
 }: {
   pockets: Pocket[];
+  allowance: CurrentAllowance | null;
   onClose: () => void;
   onWritten: () => void;
 }) {
@@ -205,6 +211,15 @@ function Entry({
     pocket === null || !draft.amount.isPositive
       ? null
       : authoriseSpend({ pocket, amount: draft.amount, allPockets: pockets });
+
+  /**
+   * §7.27's preview: what this spend would do, live, before anything is saved.
+   * Read-only — it answers nothing `log` asks, so the gate and the PIN stand.
+   */
+  const preview =
+    allowance === null
+      ? null
+      : previewSpend({ pocket, amount: draft.amount, allPockets: pockets, period: allowance.period });
 
   const log = () => {
     if (!ready || pocket === null) {
@@ -311,8 +326,6 @@ function Entry({
         helper="Optional. Without it the spend shows the time it happened."
       />
 
-      <Warning authorisation={authorisation} />
-
       <Text variant="label">Out of which pocket</Text>
       {pockets.map((entry) => (
         <PocketChoice
@@ -323,6 +336,8 @@ function Entry({
           onChoose={() => setDraft({ ...draft, templateId: entry.templateId })}
         />
       ))}
+
+      {preview === null ? null : <SpendPreviewCard preview={preview} />}
     </ScreenShell>
   );
 }
@@ -344,43 +359,6 @@ function labelFor(
   if (!amount.isPositive) return 'Log spend';
   if (authorisation instanceof RequiresOverride) return `Spend ${amount.format()}…`;
   return `Log ${amount.format()}`;
-}
-
-/**
- * §7.11's alert for an answer that is not a plain yes.
- *
- * `caution`, not `critical`: a refusal here is not a failure, it is a door
- * with a second step behind it.
- */
-function Warning({
-  authorisation,
-}: {
-  authorisation: ReturnType<typeof authoriseSpend> | null;
-}) {
-  if (!(authorisation instanceof RequiresOverride)) return null;
-
-  const { atRisk, pocketName, shortfall } = authorisation;
-  if (authorisation.overrideKind === OverrideKind.consent) {
-    return (
-      <InlineAlert
-        flavour="caution"
-        title={`${pocketName} is locked`}
-        message={`${joinNames(atRisk.map((p) => p.name))} ${atRisk.length === 1 ? 'has' : 'have'} under a tenth left, so spending from a non-essential pocket takes your OK first. It is noted against the spend.`}
-      />
-    );
-  }
-
-  return (
-    <InlineAlert
-      flavour="caution"
-      title={`${formatMoney(shortfall.cents)} more than ${pocketName} has`}
-      message={
-        authorisation.hasNoSources
-          ? 'No other pocket has enough to spare. Adjust the split before spending this.'
-          : 'The rest has to come from another pocket, so logging it takes two steps.'
-      }
-    />
-  );
 }
 
 /** A starting amount handed over as a route param, which is a string and may be anything. */

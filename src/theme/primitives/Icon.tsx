@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ArrowRight,
   Beer,
   Bike,
   BookOpen,
@@ -78,6 +79,8 @@ export const ICONS = {
   'life-buoy': LifeBuoy,
 
   'arrow-left': ArrowLeft,
+  // §7.33's change row: before → after.
+  'arrow-right': ArrowRight,
   'chevron-right': ChevronRight,
   plus: Plus,
   minus: Minus,

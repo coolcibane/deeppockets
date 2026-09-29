@@ -831,11 +831,12 @@ Onboarding step 1's closing line now says what sync made true: "Your pockets and
 **Log spend.** Its `caution` alert says which override the spend needs — "Takeaways is locked" (consent) or "R20,00 more than Takeaways has" (transfer; "No other pocket has enough to spare. Adjust the split before spending this." when nothing can fund it) — and the primary reads "Spend R…" because the next tap opens the gate.
 
 **The spend preview** (*added 2026-09-30*). Under the amount and pocket, Log spend shows live what the spend would do, before anything is saved. It is **read-only**: one pure domain function (`previewSpend`, React-free) reads the same figures the gate reads and writes nothing. The preview informs and never bypasses anything. A spend that needs an override still goes through the gate and the PIN (BR-05).
-- **Card:** a §7.33 change-row card titled "What this costs the rest of the month" and closed with "Nothing has been spent or moved yet.", both taken from the gate. The rows are an at-risk essential line when one is under a tenth ("Groceries has R30,00 left"), the selected pocket before → after with its meter at the after level, and per day before → after from `dailyBudgetFor`. There is no shortfall figure, no per-pocket daily budget and no projection.
+- **Card:** a §7.33 change-row card titled "What this costs the rest of the month" and closed with "Nothing has been spent or moved yet.", both taken from the gate. The rows are an at-risk essential line when one is under a tenth ("Groceries has R30,00 left"), the selected pocket before → after with its meter at the after level, and per day before → after. There is no shortfall figure, no per-pocket daily budget and no projection. *Decided 2026-09-30:* the per-day figures are floored with the hero's own rule (`perDayUntilPayday`), so the preview cannot disagree by a cent with the Per day figure the student has just seen on Home; `dailyBudgetFor` rounds, and stays as it is everywhere else. Several essential pockets under a tenth are one line, counted as Home's alert counts them ("2 essential pockets are under a tenth"). With a transfer, the pocket's meter shows it spent out — the transfer leaves it at exactly nothing — while the alert names the shortfall.
 - **Alert** (§7.11 caution, above the card, only when it applies):
   - Transfer: "R20,00 more than Social has" · "Where does the rest come from?"
   - Consent: "Social is locked" · "Spend it from Social?"
   - A spend that would take an essential pocket under a tenth: "2 non-essential pockets would lock" · "Groceries would have R72,00 left, under a tenth, so spending from the others takes your OK until it is topped up." This is the Home lock alert in the conditional.
+  - *Decided 2026-09-30:* one alert at most. Where a transfer and a lock are both true, the transfer's shows: it is what the next tap does, and it names the shortfall. This alert replaces the one Log spend drew above the pocket list, and keeps its "No other pocket has enough to spare…" line for a transfer nothing can fund.
 - **Empty or zero amount:** nothing is drawn.
 - **Tone:** the preview states consequences and never judges them. No colour on figures and no advice.
 
@@ -902,7 +903,7 @@ Order when more than one is true: ahead of the month, spare near payday, steady 
 - The after figure is never below `R0,00`. When a spend is bigger than the pocket, the after figure reads `R0,00` and the §7.11 alert above the card names the difference.
 - Screen reader: "Social, 120 rand, becomes 40 rand".
 
-**Where it is used** — the Log spend preview card, titled with the gate's own heading "What this costs the rest of the month" and closed with its line "Nothing has been spent or moved yet." (§7.27). The card has at most three rows: an at-risk essential line when one is under a tenth, the selected pocket's change row, and the per-day change row (`dailyBudgetFor`). With no amount entered, the card is not drawn.
+**Where it is used** — the Log spend preview card, titled with the gate's own heading "What this costs the rest of the month" and closed with its line "Nothing has been spent or moved yet." (§7.27). The card has at most three rows: an at-risk essential line when one is under a tenth, the selected pocket's change row, and the per-day change row (`perDayUntilPayday`, *decided 2026-09-30*). With no amount entered, the card is not drawn.
 
 ---
 
