@@ -74,12 +74,14 @@ export function BottomSheetHost({ open, onDismiss, title, subLine, content, acti
   }, []);
 
   useEffect(() => {
-    if (open) drag.value = 0;
-    progress.value = withTiming(open ? 1 : 0, {
-      duration: open || reduced ? duration.standard : duration.quick,
-      easing: easing.standard,
-      reduceMotion,
-    });
+    if (open) drag.set(0);
+    progress.set(
+      withTiming(open ? 1 : 0, {
+        duration: open || reduced ? duration.standard : duration.quick,
+        easing: easing.standard,
+        reduceMotion,
+      }),
+    );
   }, [open, reduced, progress, drag, duration, easing, reduceMotion]);
 
   const dismiss = () => onDismiss();
@@ -87,26 +89,26 @@ export function BottomSheetHost({ open, onDismiss, title, subLine, content, acti
   const pan = Gesture.Pan()
     .enabled(open)
     .onUpdate((event) => {
-      drag.value = Math.max(0, event.translationY);
+      drag.set(Math.max(0, event.translationY));
     })
     .onEnd(() => {
-      if (drag.value > height.value * DISMISS_FRACTION) {
+      if (drag.get() > height.get() * DISMISS_FRACTION) {
         scheduleOnRN(dismiss);
         return;
       }
       // "below it springs back on ease-standard" — timed, because nothing but a money figure springs.
-      drag.value = withTiming(0, { duration: duration.standard, easing: easing.standard, reduceMotion });
+      drag.set(withTiming(0, { duration: duration.standard, easing: easing.standard, reduceMotion }));
     });
 
-  const screenStyle = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 1], [1, push.dim]) }));
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const screenStyle = useAnimatedStyle(() => ({ opacity: interpolate(progress.get(), [0, 1], [1, push.dim]) }));
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
   const sheetStyle = useAnimatedStyle(() =>
     reduced
-      ? { opacity: progress.value, transform: [{ translateY: drag.value }] }
+      ? { opacity: progress.get(), transform: [{ translateY: drag.get() }] }
       : {
           // Hidden until measured, so a closed sheet never flashes at rest height.
-          opacity: height.value > 0 ? 1 : 0,
-          transform: [{ translateY: (1 - progress.value) * height.value + drag.value }],
+          opacity: height.get() > 0 ? 1 : 0,
+          transform: [{ translateY: (1 - progress.get()) * height.get() + drag.get() }],
         },
   );
 
@@ -123,7 +125,7 @@ export function BottomSheetHost({ open, onDismiss, title, subLine, content, acti
       <Animated.View
         accessibilityViewIsModal
         onLayout={(event) => {
-          height.value = event.nativeEvent.layout.height;
+          height.set(event.nativeEvent.layout.height);
         }}
         style={[
           {

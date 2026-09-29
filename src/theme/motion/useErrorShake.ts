@@ -14,22 +14,26 @@ export function useErrorShake() {
 
   const trigger = useCallback(() => {
     if (reduced) {
-      messageOpacity.value = withSequence(
-        reduceMotion,
-        withTiming(0, { duration: 0, reduceMotion }),
-        withTiming(1, { duration: duration.quick, easing: easing.standard, reduceMotion }),
+      messageOpacity.set(
+        withSequence(
+          reduceMotion,
+          withTiming(0, { duration: 0, reduceMotion }),
+          withTiming(1, { duration: duration.quick, easing: easing.standard, reduceMotion }),
+        ),
       );
       return;
     }
     const segment = duration.quick / (KEYFRAMES.length - 1);
-    translateX.value = withSequence(
-      reduceMotion,
-      ...KEYFRAMES.slice(1).map((x) => withTiming(x, { duration: segment, easing: easing.linear, reduceMotion })),
+    translateX.set(
+      withSequence(
+        reduceMotion,
+        ...KEYFRAMES.slice(1).map((x) => withTiming(x, { duration: segment, easing: easing.linear, reduceMotion })),
+      ),
     );
   }, [reduced, translateX, messageOpacity]);
 
-  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: translateX.value }] }));
-  const messageStyle = useAnimatedStyle(() => ({ opacity: messageOpacity.value }));
+  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: translateX.get() }] }));
+  const messageStyle = useAnimatedStyle(() => ({ opacity: messageOpacity.get() }));
 
   return { trigger, shakeStyle, messageStyle };
 }

@@ -33,7 +33,7 @@ export function useToastMotion(visible: boolean, { drains = true, onExpire }: To
   const run = useCallback(() => {
     startedAt.current = Date.now();
     timer.current = setTimeout(() => expire.current?.(), remainingMs.current);
-    drain.value = withTiming(0, { duration: remainingMs.current, easing: easing.linear, reduceMotion });
+    drain.set(withTiming(0, { duration: remainingMs.current, easing: easing.linear, reduceMotion }));
   }, [drain]);
 
   const halt = useCallback(() => {
@@ -42,18 +42,20 @@ export function useToastMotion(visible: boolean, { drains = true, onExpire }: To
   }, [drain]);
 
   useEffect(() => {
-    presence.value = withTiming(visible ? 1 : 0, {
-      duration: visible ? duration.standard : duration.quick,
-      easing: easing.standard,
-      reduceMotion,
-    });
+    presence.set(
+      withTiming(visible ? 1 : 0, {
+        duration: visible ? duration.standard : duration.quick,
+        easing: easing.standard,
+        reduceMotion,
+      }),
+    );
   }, [visible, presence]);
 
   useEffect(() => {
     if (!visible || !drains) return;
     remainingMs.current = component.undoDwellMs;
     paused.current = false;
-    drain.value = 1;
+    drain.set(1);
     run();
     return halt;
   }, [visible, drains, run, halt, drain]);
@@ -72,11 +74,11 @@ export function useToastMotion(visible: boolean, { drains = true, onExpire }: To
   }, [run]);
 
   const style = useAnimatedStyle(() => ({
-    opacity: presence.value,
-    transform: [{ translateY: reduced ? 0 : (1 - presence.value) * size.chrome }],
+    opacity: presence.get(),
+    transform: [{ translateY: reduced ? 0 : (1 - presence.get()) * size.chrome }],
   }));
 
-  const drainStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: drain.value }], transformOrigin: 'left' }));
+  const drainStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: drain.get() }], transformOrigin: 'left' }));
 
   return { style, drainStyle, pauseDrain, resumeDrain };
 }
