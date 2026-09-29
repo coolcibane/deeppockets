@@ -256,6 +256,22 @@ export function heroDot(reduced: boolean, toX: number): Track {
   return reduced ? [jump(toX)] : [sprung(toX, 'glide')];
 }
 
+/**
+ * The meter's own bar and the day segments handing over. Going to Per day the
+ * segments take over at once — they start as the bar looks and then split.
+ * Coming back, the bar returns once the last segment has merged. Reduced: at
+ * once either way, under the whole hero's crossfade.
+ */
+export function heroBarHandover(
+  reduced: boolean,
+  showingDays: boolean,
+  segments: number,
+): { bar: Track; days: Track } {
+  if (reduced || showingDays) return { bar: [jump(showingDays ? 0 : 1)], days: [jump(showingDays ? 1 : 0)] };
+  const merged = Math.max(0, segments - 1) * stagger.segment + duration.standard;
+  return { bar: [timed(1, 0, 'standard', merged)], days: [timed(0, 0, 'standard', merged)] };
+}
+
 /** One view of the hero, whole. Reduced: the views crossfade on `duration.standard`. Full: one view, drawn once. */
 export function heroCrossfade(reduced: boolean, showing: boolean): Track {
   return reduced ? [timed(showing ? 1 : 0, duration.standard)] : [jump(showing ? 1 : 0)];

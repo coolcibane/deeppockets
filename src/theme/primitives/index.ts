@@ -9,6 +9,7 @@ export * from './CircularIconButton';
 export * from './DayPicker';
 export * from './DockedBar';
 export * from './FilterChip';
+export * from './Hero';
 export * from './Icon';
 export * from './InlineAlert';
 export * from './ListRow';

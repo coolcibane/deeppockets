@@ -18,7 +18,7 @@ import {
   type TabKey,
 } from '@/theme';
 
-import { GROCERIES, HOME_POCKETS, SAVINGS } from './data';
+import { GROCERIES, HOME_POCKETS, SAMPLE_DAYS, SAVINGS } from './data';
 import { DEMO_FRAME_HEIGHT, Demo, Frame, Section } from './parts';
 
 function HomeShell({ initialScrollY, offline, onLogSpend }: { initialScrollY?: number; offline?: boolean; onLogSpend?: () => void }) {
@@ -34,6 +34,13 @@ function HomeShell({ initialScrollY, offline, onLogSpend }: { initialScrollY?: n
         subLine: `of ${formatMoney(300000)} · 9 days to payday`,
         level: 0.73,
         health: 'healthy',
+        // §7.1's second view: tap the hero. R2 184,60 over 9 days, cents floored.
+        perDay: {
+          overLabel: 'Per day',
+          amountCents: 24273,
+          subLine: `${formatMoney(218460)} left · 9 days to payday`,
+          days: SAMPLE_DAYS,
+        },
       }}
       headerAccessory={offline ? <SyncPill state="offline" label="Offline · 2 h" /> : undefined}
       initialScrollY={initialScrollY}
@@ -93,7 +100,10 @@ export function ShellSection() {
 
   return (
     <Section title="7.1 Screen shell">
-      <Demo state="At rest" note="No hairline, hero expanded. Scroll it: the hero collapses over 178 (ease-scroll).">
+      <Demo
+        state="At rest"
+        note="No hairline, hero expanded. Tap the hero: Remaining ⇄ Per day (behaviour 7). Scroll it: the hero collapses over 178 (ease-scroll), and the compact header keeps the balance in either view."
+      >
         <Frame>
           <HomeShell />
         </Frame>

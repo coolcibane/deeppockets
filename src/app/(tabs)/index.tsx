@@ -38,6 +38,7 @@ import { goalViewsFor } from '@/db/goals';
 import { dailySpendsInPeriod } from '@/db/ledger';
 import type { CurrentAllowance } from '@/db/pockets';
 import { usePeriod } from '@/db/usePeriod';
+import { periodDays } from '@/domain/dates';
 import type { Pocket } from '@/domain/models/pocket';
 import {
   calculatePocket,
@@ -47,7 +48,7 @@ import {
 } from '@/domain/rules/pocketCalculations';
 import { unallocatedAmount } from '@/domain/rules/allocation';
 import { nudgeFor, type Nudge, type NudgeKind } from '@/domain/rules/nudges';
-import { calculateVelocity, type VelocitySnapshot } from '@/domain/rules/velocity';
+import { calculateVelocity, perDayUntilPayday, type VelocitySnapshot } from '@/domain/rules/velocity';
 import { useAuth } from '@/lib/auth';
 import { dismissNudge, readDismissedNudges } from '@/lib/devicePreferences';
 import { markFirstScreen } from '@/lib/startupTiming';
@@ -220,7 +221,7 @@ function Period({
     <ScreenShell
       title="Home"
       headerAccessory={<HeaderSyncPill />}
-      hero={heroFor(total, velocity, pockets.length > 0)}
+      hero={heroFor(total, velocity, allowance, pockets.length > 0)}
     >
       <Alert
         pockets={pockets}
@@ -273,29 +274,45 @@ function Period({
  * §7.1's hero, and §7.10's hero-bearing empty when there is money but no pocket
  * to put it in — "the money exists, so hiding the balance would be the wrong
  * reassurance".
+ *
+ * Two views since 2026-09-30, and a tap switches them: **Remaining** — the
+ * balance, of the allowance, days to payday, one meter — and **Per day** —
+ * what is left ÷ days to payday with the cents floored (`perDayUntilPayday`),
+ * over one meter segment per day of the period. The Unallocated hero has no
+ * second view: with nothing in a pocket there is nothing to divide.
  */
-function heroFor(total: Total, velocity: VelocitySnapshot, hasPockets: boolean): HeroProps {
-  const days = `${velocity.daysRemaining} ${velocity.daysRemaining === 1 ? 'day' : 'days'}`;
-
+function heroFor(
+  total: Total,
+  velocity: VelocitySnapshot,
+  allowance: CurrentAllowance,
+  hasPockets: boolean
+): HeroProps {
   if (!hasPockets) {
     // Deliberately not `spentOut`: there is money and no pocket holding it, so
     // the empty track is the true reading here. Nothing has been spent.
     return { overLabel: 'Unallocated', amountCents: 0, level: 0, health: 'critical' };
   }
 
+  const toPayday = `${velocity.daysRemaining} ${velocity.daysRemaining === 1 ? 'day' : 'days'} to payday`;
+  // Resolved 2026-09-11: an overspent total shows R0,00 in ink; the overspend
+  // lives only on the "Over by" line, and no minus glyph enters money.
+  const remaining = total.over && decided.overspentAmount === 'zero' ? 0 : total.remaining.cents;
+
   return {
     overLabel: 'Remaining',
-    // Resolved 2026-09-11: an overspent total shows R0,00 in ink; the overspend
-    // lives only on the "Over by" line, and no minus glyph enters money.
-    amountCents: total.over && decided.overspentAmount === 'zero' ? 0 : total.remaining.cents,
+    amountCents: remaining,
     over: total.over,
     overspendCents: total.overspend.cents,
-    subLine: total.over
-      ? `${days} still to go`
-      : `${formatMoney(velocity.dailyBudget.cents)} a day for ${days}`,
+    subLine: `of ${formatMoney(allowance.amount.cents)} · ${toPayday}`,
     level: total.level,
     health: total.health,
     spentOut: total.spentOut,
+    perDay: {
+      overLabel: 'Per day',
+      amountCents: perDayUntilPayday(velocity.allowanceRemaining, velocity.daysRemaining).cents,
+      subLine: `${formatMoney(remaining)} left · ${toPayday}`,
+      days: periodDays(allowance.period, new Date()),
+    },
   };
 }
 

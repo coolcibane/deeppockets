@@ -9,6 +9,7 @@ import {
   SKELETON_LOW,
   compactBalance,
   errorShake,
+  heroBarHandover,
   heroCount,
   heroCrossfade,
   heroDot,
@@ -210,6 +211,15 @@ describe('7 · hero view switch', () => {
     expect(HERO_LINE_RISE).toBe(10);
   });
 
+  it('hands the bar to the day segments at once, and takes it back once the last segment has merged', () => {
+    expect(heroBarHandover(false, true, 35)).toEqual({ bar: [{ kind: 'jump', to: 0 }], days: [{ kind: 'jump', to: 1 }] });
+    const merged = 34 * stagger.segment + duration.standard;
+    expect(heroBarHandover(false, false, 35)).toEqual({
+      bar: [{ kind: 'timing', to: 1, duration: 0, curve: 'standard', delay: merged }],
+      days: [{ kind: 'timing', to: 0, duration: 0, curve: 'standard', delay: merged }],
+    });
+  });
+
   it('reduced: the whole hero crossfades on duration.standard — no count, no split, no glide', () => {
     expect(heroCrossfade(true, true)).toEqual([{ kind: 'timing', to: 1, duration: duration.standard, curve: 'standard' }]);
     expect(heroCrossfade(true, false)).toEqual([{ kind: 'timing', to: 0, duration: duration.standard, curve: 'standard' }]);
@@ -219,6 +229,7 @@ describe('7 · hero view switch', () => {
     expect(heroSegment(true, 3, 1)).toEqual([{ kind: 'jump', to: 1 }]);
     expect(heroLine(true, true)).toEqual({ opacity: [{ kind: 'jump', to: 1 }], translateY: [{ kind: 'jump', to: 0 }] });
     expect(heroLine(true, false)).toEqual({ opacity: [{ kind: 'jump', to: 0 }], translateY: [{ kind: 'jump', to: 0 }] });
+    expect(heroBarHandover(true, false, 35)).toEqual({ bar: [{ kind: 'jump', to: 1 }], days: [{ kind: 'jump', to: 0 }] });
   });
 });
 

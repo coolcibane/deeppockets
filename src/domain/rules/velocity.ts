@@ -112,6 +112,21 @@ export function dailyBudgetFor(
   return allowanceRemaining.dividedBy(daysRemaining);
 }
 
+/**
+ * The hero's Per day figure (§7.1, added 2026-09-30): what is left divided by
+ * the days to payday, with the cents floored, so it never says a cent more
+ * is there than is. Nothing left is nothing a day, never a debt a day.
+ *
+ * `dailyBudgetFor` rounds, and stays as it is for everything that already
+ * reads it. Log spend's preview floors with this one instead (decided
+ * 2026-09-30), so the per-day figure the student has just seen on the hero
+ * and the one the preview starts from cannot disagree by a cent.
+ */
+export function perDayUntilPayday(remaining: Money, daysRemaining: number): Money {
+  if (!remaining.isPositive) return Money.zero;
+  return new Money(Math.floor(remaining.cents / daysRemaining));
+}
+
 /** What the student is spending per day. */
 export function burnRateFor(spentSoFar: Money, daysElapsed: number): Money {
   return spentSoFar.dividedBy(daysElapsed);

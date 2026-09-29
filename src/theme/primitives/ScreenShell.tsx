@@ -6,10 +6,9 @@ import { layout } from '../derived';
 import { useHeaderCollapse } from '../motion/useHeaderCollapse';
 import { useTheme } from '../ThemeProvider';
 import { MIN_HIT_TARGET } from '../tokens/size';
-import { formatMoney } from '../tokens/typography';
+import { Hero, type HeroProps } from './Hero';
 import { Icon } from './Icon';
-import { Meter, type Health } from './Meter';
-import { AnimatedMoney, Money } from './Money';
+import { Money } from './Money';
 import { Press } from './Press';
 import { IslandFootprint, TabIslandProvider, useTabIsland } from './TabIsland';
 import { Text } from './Text';
@@ -18,64 +17,6 @@ type AnimatedViewStyle = ComponentProps<typeof Animated.View>['style'];
 
 // §7.1: the back arrow's box is "optically inset −8px so the glyph aligns to the 16px gutter".
 const BACK_OPTICAL_INSET = -8;
-
-export interface HeroProps {
-  /** micro over-label: "Remaining", or "Unallocated" for a hero-bearing empty state (§7.10). */
-  overLabel: string;
-  amountCents: number;
-  subLine?: string;
-  level: number;
-  health: Health;
-  over?: boolean;
-  /**
-   * The whole period spent to exactly nothing. A full critical meter, for the
-   * reason `Meter` gives: an empty track reads as a month nobody has touched.
-   */
-  spentOut?: boolean;
-  /**
-   * How far past zero, when `over`. Drawn as the hero's own "Over by" line —
-   * the equivalent of the one §7.2 gives a pocket row, because the full-width
-   * hatch says that the hero is over but not by how much, and magnitude is the
-   * part a student can act on.
-   */
-  overspendCents?: number;
-}
-
-/** §7.1 hero. Light: the one inverted card. Dark: no card — the figure sits naked on the ground over a violet meter. */
-export function Hero({ overLabel, amountCents, subLine, level, health, over, spentOut, overspendCents }: HeroProps) {
-  const theme = useTheme();
-  const { hero } = theme;
-
-  return (
-    <View
-      style={{
-        borderRadius: theme.radius.card,
-        padding: theme.spacing.space5,
-        backgroundColor: hero.kind === 'card' ? hero.surface : undefined,
-      }}
-    >
-      <Text variant="micro" color={hero.dim}>
-        {overLabel}
-      </Text>
-      <AnimatedMoney amountCents={amountCents} step="figure" centsTreatment="hero" color={hero.ink} centsColor={hero.dim} />
-      {over && overspendCents !== undefined ? (
-        // `hero.critical`, not `color.critical`: the health red is 2.4:1 on
-        // surface-hero. Same substitution the hero already makes for dim ink.
-        <Text variant="meta" color={hero.critical} numeric>
-          Over by {formatMoney(overspendCents)}
-        </Text>
-      ) : null}
-      {subLine ? (
-        <Text variant="meta" color={hero.dim}>
-          {subLine}
-        </Text>
-      ) : null}
-      <View style={{ marginTop: layout.heroMeterGap }}>
-        <Meter level={level} health={health} over={over} spentOut={spentOut} trackColor={hero.track} fill={hero.fill} />
-      </View>
-    </View>
-  );
-}
 
 export interface ScreenHeaderProps {
   title: string;

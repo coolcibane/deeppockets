@@ -61,8 +61,14 @@ export interface MoneyParts {
   cents: string;
 }
 
-/** §3.3 South African format from integer cents, split so callers can demote cents per §3.4. */
+/**
+ * §3.3 South African format from integer cents, split so callers can demote
+ * cents per §3.4. A worklet, because the hero's count (behaviour 7) formats
+ * every frame on the UI thread; on the JavaScript thread it is an ordinary
+ * function.
+ */
 export function formatMoneyParts(amountCents: number): MoneyParts {
+  'worklet';
   const abs = Math.abs(Math.round(amountCents));
   return {
     sign: amountCents < 0 ? MINUS_SIGN : '',

@@ -1,3 +1,4 @@
+import { AllowancePeriod, periodDays } from '@/domain/dates';
 import { Money } from '@/domain/money';
 import { Pocket } from '@/domain/models/pocket';
 import { formatMoney, pocketIdentity, type PocketIconName, type StatementEntry } from '@/theme';
@@ -136,3 +137,9 @@ export const STATEMENT: StatementEntry[] = [
   { key: 'checkers', title: 'Checkers Hatfield', detail: '26 Aug · Groceries', amountCents: 18460 },
   { key: 'gautrain', title: 'Gautrain', detail: '27 Aug · Transport', amountCents: 4600 },
 ];
+
+/**
+ * October 2026 (Friday the 2nd to Thursday 5 November) seen on the 27th: nine
+ * days to payday, as the sample hero says. Scaffolding for the Per day meter.
+ */
+export const SAMPLE_DAYS = periodDays(new AllowancePeriod(new Date(2026, 9, 2), new Date(2026, 10, 5)), new Date(2026, 9, 27));

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { AllowancePeriod } from '../dates';
 import { Money } from '../money';
 import { PocketBuilder, mockupMonth } from '../testing/pocketFixtures';
-import { allowanceRemainingOf, calculateVelocity } from './velocity';
+import { allowanceRemainingOf, calculateVelocity, dailyBudgetFor, perDayUntilPayday } from './velocity';
 
 /** T-40 .. T-49 — spend velocity (Step 6). */
 
@@ -139,4 +139,31 @@ it('T-49 an empty pocket list is a zero snapshot, not a crash', () => {
   expect(snapshot.dailyBudget).toEqual(Money.zero);
   expect(snapshot.burnRate).toEqual(Money.zero);
   expect(snapshot.projectedShortfall).toEqual(Money.zero);
+});
+
+describe('perDayUntilPayday (the hero\'s Per day, §7.1)', () => {
+  it('divides what is left by the days to payday', () => {
+    expect(perDayUntilPayday(new Money(300000), 12).cents).toBe(25000);
+  });
+
+  it('floors the cents where dailyBudgetFor rounds them', () => {
+    // R1 000,01 over 3 days is 333,3366… a day.
+    expect(perDayUntilPayday(new Money(100001), 3).cents).toBe(33333);
+    expect(dailyBudgetFor(new Money(100001), 3).cents).toBe(33334);
+  });
+
+  it('never says more is there than is, over a whole range', () => {
+    for (let cents = 0; cents <= 5000; cents += 7) {
+      for (const days of [1, 2, 3, 7, 12, 28, 35]) {
+        const perDay = perDayUntilPayday(new Money(cents), days).cents;
+        expect(perDay * days).toBeLessThanOrEqual(cents);
+        expect((perDay + 1) * days).toBeGreaterThan(cents);
+      }
+    }
+  });
+
+  it('is nothing a day when nothing is left, and never a debt a day', () => {
+    expect(perDayUntilPayday(Money.zero, 9).cents).toBe(0);
+    expect(perDayUntilPayday(new Money(-12040), 9).cents).toBe(0);
+  });
 });

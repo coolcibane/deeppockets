@@ -8,6 +8,7 @@ import {
   daysRemainingIn,
   firstFridayOf,
   nextPeriodAfter,
+  periodDays,
 } from './dates';
 
 /** Local-midnight date. `month` is 1-based here, matching firstFridayOf. */
@@ -174,5 +175,34 @@ describe('date helpers', () => {
 
   it('returns a negative count when the second date is earlier', () => {
     expect(daysBetween(d(2026, 10, 2), d(2026, 9, 28))).toBe(-4);
+  });
+});
+
+describe('periodDays (the hero\'s Per day meter, §7.1)', () => {
+  // October 2026 opens on Friday the 2nd; November's first Friday is the 6th.
+  const october = new AllowancePeriod(d(2026, 10, 2), d(2026, 11, 5));
+
+  it('has one day for every day of the period, in order', () => {
+    const days = periodDays(october, d(2026, 10, 14));
+    expect(days).toHaveLength(35);
+    expect(days[0].date).toEqual(d(2026, 10, 2));
+    expect(days[34].date).toEqual(d(2026, 11, 5));
+  });
+
+  it('lights today, with the days gone before it and the days to come after', () => {
+    const days = periodDays(october, new Date(2026, 9, 14, 21, 30));
+    const today = days.findIndex((day) => day.state === 'today');
+    expect(days[today].date).toEqual(d(2026, 10, 14));
+    expect(days.slice(0, today).every((day) => day.state === 'gone')).toBe(true);
+    expect(days.slice(today + 1).every((day) => day.state === 'toCome')).toBe(true);
+    expect(days.filter((day) => day.state === 'today')).toHaveLength(1);
+  });
+
+  it('starts each calendar week on a Monday, and never marks the first day', () => {
+    const days = periodDays(october, d(2026, 10, 2));
+    const mondays = days.filter((day) => day.startsWeek).map((day) => day.date.getDate());
+    expect(mondays).toEqual([5, 12, 19, 26, 2]);
+    expect(days[0].startsWeek).toBe(false);
+    expect(days[0].state).toBe('today');
   });
 });

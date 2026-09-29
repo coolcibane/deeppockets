@@ -187,3 +187,33 @@ export function daysUntil(payday: Date, from: Date): number {
   const days = daysBetween(dateOnly(from), dateOnly(payday));
   return days < 0 ? 0 : days;
 }
+
+/** Where a day of the period stands against today. */
+export type PeriodDayState = 'gone' | 'today' | 'toCome';
+
+export interface PeriodDay {
+  readonly date: Date;
+  readonly state: PeriodDayState;
+  /** The first day of a calendar week (a Monday) that is not the period's own first day. */
+  readonly startsWeek: boolean;
+}
+
+/**
+ * Every day of the period, in order — the hero's Per day meter draws one
+ * segment for each, grouped by calendar week, with today lit (§7.1, added
+ * 2026-09-30). Weeks start on Monday (decided 2026-09-30). A period opens on a
+ * Friday, so its first week is short and its first day starts it without
+ * being marked.
+ */
+export function periodDays(period: AllowancePeriod, asOf: Date): PeriodDay[] {
+  const today = daysBetween(period.start, dateOnly(asOf));
+  const start = period.start;
+  return Array.from({ length: period.lengthInDays }, (_, i) => {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    return {
+      date,
+      state: i < today ? 'gone' : i === today ? 'today' : 'toCome',
+      startsWeek: i > 0 && date.getDay() === 1,
+    };
+  });
+}

@@ -136,6 +136,18 @@ export const derived = {
       'inline field under the search box, not a sheet',
       'Decided 2026-09-22: §7.19 fixes the cap pill and what the cap does but not how a number gets into it. It was a §7.7 sheet and the keyboard covered it whole — a sheet is anchored to the bottom of the screen, which is where the keyboard is. `BottomSheetHost` now lifts clear of the keyboard and that fix stands on its own, but the cap does not need it: one amount, with a control already pointing at it from inside the search field, belongs in §7.4’s own box directly under that field, where the keyboard never reaches. It also keeps Shop off the one thing a sheet cannot do on a tab screen — §7.7’s scrim is drawn inside the screen, so the tab bar stays lit and tappable behind it.',
     ),
+    heroDays: note(
+      { gone: 'track-on-hero', today: 'ink-on-hero', toCome: 'ink-on-dark-dim', weekGap: spacing.space2, ends: 'radius-pill', weekStarts: 'Monday' },
+      'Decided 2026-09-30 (§7.1, behaviour 7): the Per day meter draws every day of the period. Days gone take the hero\'s track, today its ink, days to come its dim ink — no health colour, because a day is not a pocket. Within a week the gap is behaviour 7\'s 4; between calendar weeks, Monday first, a space-2. Pill ends, which is what "rounds" rounds to. Dark takes the naked hero\'s own ink, dim ink and track.',
+    ),
+    heroViewDots: note(
+      { active: 'ink-on-hero', inactive: 'track-on-hero', gap: spacing.space1 },
+      'Decided 2026-09-30 (§7.1): the two 6px dots top-right are the hero\'s track, with the showing view\'s in its ink, a space-1 apart. The ink one is the dot that glides.',
+    ),
+    heroViews: note(
+      { remaining: 'Remaining', perDay: 'Per day' },
+      'Decided 2026-09-30 (§7.1): "Per day" as the second view\'s over-label, so the student can tell which view is showing. Sub-lines "of R3 000,00 · 9 days to payday" and "R2 184,60 left · 9 days to payday". Home\'s hero only; an over hero switches and reads R0,00 a day; the Unallocated hero does not switch; the compact header keeps the balance in both views. Not remembered past a cold start.',
+    ),
     spentOutMeter: note('full-solid', 'Decided 2026-09-21: a pocket funded and spent to exactly zero fills its meter to 100% in critical, solid. §7.14 only ever drew the share remaining, which left R0,00 as an empty track — and an empty track is the unfunded state, so "all gone" read as "never touched". Solid rather than the overspent hatch: full width and critical are now shared by both, and the hatch is what still separates spent-out from over. Unfunded draws no meter at all, so all three stay distinct.'),
   },
 };
