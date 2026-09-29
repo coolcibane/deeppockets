@@ -48,6 +48,7 @@ import { initSentry, Sentry } from '@/lib/sentry';
 import {
   pagePushInterpolator,
   pagePushSpec,
+  pocketPushSpec,
   useArchivoFonts,
   useReducedMotion,
   useTheme,
@@ -116,6 +117,7 @@ function AppStack() {
   // Rebuilt only when reduce-motion changes: the interpolator closes over it,
   // and React Navigation reads the option per transition.
   const cardStyleInterpolator = useMemo(() => pagePushInterpolator(reduced), [reduced]);
+  const pocketSpec = useMemo(() => pocketPushSpec(reduced), [reduced]);
 
   return (
     <Stack
@@ -144,7 +146,17 @@ function AppStack() {
     >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="allocate" />
-      <Stack.Screen name="pocket/[templateId]" />
+      {/*
+        Home → pocket is the one push that springs (behaviour 6): Home says so
+        with `via: 'home'`. The same pocket pushed from a list is an ordinary
+        timed push, and back from it is timed either way.
+      */}
+      <Stack.Screen
+        name="pocket/[templateId]"
+        options={({ route }: { route: { params?: { via?: string } } }) =>
+          route.params?.via === 'home' ? { transitionSpec: pocketSpec } : {}
+        }
+      />
       <Stack.Screen name="product/[productId]" />
       <Stack.Screen name="list/[listId]" />
       <Stack.Screen name="list-edit" />

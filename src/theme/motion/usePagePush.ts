@@ -8,16 +8,20 @@ import { useReducedMotion } from '../ThemeProvider';
 import { pagePush, transitionTo } from './plans';
 import { navigatorSpec, play } from './play';
 
-/** Behaviour 6 (§6.2), as `pagePush` plans it. Reduced: crossfade, no translate; the dim still applies. */
-export function usePagePush(pushed: boolean, width: number) {
+/**
+ * Behaviour 6 (§6.2), as `pagePush` plans it. `springs` is Home → pocket,
+ * which opens on `spring.push`. Reduced: crossfade, no translate; the dim
+ * still applies.
+ */
+export function usePagePush(pushed: boolean, width: number, { springs = false }: { springs?: boolean } = {}) {
   const reduced = useReducedMotion();
   const progress = useSharedValue(pushed ? 1 : 0);
-  const plan = pagePush(reduced);
+  const plan = pagePush(reduced, { springs });
 
   useEffect(() => {
-    const { open, close } = pagePush(reduced);
+    const { open, close } = pagePush(reduced, { springs });
     play(progress, transitionTo(pushed ? open : close, pushed ? 1 : 0));
-  }, [pushed, reduced, progress]);
+  }, [pushed, reduced, springs, progress]);
 
   const { translates, dim, parallax } = plan;
 
@@ -65,6 +69,15 @@ export function usePagePush(pushed: boolean, width: number) {
  *
  * Reduced: a crossfade, no translation, and the dim still applies — §6.2's
  * reduced variant for Behaviour 6, exactly as the hook implements it.
+ *
+ * # The one push that springs
+ *
+ * Home → pocket runs this same geometry on `spring.push`, and a spring goes a
+ * hair past 1 before it settles. So the two translations are not clamped:
+ * the pocket lands a hair past its edge and Home's parallax goes with it, as
+ * one movement. Nothing else can leave 0…1 — every other push, every pop and
+ * the edge swipe are timed or held by the finger — so for them this changes
+ * nothing. The dim stays clamped: it is an opacity.
  */
 export function pagePushInterpolator(reduced: boolean): StackCardStyleInterpolator {
   const { translates, dim: pushDim, parallax } = pagePush(reduced);
@@ -90,14 +103,14 @@ export function pagePushInterpolator(reduced: boolean): StackCardStyleInterpolat
     const entering = current.progress.interpolate({
       inputRange: [0, 1],
       outputRange: [layouts.screen.width, 0],
-      extrapolate: 'clamp',
+      extrapolate: 'extend',
     });
 
     const covered =
       next?.progress.interpolate({
         inputRange: [0, 1],
         outputRange: [0, -layouts.screen.width * parallax],
-        extrapolate: 'clamp',
+        extrapolate: 'extend',
       }) ?? 0;
 
     return {
@@ -119,3 +132,13 @@ export const pagePushSpec = {
   open: navigatorSpec(pagePush(false).open),
   close: navigatorSpec(pagePush(false).close),
 };
+
+/**
+ * Home → pocket's spec: open on `spring.push`, back on the timed curve
+ * (decided 2026-09-30). Reduced, both are timed — the crossfade the
+ * interpolator draws is the pocket push's reduced variant too.
+ */
+export function pocketPushSpec(reduced: boolean) {
+  const { open, close } = pagePush(reduced, { springs: true });
+  return { open: navigatorSpec(open), close: navigatorSpec(close) };
+}

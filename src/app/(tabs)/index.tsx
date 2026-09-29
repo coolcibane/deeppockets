@@ -256,11 +256,12 @@ function Period({
             // Pushed, so back comes back here rather than to whichever tab was
             // last touched. The name rides along so the pushed screen's §7.1
             // header is right on its first frame instead of reading "Pocket"
-            // until a query answers.
+            // until a query answers. `via` asks for behaviour 6's spring,
+            // which is Home → pocket's alone.
             onPress={() =>
               router.push({
                 pathname: '/pocket/[templateId]',
-                params: { templateId: pocket.templateId, name: pocket.name },
+                params: { templateId: pocket.templateId, name: pocket.name, via: 'home' },
               })
             }
           />
