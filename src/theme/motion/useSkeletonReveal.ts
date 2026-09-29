@@ -1,21 +1,11 @@
 import { useEffect, useRef } from 'react';
-import {
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+import { cancelAnimation, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { useReducedMotion } from '../ThemeProvider';
-import { component, duration, easing, reduceMotion } from '../tokens/motion';
+import { SKELETON_HANDOFF_MS, skeletonContentScale, skeletonHandoff, skeletonPulse } from './plans';
+import { play } from './play';
 
-const PULSE_LOW = 0.55;
-// "0 → 900ms pulse … At 900ms the skeleton fades out" (§6.2): the handoff never comes before two pulses.
-const HANDOFF_MS = component.skeletonPulseMs * 2;
-
-/** Behaviour 4 (§6.2). Reduced: no pulse, no scale — the skeleton holds still, then crossfades. */
+/** Behaviour 4 (§6.2), as `skeletonPulse` and `skeletonHandoff` plan it. Reduced: no pulse, no scale — the skeleton holds still, then crossfades. */
 export function useSkeletonReveal(loaded: boolean) {
   const reduced = useReducedMotion();
   // Stamped by the effect below whenever the skeleton goes up; a hook mounted
@@ -23,35 +13,28 @@ export function useSkeletonReveal(loaded: boolean) {
   const shownAt = useRef(0);
   const skeletonOpacity = useSharedValue(loaded ? 0 : 1);
   const contentOpacity = useSharedValue(loaded ? 1 : 0);
-  const contentScale = useSharedValue(loaded || reduced ? 1 : 0.98);
+  const contentScale = useSharedValue(loaded ? 1 : skeletonContentScale(reduced));
 
   useEffect(() => {
     if (loaded) return;
     shownAt.current = Date.now();
     contentOpacity.set(0);
-    contentScale.set(reduced ? 1 : 0.98);
+    contentScale.set(skeletonContentScale(reduced));
     skeletonOpacity.set(1);
-    if (reduced) return;
-    skeletonOpacity.set(
-      withRepeat(
-        withTiming(PULSE_LOW, { duration: component.skeletonPulseMs, easing: easing.standard, reduceMotion }),
-        -1,
-        true,
-        undefined,
-        reduceMotion,
-      ),
-    );
+    const pulse = skeletonPulse(reduced);
+    if (pulse.length === 0) return;
+    play(skeletonOpacity, pulse);
     return () => cancelAnimation(skeletonOpacity);
   }, [loaded, reduced, skeletonOpacity, contentOpacity, contentScale]);
 
   useEffect(() => {
     if (!loaded) return;
-    const wait = Math.max(0, HANDOFF_MS - (Date.now() - shownAt.current));
-    const out = { duration: duration.quick, easing: easing.standard, reduceMotion };
-    const into = { duration: duration.standard, easing: easing.standard, reduceMotion };
-    skeletonOpacity.set(withDelay(wait, withTiming(0, out), reduceMotion));
-    contentOpacity.set(withDelay(wait, withTiming(1, into), reduceMotion));
-    contentScale.set(reduced ? 1 : withDelay(wait, withTiming(1, into), reduceMotion));
+    const wait = Math.max(0, SKELETON_HANDOFF_MS - (Date.now() - shownAt.current));
+    const plan = skeletonHandoff(reduced, wait);
+    play(skeletonOpacity, plan.skeleton);
+    play(contentOpacity, plan.content);
+    if (plan.scale.length === 0) contentScale.set(1);
+    else play(contentScale, plan.scale);
   }, [loaded, reduced, skeletonOpacity, contentOpacity, contentScale]);
 
   const skeletonStyle = useAnimatedStyle(() => ({ opacity: skeletonOpacity.get() }));

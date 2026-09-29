@@ -1,7 +1,7 @@
 import { derived } from './derived';
 import { dark, light, pocketRamp, type ColorScheme } from './tokens/color';
 import { elevation } from './tokens/elevation';
-import { component, duration, easing, push, reduceMotion, spring } from './tokens/motion';
+import { component, duration, easing, press, push, reduceMotion, spring, stagger } from './tokens/motion';
 import { radius } from './tokens/radius';
 import { size, strokeWidthForGlyphSize } from './tokens/size';
 import { spacing } from './tokens/spacing';
@@ -58,7 +58,7 @@ export type HeroColors = {
   | { kind: 'naked'; ink: string; dim: string; track: string; fill: 'violet' }
 );
 
-const motion = { duration, easing, spring, push, component, reduceMotion };
+const motion = { duration, easing, spring, press, stagger, push, component, reduceMotion };
 
 export interface Theme {
   scheme: ColorScheme;

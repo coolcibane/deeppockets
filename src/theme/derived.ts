@@ -7,7 +7,7 @@
  */
 import { dark, light } from './tokens/color';
 import { elevation } from './tokens/elevation';
-import { component } from './tokens/motion';
+import { component } from './tokens/motionValues';
 import { radius } from './tokens/radius';
 import { size } from './tokens/size';
 import { spacing } from './tokens/spacing';

@@ -379,7 +379,7 @@ One `violet-tint` highlight sits behind the active slot and glides to the new on
 
 **6 · Page push** — `duration.standard` · `ease-standard` · `push.parallax` · `push.dim`.
 Incoming screen translates in from the right edge; the outgoing screen travels 30% of the width and dims to 0.72. That dim is the only depth cue — there is no second shadow to spend.
-**Home → pocket** runs the same geometry on `spring.push` instead of the timed curve, so the detail lands a hair past its edge and settles (≈460ms). It is the one push that springs: opening a pocket is the app's most frequent move, and the settle makes it feel physical. *Added 2026-09-30.*
+**Home → pocket** runs the same geometry on `spring.push` instead of the timed curve, so the detail lands a hair past its edge and settles (≈460ms). It is the one push that springs: opening a pocket is the app's most frequent move, and the settle makes it feel physical. *Added 2026-09-30.* Back from the pocket stays on the timed curve: the spring is the push's, not the pop's. The pocket pushed from anywhere else (a list's pocket row) is an ordinary timed push. *Decided 2026-09-30.*
 *Reduced:* crossfade at `duration.standard`, no translate, dim still applies — for the pocket push too.
 
 This is the app's **only** page transition, and it drives real navigation, not just a demo. *Added 2026-09-21.* Every stack push uses it — a tab to a detail (Home → pocket, Shop → product, Lists → list), and Profile to Settings or the kitchen sink. Modals use it too: Log spend and the override gate are presented rather than pushed, but they arrive on this same curve — the Spend pill does **not** grow into Log spend; that expansion was tried and set aside on 2026-09-30, because a second transition arriving with the platform's modal preset would be motion nobody chose.
@@ -391,7 +391,8 @@ RN: the count is a Reanimated shared value driving `animatedProps.text` on a non
 
 **8 · Press** — squash on `duration.quick`, release on `spring.press`. *Added 2026-09-30.*
 Every pressable — buttons, rows, tiles, keypad keys, chips, tabs, the Spend pill, the hero — squashes wide and flat while held (`press.squash`), then on release stretches tall and settles like jelly, `scaleX` and `scaleY` on separate springs so they wobble out of step. Surfaces wider than 240 use half the amount. The pressed colour (§7.2, §7.3) still applies alongside. One light haptic (`Haptics.impactAsync(Light)`) on release, never on press-in. Transform only, never layout, so nothing beside it moves.
-*Reduced:* no scale; the pressed colour alone.
+A press that does not land — a scroll or a swipe takes the touch, or the finger slides off — goes back on `duration.quick` · `ease-standard` with no wobble and no haptic: the jelly and the haptic belong to a press that did something. *Decided 2026-09-30.*
+*Reduced:* no scale; the pressed colour alone. The haptic stays: it is not motion, and §6 drops only translate and scale. *Decided 2026-09-30.*
 
 **Back is a pop, everywhere.** The §7.1 back arrow, the edge swipe and Android's hardware button all run the same pop, so they cannot disagree. A detail returns to the list it was opened from and a modal dismisses to whatever it covered — never to a fixed screen. Where a screen can be cold-started into (a deep link, a reload in Expo Go) and there is no stack to pop, back replaces with the screen it would have been pushed from.
 

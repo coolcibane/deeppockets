@@ -1,36 +1,35 @@
 import { useEffect } from 'react';
-import { Animated, Easing as RNEasing } from 'react-native';
-import { interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Animated } from 'react-native';
+import { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import type { StackCardStyleInterpolator } from 'expo-router/js-stack';
 
 import { useReducedMotion } from '../ThemeProvider';
-import { duration, easing, easingCurve, push, reduceMotion } from '../tokens/motion';
+import { pagePush, transitionTo } from './plans';
+import { navigatorSpec, play } from './play';
 
-/** §6.1's duration and curve, in the shape React Navigation's stack wants. */
-const TIMING_SPEC = {
-  animation: 'timing',
-  config: { duration: duration.standard, easing: RNEasing.bezier(...easingCurve) },
-} as const;
-
-/** Behaviour 6 (§6.2). Reduced: crossfade, no translate; the dim still applies. */
+/** Behaviour 6 (§6.2), as `pagePush` plans it. Reduced: crossfade, no translate; the dim still applies. */
 export function usePagePush(pushed: boolean, width: number) {
   const reduced = useReducedMotion();
   const progress = useSharedValue(pushed ? 1 : 0);
+  const plan = pagePush(reduced);
 
   useEffect(() => {
-    progress.value = withTiming(pushed ? 1 : 0, { duration: duration.standard, easing: easing.standard, reduceMotion });
-  }, [pushed, progress]);
+    const { open, close } = pagePush(reduced);
+    play(progress, transitionTo(pushed ? open : close, pushed ? 1 : 0));
+  }, [pushed, reduced, progress]);
+
+  const { translates, dim, parallax } = plan;
 
   const incomingStyle = useAnimatedStyle(() =>
-    reduced
-      ? { opacity: progress.value, transform: [{ translateX: 0 }] }
-      : { opacity: 1, transform: [{ translateX: interpolate(progress.value, [0, 1], [width, 0]) }] },
+    translates
+      ? { opacity: 1, transform: [{ translateX: interpolate(progress.get(), [0, 1], [width, 0]) }] }
+      : { opacity: progress.get(), transform: [{ translateX: 0 }] },
   );
 
   const outgoingStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 1], [1, push.dim]),
-    transform: [{ translateX: reduced ? 0 : interpolate(progress.value, [0, 1], [0, -width * push.parallax]) }],
+    opacity: interpolate(progress.get(), [0, 1], [1, dim]),
+    transform: [{ translateX: translates ? interpolate(progress.get(), [0, 1], [0, -width * parallax]) : 0 }],
   }));
 
   return { incomingStyle, outgoingStyle };
@@ -48,9 +47,10 @@ export function usePagePush(pushed: boolean, width: number) {
  * shared value, and it is handed to a `cardStyleInterpolator` rather than read
  * from a boolean. The two APIs cannot be the same function.
  *
- * What they can be, and are, is the same behaviour: both read `push.parallax`,
- * `push.dim`, `duration.standard` and `easingCurve`, so there is one set of
- * numbers and a change to §6.1 moves both. They live in the same file for that
+ * What they can be, and are, is the same behaviour: both play `pagePush`
+ * (`plans.ts`), which reads `push.parallax`, `push.dim`, `duration.standard`
+ * and `easingCurve`, so there is one set of numbers and a change to §6.1
+ * moves both. They live in the same file for that
  * reason — the failure mode this guards against is the app's own pushes and
  * the navigator's drifting apart, which is invisible in code review and
  * obvious on a handset.
@@ -67,17 +67,18 @@ export function usePagePush(pushed: boolean, width: number) {
  * reduced variant for Behaviour 6, exactly as the hook implements it.
  */
 export function pagePushInterpolator(reduced: boolean): StackCardStyleInterpolator {
+  const { translates, dim: pushDim, parallax } = pagePush(reduced);
   return ({ current, next, layouts }) => {
     // Dimmed only while covered. A card with nothing above it is at full
     // strength whether it is arriving, leaving or sitting still.
     const dim =
       next?.progress.interpolate({
         inputRange: [0, 1],
-        outputRange: [1, push.dim],
+        outputRange: [1, pushDim],
         extrapolate: 'clamp',
       }) ?? 1;
 
-    if (reduced) {
+    if (!translates) {
       return {
         cardStyle: {
           // The incoming card fades up; the one underneath keeps the dim.
@@ -95,7 +96,7 @@ export function pagePushInterpolator(reduced: boolean): StackCardStyleInterpolat
     const covered =
       next?.progress.interpolate({
         inputRange: [0, 1],
-        outputRange: [0, -layouts.screen.width * push.parallax],
+        outputRange: [0, -layouts.screen.width * parallax],
         extrapolate: 'clamp',
       }) ?? 0;
 
@@ -115,6 +116,6 @@ export function pagePushInterpolator(reduced: boolean): StackCardStyleInterpolat
  * a back that is quicker than its push is a different behaviour, not a detail.
  */
 export const pagePushSpec = {
-  open: TIMING_SPEC,
-  close: TIMING_SPEC,
-} as const;
+  open: navigatorSpec(pagePush(false).open),
+  close: navigatorSpec(pagePush(false).close),
+};

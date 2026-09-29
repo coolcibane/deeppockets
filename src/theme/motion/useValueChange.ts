@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
-import { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { useReducedMotion } from '../ThemeProvider';
-import { duration, easing, reduceMotion, spring } from '../tokens/motion';
+import { valueChange } from './plans';
+import { play } from './play';
 
 /**
- * Behaviour 2 (§6.2). One node, never per-digit, anchored left so the R stays put.
- * Opacity 0.5 → 1 in both variants — §6: under reduce-motion "opacity and duration stay"; only the scale drops.
+ * Behaviour 2 (§6.2), as `valueChange` plans it. One node, never per-digit,
+ * anchored left so the R stays put. Opacity 0.5 → 1 in both variants — §6:
+ * under reduce-motion "opacity and duration stay"; only the scale drops.
  */
 export function useValueChangeAnimation(value: number | string) {
   const reduced = useReducedMotion();
@@ -17,22 +19,14 @@ export function useValueChangeAnimation(value: number | string) {
   useEffect(() => {
     if (previous.current === value) return;
     previous.current = value;
-    opacity.value = withSequence(
-      reduceMotion,
-      withTiming(0.5, { duration: 0, reduceMotion }),
-      withTiming(1, { duration: duration.quick, easing: easing.standard, reduceMotion }),
-    );
-    if (reduced) return;
-    scale.value = withSequence(
-      reduceMotion,
-      withTiming(0.94, { duration: 0, reduceMotion }),
-      withSpring(1, { ...spring.value, reduceMotion }),
-    );
+    const plan = valueChange(reduced);
+    play(opacity, plan.opacity);
+    play(scale, plan.scale);
   }, [value, reduced, scale, opacity]);
 
   const style = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ scale: scale.value }],
+    opacity: opacity.get(),
+    transform: [{ scale: scale.get() }],
     transformOrigin: 'left',
   }));
 

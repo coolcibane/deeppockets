@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { cancelAnimation, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { useReducedMotion } from '../ThemeProvider';
-import { component, duration, easing, reduceMotion } from '../tokens/motion';
+import { component } from '../tokens/motion';
 import { size } from '../tokens/size';
+import { toastDrain, toastPresence, toastRise } from './plans';
+import { play } from './play';
 
 export interface ToastMotionOptions {
   /** false for the failure toast: "no drain, no auto-dismiss" (§7.8). */
@@ -12,8 +14,9 @@ export interface ToastMotionOptions {
 }
 
 /**
- * Behaviour 3 (§6.2) plus the §7.8 drain. Reduced: opacity only, no rise.
- * The drain ignores reduced motion — "it is information, not decoration."
+ * Behaviour 3 (§6.2) plus the §7.8 drain, as `toastPresence`, `toastRise`
+ * and `toastDrain` plan them. Reduced: opacity only, no rise. The drain
+ * ignores reduced motion — "it is information, not decoration."
  */
 export function useToastMotion(visible: boolean, { drains = true, onExpire }: ToastMotionOptions = {}) {
   const reduced = useReducedMotion();
@@ -33,7 +36,7 @@ export function useToastMotion(visible: boolean, { drains = true, onExpire }: To
   const run = useCallback(() => {
     startedAt.current = Date.now();
     timer.current = setTimeout(() => expire.current?.(), remainingMs.current);
-    drain.set(withTiming(0, { duration: remainingMs.current, easing: easing.linear, reduceMotion }));
+    play(drain, toastDrain(remainingMs.current));
   }, [drain]);
 
   const halt = useCallback(() => {
@@ -42,13 +45,7 @@ export function useToastMotion(visible: boolean, { drains = true, onExpire }: To
   }, [drain]);
 
   useEffect(() => {
-    presence.set(
-      withTiming(visible ? 1 : 0, {
-        duration: visible ? duration.standard : duration.quick,
-        easing: easing.standard,
-        reduceMotion,
-      }),
-    );
+    play(presence, toastPresence(visible));
   }, [visible, presence]);
 
   useEffect(() => {
@@ -73,9 +70,11 @@ export function useToastMotion(visible: boolean, { drains = true, onExpire }: To
     run();
   }, [run]);
 
+  // Read here, not in the worklet below: the plan is plain JavaScript and the style runs on the UI thread.
+  const rise = size.chrome * toastRise(reduced);
   const style = useAnimatedStyle(() => ({
     opacity: presence.get(),
-    transform: [{ translateY: reduced ? 0 : (1 - presence.get()) * size.chrome }],
+    transform: [{ translateY: (1 - presence.get()) * rise }],
   }));
 
   const drainStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: drain.get() }], transformOrigin: 'left' }));

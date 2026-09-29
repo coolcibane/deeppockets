@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { POCKET_CATALOGUE } from '../../domain/models/pocketCatalogue';
 import { DEFAULT_POCKET_ICON_KEY } from '../../domain/models/pocketTemplate';
 import { dark, light, pocketRamp } from './color';
+import { component, duration, easingCurve, press, push, spring, stagger } from './motionValues';
 import { POCKET_IDENTITY } from './pocketIdentity';
 import { radius } from './radius';
 import { size } from './size';
@@ -18,6 +19,7 @@ const MINUS = '\u2212';
 const doc = readFileSync(resolve(__dirname, '../../../docs/DESIGN_SYSTEM.md'), 'utf8');
 const lightColourSection = doc.slice(doc.indexOf('### 2.1'), doc.indexOf('### 2.6'));
 const darkColourSection = doc.slice(doc.indexOf('### 2.6'), doc.indexOf('## 3.'));
+const motionSection = doc.slice(doc.indexOf('### 6.1'), doc.indexOf('### 6.2'));
 
 function camel(token: string): string {
   return token.replace(/[-.]([a-z])/g, (_, letter: string) => letter.toUpperCase());
@@ -151,6 +153,66 @@ describe('scale tokens trace to the doc', () => {
         weight: Number(weight),
       });
     }
+  });
+});
+
+describe('motion tokens trace to the doc (§6.1)', () => {
+  it('durations', () => {
+    const table = rows(motionSection, /^\| `duration\.([a-z]+)` \| (\d+)ms \|/gm);
+    expect(table.length).toBe(2);
+    for (const [, name, ms] of table) expect(duration[name as keyof typeof duration], name).toBe(Number(ms));
+  });
+
+  it('ease-standard', () => {
+    const [, points] = motionSection.match(/^\| `ease-standard` \| `cubic-bezier\(([^)]+)\)`/m)!;
+    expect(points.split(',').map(Number)).toEqual([...easingCurve]);
+  });
+
+  it('the four springs, which are the whole set', () => {
+    const table = rows(
+      motionSection,
+      /^\| `spring\.([a-z]+)` \| `withSpring\(\{ damping: ([\d.]+), stiffness: ([\d.]+), mass: ([\d.]+) \}\)`/gm,
+    );
+    expect(table.length).toBe(4);
+    // "the four spring tokens above are the whole set … and nothing springs outside them"
+    expect(Object.keys(spring).sort()).toEqual(table.map(([, name]) => name).sort());
+    for (const [, name, damping, stiffness, mass] of table) {
+      expect(spring[name as keyof typeof spring], name).toEqual({
+        damping: Number(damping),
+        stiffness: Number(stiffness),
+        mass: Number(mass),
+      });
+    }
+  });
+
+  it('press.squash', () => {
+    const [, amount, wideAmount, wideAbove, scaleX, scaleY] = motionSection.match(
+      /^\| `press\.squash` \| ([\d.]+) · ([\d.]+) on surfaces wider than (\d+) \| how far a press squashes: `scaleX 1 \+ ([\d.]+)a`, `scaleY 1 − ([\d.]+)a` \|/m,
+    )!;
+    expect(press.squash).toEqual({
+      amount: Number(amount),
+      wideAmount: Number(wideAmount),
+      wideAbove: Number(wideAbove),
+      scaleX: Number(scaleX),
+      scaleY: Number(scaleY),
+    });
+  });
+
+  it('stagger.segment and the push', () => {
+    expect(stagger.segment).toBe(Number(motionSection.match(/^\| `stagger\.segment` \| (\d+)ms \|/m)![1]));
+    expect(push.parallax).toBe(Number(motionSection.match(/^\| `push\.parallax` \| ([\d.]+)× screen width \|/m)![1]));
+    expect(push.dim).toBe(Number(motionSection.match(/^\| `push\.dim` \| opacity ([\d.]+) \|/m)![1]));
+  });
+
+  it('the four component constants', () => {
+    const ms = (label: string) =>
+      Number(motionSection.match(new RegExp(`${label} \`([\\d ]+)ms\``))![1].replace(/ /g, ''));
+    expect(component).toEqual({
+      skeletonPulseMs: ms('skeleton pulse'),
+      undoDwellMs: ms('undo dwell'),
+      stepperHoldDelayMs: ms('stepper hold-delay'),
+      stepperRepeatMs: ms('stepper repeat'),
+    });
   });
 });
 
