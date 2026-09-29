@@ -21,7 +21,7 @@
 
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBudgetReload } from '@/components/onboarding/BudgetGate';
@@ -49,6 +49,7 @@ import {
   Avatar,
   Button,
   InlineAlert,
+  Press,
   ScreenShell,
   SegmentedControl,
   SettingRow,
@@ -253,13 +254,13 @@ function Identity({
     <View style={{ rowGap: theme.spacing.space2 }}>
       <ControlRow>
         <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: theme.spacing.space3 }}>
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel={avatar === null ? 'Add a photo' : 'Change your photo'}
             onPress={() => void pick()}
           >
             <Avatar source={avatar === null ? undefined : { uri: avatar }} accessibilityLabel={displayName} />
-          </Pressable>
+          </Press>
           <View style={{ flex: 1 }}>
             <Text weight={600} numberOfLines={1}>
               {displayName}

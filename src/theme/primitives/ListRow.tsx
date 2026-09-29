@@ -1,5 +1,5 @@
 import { useRef, type ComponentRef, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import type { Pocket } from '../../domain/models/pocket';
@@ -13,6 +13,7 @@ import { Icon, type IconName } from './Icon';
 import { HEALTH_GLYPH, HEALTH_WORD, Meter, type Health } from './Meter';
 import { Money } from './Money';
 import { PocketDisc } from './PocketDisc';
+import { Press } from './Press';
 import { Surface } from './Surface';
 import { Text } from './Text';
 
@@ -59,14 +60,17 @@ export function RowFrame({
         : undefined;
 
   const row = (
-    <Pressable
+    // Swipe and scroll are the gestures around this row: a press either of
+    // them takes arrives as a press that did not land, and goes back without
+    // the wobble (behaviour 8). A row with nothing to open does not wobble.
+    <Press
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       onPress={onPress}
     >
       {({ pressed }) => {
-        // Pressed: surface → sunken, meter track → track-pressed. No scale, no shadow.
+        // Pressed: surface → sunken, meter track → track-pressed, plus the press wobble (behaviour 8). No shadow.
         const down = pressed || forcePressed;
         const border = unfunded
           ? unfundedBorder
@@ -90,7 +94,7 @@ export function RowFrame({
           </Surface>
         );
       }}
-    </Pressable>
+    </Press>
   );
 
   if (!swipeAction) return row;
@@ -112,7 +116,7 @@ function SwipeReveal({ action, forceOpen, children }: { action: SwipeAction; for
       overshootRight={false}
       rightThreshold={theme.size.swipeReveal / 2}
       renderRightActions={() => (
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel={action.label}
           onPress={action.onPress}
@@ -129,7 +133,7 @@ function SwipeReveal({ action, forceOpen, children }: { action: SwipeAction; for
           <Text variant={layout.swipeWord} weight={600} color={theme.color.onCritical}>
             {action.label}
           </Text>
-        </Pressable>
+        </Press>
       )}
     >
       <View
@@ -437,15 +441,14 @@ export function StatementList({ entries, onPressEntry, forcePressedKey }: Statem
           );
         }
         return (
-          <Pressable
+          <Press
             key={entry.key}
             accessibilityRole="button"
             accessibilityLabel={label}
             onPress={() => onPressEntry(entry.key)}
-            style={({ pressed }) => frame(entry, i, pressed)}
           >
-            {content}
-          </Pressable>
+            {({ pressed }) => <View style={frame(entry, i, pressed)}>{content}</View>}
+          </Press>
         );
       })}
     </View>

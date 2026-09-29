@@ -502,7 +502,7 @@ The height is fixed, so the 1px hairline can become a 2px `violet` focus border 
 | State | What changes |
 | --- | --- |
 | default | as above |
-| held | the held button darkens one step (`violet` → `violet-ink`; on the minus, tint → `violet-line`). Nothing scales, nothing grows. **The numeral stays `ink`** — violet on a figure would say the number is pressable |
+| held | the held button darkens one step (`violet` → `violet-ink`; on the minus, tint → `violet-line`) and wobbles like every pressable (behaviour 8, *revised 2026-09-30*); nothing else about it moves. **The numeral stays `ink`** — violet on a figure would say the number is pressable |
 | at zero | minus disabled: `sunken` fill, `ink-dim` glyph. Greyed in place, never removed |
 | disabled | both greyed in place; a `meta` line explains why |
 | no stepper | a fixed row (a debit order) shows its figure and nothing to press |

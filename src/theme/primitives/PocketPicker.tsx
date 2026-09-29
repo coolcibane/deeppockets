@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { layout } from '../derived';
 import { useTheme } from '../ThemeProvider';
@@ -6,6 +6,7 @@ import { pocketRamp } from '../tokens/color';
 import { POCKET_IDENTITY, type PocketIconName } from '../tokens/pocketIdentity';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import { Press } from './Press';
 import { TextField } from './TextField';
 
 // §7.14: swatches at 56, two rows of five; icons in 6 × 5 cells of 48.
@@ -87,7 +88,7 @@ export function PocketPicker({
           const { fill, glyph } = theme.pocketColors(i);
           const selected = hue === i;
           return (
-            <Pressable
+            <Press
               key={token}
               accessibilityRole="button"
               accessibilityLabel={token}
@@ -103,7 +104,7 @@ export function PocketPicker({
               }}
             >
               {selected ? <Icon name="check" size={layout.pickerCheckGlyph} color={isDark ? fill : glyph} /> : null}
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -112,7 +113,7 @@ export function PocketPicker({
         {POCKET_IDENTITY.map((glyphName) => {
           const selected = hueColors !== undefined && icon === glyphName;
           return (
-            <Pressable
+            <Press
               key={glyphName}
               accessibilityRole="button"
               accessibilityLabel={glyphName}
@@ -133,7 +134,7 @@ export function PocketPicker({
                 size={layout.pickerIconGlyph}
                 color={selected ? hueColors.glyph : hueColors === undefined ? color.inkDim : color.idleGlyph}
               />
-            </Pressable>
+            </Press>
           );
         })}
       </View>

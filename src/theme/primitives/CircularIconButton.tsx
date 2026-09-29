@@ -1,8 +1,9 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
 import { MIN_HIT_TARGET } from '../tokens/size';
 import { Icon, type IconName } from './Icon';
+import { Press } from './Press';
 
 export interface CircularIconButtonProps {
   icon: IconName;
@@ -29,7 +30,7 @@ export function CircularIconButton({
   const px = size === 'lg' ? theme.size.controlLg : theme.size.controlSm;
 
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
@@ -60,6 +61,6 @@ export function CircularIconButton({
           </View>
         );
       }}
-    </Pressable>
+    </Press>
   );
 }

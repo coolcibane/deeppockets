@@ -8,11 +8,9 @@
  */
 
 import { router } from 'expo-router';
-import { Pressable } from 'react-native';
-
 import { useSync } from '@/sync/SyncProvider';
 import { pillFor } from '@/sync/syncWords';
-import { MIN_HIT_TARGET, SyncPill, useTheme } from '@/theme';
+import { MIN_HIT_TARGET, Press, SyncPill, useTheme } from '@/theme';
 
 export function HeaderSyncPill() {
   const theme = useTheme();
@@ -20,13 +18,13 @@ export function HeaderSyncPill() {
   const { state, label } = pillFor(sync);
 
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={`${label}. Sync details`}
       hitSlop={(MIN_HIT_TARGET - theme.size.controlSm) / 2}
       onPress={() => router.push('/settings')}
     >
       <SyncPill state={state} label={label} />
-    </Pressable>
+    </Press>
   );
 }

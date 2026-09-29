@@ -7,6 +7,7 @@ import { MIN_HIT_TARGET } from '../tokens/size';
 import { CentsInput, type CentsInputHandle } from './CentsInput';
 import { Icon } from './Icon';
 import { Money } from './Money';
+import { Press } from './Press';
 import { Text } from './Text';
 
 /** §7.6 `step-money`: R50 per press on money; a count steps by 1. */
@@ -121,7 +122,7 @@ export function Stepper({
     const plus = direction === 1;
     const off = disabled || (!plus && value <= 0);
     return (
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityLabel={plus ? 'Increase' : 'Decrease'}
         accessibilityState={{ disabled: off }}
@@ -131,7 +132,7 @@ export function Stepper({
         onPressOut={stop}
       >
         {({ pressed }) => {
-          // Held darkens one step; nothing scales, and the numeral stays ink.
+          // Held darkens one step and wobbles like every pressable (behaviour 8); the numeral stays ink.
           const held = !off && (pressed || forceHeld === (plus ? 'plus' : 'minus'));
           const ground = off
             ? color.recessed
@@ -158,7 +159,7 @@ export function Stepper({
             </View>
           );
         }}
-      </Pressable>
+      </Press>
     );
   };
 

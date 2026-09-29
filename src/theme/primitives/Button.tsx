@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { Pressable } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -9,6 +8,7 @@ import { useErrorShake } from '../motion/useErrorShake';
 import { useTheme } from '../ThemeProvider';
 import { MIN_HIT_TARGET, strokeWidthForGlyphSize } from '../tokens/size';
 import { GLYPH_PX } from './Icon';
+import { Press } from './Press';
 import { Surface } from './Surface';
 import { Text } from './Text';
 
@@ -75,11 +75,14 @@ export function Button({
 
   return (
     <Animated.View style={shakeStyle}>
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? (loading ? loadingLabel : label)}
         accessibilityState={{ disabled, busy: loading }}
         hitSlop={{ top: slop, bottom: slop }}
+        // Disabled and loading have no pressed state (§7.3), so no wobble: a
+        // disabled press shakes instead (behaviour 1).
+        wobble={!disabled && !loading}
         onPress={() => {
           if (disabled) trigger();
           else if (!loading) onPress?.();
@@ -113,7 +116,7 @@ export function Button({
             </Surface>
           );
         }}
-      </Pressable>
+      </Press>
     </Animated.View>
   );
 }

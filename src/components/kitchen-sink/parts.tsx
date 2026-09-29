@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Text as RNText, StyleSheet, View } from 'react-native';
 
-import { MIN_HIT_TARGET, Surface, Text, useTheme } from '@/theme';
+import { MIN_HIT_TARGET, Surface, Text, ThemeProvider, useTheme } from '@/theme';
 
 function describeError(error: unknown): string {
   if (error instanceof Error) return `${error.name}: ${error.message || '(empty message)'}\n${error.stack ?? ''}`;
@@ -148,5 +148,19 @@ export function SlotSwap({ base, toast }: { base: ReactNode; toast: ReactNode })
       {base}
       <View style={[StyleSheet.absoluteFill, { pointerEvents: 'box-none' }]}>{toast}</View>
     </View>
+  );
+}
+
+/**
+ * Forces the reduced variants for what it wraps, whatever the page's Motion
+ * switch says, so a behaviour's two variants can sit side by side. Keeps the
+ * page's scheme: a nested provider would otherwise follow the phone's.
+ */
+export function ForcedReduced({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <ThemeProvider scheme={theme.scheme} reducedMotion>
+      {children}
+    </ThemeProvider>
   );
 }

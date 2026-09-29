@@ -1,7 +1,8 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { layout } from '../derived';
 import { useTheme } from '../ThemeProvider';
+import { Press } from './Press';
 import { Text } from './Text';
 
 const COLUMNS = 7;
@@ -60,7 +61,7 @@ export function DayPicker({ value, onChange }: DayPickerProps) {
           {DAYS.map((day) => {
             const selected = day === value;
             return (
-              <Pressable
+              <Press
                 key={day}
                 accessibilityRole="button"
                 accessibilityLabel={`Day ${day}`}
@@ -78,7 +79,7 @@ export function DayPicker({ value, onChange }: DayPickerProps) {
                 <Text variant="meta" weight={500} numeric color={selected ? color.onViolet : color.idleGlyph}>
                   {day}
                 </Text>
-              </Pressable>
+              </Press>
             );
           })}
         </View>

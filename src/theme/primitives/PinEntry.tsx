@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { useErrorShake } from '../motion/useErrorShake';
 import { useTheme } from '../ThemeProvider';
 import { Icon } from './Icon';
+import { Press } from './Press';
 import { Text } from './Text';
 
 /** §7.17 — "The primary stays disabled until four digits are in." */
@@ -86,28 +87,33 @@ export function PinKeypad({ onDigit, onDelete, forcePressedKey }: PinKeypadProps
             if (key === null) return <View key="blank" style={{ flex: 1 }} />;
             const isDelete = key === 'delete';
             return (
-              <Pressable
+              <Press
                 key={key}
                 accessibilityRole="button"
                 accessibilityLabel={isDelete ? 'Delete' : key}
                 onPress={() => (isDelete ? onDelete?.() : onDigit?.(key))}
-                style={({ pressed }) => ({
-                  flex: 1,
-                  height: theme.size.chrome,
-                  borderRadius: theme.radius.chip,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: pressed || forcePressedKey === key ? theme.color.recessed : undefined,
-                })}
+                style={{ flex: 1, height: theme.size.chrome }}
               >
-                {isDelete ? (
-                  <Icon name="delete" size="lg" color={theme.color.ink} />
-                ) : (
-                  <Text variant="heading" numeric>
-                    {key}
-                  </Text>
+                {({ pressed }) => (
+                  <View
+                    style={{
+                      flex: 1,
+                      borderRadius: theme.radius.chip,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: pressed || forcePressedKey === key ? theme.color.recessed : undefined,
+                    }}
+                  >
+                    {isDelete ? (
+                      <Icon name="delete" size="lg" color={theme.color.ink} />
+                    ) : (
+                      <Text variant="heading" numeric>
+                        {key}
+                      </Text>
+                    )}
+                  </View>
                 )}
-              </Pressable>
+              </Press>
             );
           })}
         </View>

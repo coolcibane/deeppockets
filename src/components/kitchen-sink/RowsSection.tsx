@@ -28,7 +28,7 @@ export function RowsSection() {
         <PocketRow {...GROCERIES} />
       </Demo>
 
-      <Demo state="Pressed" note="Surface → sunken, meter track → track-pressed. No scale, no shadow.">
+      <Demo state="Pressed" note="Surface → sunken, meter track → track-pressed. No shadow. Pressed for real, it also wobbles (behaviour 8) — see 6 Motion.">
         <PocketRow {...GROCERIES} forcePressed />
       </Demo>
 

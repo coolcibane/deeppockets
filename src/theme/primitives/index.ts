@@ -20,6 +20,7 @@ export * from './OnboardingProgress';
 export * from './PinEntry';
 export * from './PocketDisc';
 export * from './PocketPicker';
+export * from './Press';
 export * from './ScreenShell';
 export * from './SegmentedControl';
 export * from './Skeleton';

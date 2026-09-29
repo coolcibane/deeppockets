@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { layout } from '../derived';
 import { useReducedMotion, useTheme } from '../ThemeProvider';
 import { MIN_HIT_TARGET } from '../tokens/size';
+import { Press } from './Press';
 import { Text } from './Text';
 
 export interface SwitchProps {
@@ -46,7 +47,7 @@ export function Switch({ value, onValueChange, label, subLine, disabled = false 
     !value && !disabled && color.border ? { borderWidth: theme.elevation.hairlineWidth, borderColor: color.border } : null;
 
   return (
-    <Pressable
+    <Press
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}
@@ -82,6 +83,6 @@ export function Switch({ value, onValueChange, label, subLine, disabled = false 
           ]}
         />
       </Animated.View>
-    </Pressable>
+    </Press>
   );
 }

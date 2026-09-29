@@ -1,8 +1,34 @@
 import { useState } from 'react';
+import { ScrollView, View } from 'react-native';
 
-import { AnimatedMoney, Button, Text, formatMoney, useReducedMotion, useTheme } from '@/theme';
+import {
+  AnimatedMoney,
+  Button,
+  FilterChip,
+  Text,
+  TransactionRow,
+  formatMoney,
+  pocketIdentity,
+  useReducedMotion,
+  useTheme,
+} from '@/theme';
 
-import { Demo, Section } from './parts';
+import { DEMO_FRAME_HEIGHT, Demo, ForcedReduced, Frame, Section, Wrap } from './parts';
+
+// Scaffolding: enough rows to scroll inside a half-height frame.
+const SCROLL_ROWS = [
+  { merchant: 'Checkers Hatfield', detail: '13:42 · Groceries', amountCents: 18460, hue: 0 },
+  { merchant: 'Gautrain', detail: '07:15 · Transport', amountCents: 4600, hue: 3 },
+  { merchant: 'Vodacom bundle', detail: '21:03 · Data', amountCents: 9900, hue: 5 },
+  { merchant: 'Van Schaik', detail: '11:20 · Textbooks', amountCents: 42500, hue: 9 },
+  { merchant: 'Kauai', detail: '12:55 · Takeaways', amountCents: 7450, hue: 1 },
+  { merchant: 'Taxi rank', detail: '17:40 · Transport', amountCents: 1600, hue: 3 },
+  { merchant: 'PnP Hatfield', detail: '18:12 · Groceries', amountCents: 9235, hue: 0 },
+  { merchant: 'Print shop', detail: '09:05 · Printing', amountCents: 1200, hue: 10 },
+];
+
+/** Tapping the demo does nothing; the press is the point. */
+const nothing = () => {};
 
 export function MotionSection() {
   const theme = useTheme();
@@ -29,10 +55,106 @@ export function MotionSection() {
         />
       </Demo>
 
+      <Demo
+        state="Press — behaviour 8 · every control on this page"
+        note="Held: squashes wide and flat on duration.quick — scaleX 1.03, scaleY 0.94, half that on anything wider than 240. Let go: stretches tall and settles on spring.press, each axis on its own spring. The pressed colour still applies."
+      >
+        <Wrap>
+          <Button label="Primary" onPress={nothing} />
+          <Button tier="secondary" label="Secondary" onPress={nothing} />
+          <FilterChip label="A chip" onPress={nothing} />
+        </Wrap>
+        <Button size="lg" label="Wider than 240: half the squash" onPress={nothing} />
+        <Button label="Disabled: shakes, never squashes" disabled onPress={nothing} />
+      </Demo>
+
+      <Demo
+        state="Press on a scrolling list"
+        note="Start a scroll on a row: the scroll takes the press, and the row goes back on duration.quick with no wobble. Swipe a row left for Void: the swipe takes it the same way. Tap a row: squash, then settle."
+      >
+        <Frame height={DEMO_FRAME_HEIGHT / 2}>
+          <ScrollView
+            nestedScrollEnabled
+            contentContainerStyle={{ padding: theme.spacing.space4, rowGap: theme.spacing.space2 }}
+          >
+            {SCROLL_ROWS.map((row) => (
+              <TransactionRow
+                key={row.merchant}
+                merchant={row.merchant}
+                detail={row.detail}
+                amountCents={row.amountCents}
+                {...pocketIdentity(row.hue)}
+                onPress={nothing}
+                swipeAction={{ label: 'Void', icon: 'x', onPress: nothing }}
+              />
+            ))}
+          </ScrollView>
+        </Frame>
+      </Demo>
+
+      <Demo state="Press · reduced (forced)" note="No scale: the pressed colour alone.">
+        <ForcedReduced>
+          <View style={{ rowGap: theme.spacing.space2 }}>
+            <Wrap>
+              <Button label="Primary" onPress={nothing} />
+              <Button tier="secondary" label="Secondary" onPress={nothing} />
+              <FilterChip label="A chip" onPress={nothing} />
+            </Wrap>
+            <TransactionRow
+              merchant="Checkers Hatfield"
+              detail="13:42 · Groceries"
+              amountCents={18460}
+              {...pocketIdentity(0)}
+              onPress={nothing}
+            />
+          </View>
+        </ForcedReduced>
+      </Demo>
+
+      <Demo
+        state="Haptic — does expo-haptics load in Expo Go?"
+        note="Behaviour 8's one light haptic on release is not on the pressables yet: it goes on once this says it loads on the handset. Only this probe touches the module."
+      >
+        <HapticsProbe />
+      </Demo>
+
       <Text variant="meta" color={theme.color.inkMute}>
         Also live above: error shake (7.3, 7.5, 7.17), toast (7.8), skeleton reveal (7.2), tab change (7.13), page push and
-        header collapse (7.1).
+        header collapse (7.1), and the press on every control.
       </Text>
     </Section>
+  );
+}
+
+/**
+ * Loads `expo-haptics` on demand and says what happened, rather than letting
+ * the page fail with it. `impactAsync` rejects when Expo Go does not carry
+ * the native module, so a rejection is the "did not load" answer.
+ */
+function HapticsProbe() {
+  const theme = useTheme();
+  const [result, setResult] = useState<string | null>(null);
+
+  const probe = () => {
+    setResult('Checking…');
+    import('expo-haptics')
+      .then(async (Haptics) => {
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        setResult('Loaded. One light haptic just went out — if you felt it, it can go on every pressable.');
+      })
+      .catch((error: unknown) => {
+        setResult(`Did not load: ${error instanceof Error ? error.message : String(error)}`);
+      });
+  };
+
+  return (
+    <View style={{ rowGap: theme.spacing.space2 }}>
+      <Button tier="secondary" label="Check expo-haptics" onPress={probe} />
+      {result === null ? null : (
+        <Text variant="meta" color={theme.color.inkMute} selectable>
+          {result}
+        </Text>
+      )}
+    </View>
   );
 }

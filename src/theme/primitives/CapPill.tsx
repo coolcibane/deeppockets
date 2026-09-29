@@ -1,9 +1,8 @@
-import { Pressable } from 'react-native';
-
 import { layout } from '../derived';
 import { useTheme } from '../ThemeProvider';
 import { formatMoneyParts } from '../tokens/typography';
 import { MIN_HIT_TARGET } from '../tokens/size';
+import { Press } from './Press';
 import { Text } from './Text';
 
 export interface CapPillProps {
@@ -22,7 +21,7 @@ export function CapPill({ capCents, onPress }: CapPillProps) {
   const { prefix, rand } = formatMoneyParts(capCents ?? 0);
 
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={set ? `Cap ${rand} rand` : 'Set cap'}
       onPress={onPress}
@@ -38,6 +37,6 @@ export function CapPill({ capCents, onPress }: CapPillProps) {
       <Text variant="meta" weight={600} color={set ? color.ink : color.onVioletTint} numeric={set}>
         {set ? `Cap ${prefix}${rand}` : 'Set cap'}
       </Text>
-    </Pressable>
+    </Press>
   );
 }

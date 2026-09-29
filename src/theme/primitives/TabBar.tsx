@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { layout } from '../derived';
@@ -6,6 +6,7 @@ import { useTabCrossfade } from '../motion/useTabCrossfade';
 import { useTheme } from '../ThemeProvider';
 import { Icon } from './Icon';
 import { NavGlyph, type NavGlyphName } from './NavGlyph';
+import { Press } from './Press';
 import { EdgeLight } from './Surface';
 import { Text } from './Text';
 
@@ -59,21 +60,22 @@ export function TabBar({ active, onChange, onLogSpend, forcePressed }: TabBarPro
       {slot(TABS[0])}
       {slot(TABS[1])}
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Log spend"
-          onPress={onLogSpend}
-          style={({ pressed }) => ({
-            width: layout.tabCentreDisc,
-            height: layout.tabCentreDisc,
-            borderRadius: theme.radius.pill,
-            backgroundColor: pressed ? color.violetPressed : color.violet,
-            alignItems: 'center',
-            justifyContent: 'center',
-          })}
-        >
-          {({ pressed }) => <Icon name="plus" size="lg" color={pressed ? color.onVioletPressed : color.onViolet} />}
-        </Pressable>
+        <Press accessibilityRole="button" accessibilityLabel="Log spend" onPress={onLogSpend}>
+          {({ pressed }) => (
+            <View
+              style={{
+                width: layout.tabCentreDisc,
+                height: layout.tabCentreDisc,
+                borderRadius: theme.radius.pill,
+                backgroundColor: pressed ? color.violetPressed : color.violet,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Icon name="plus" size="lg" color={pressed ? color.onVioletPressed : color.onViolet} />
+            </View>
+          )}
+        </Press>
       </View>
       {slot(TABS[2])}
       {slot(TABS[3])}
@@ -134,7 +136,7 @@ function TabSlot({ label, icon, active, forcePressed, onPress }: TabSlotProps) {
   );
 
   return (
-    <Pressable
+    <Press
       accessibilityRole="tab"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
@@ -155,6 +157,6 @@ function TabSlot({ label, icon, active, forcePressed, onPress }: TabSlotProps) {
           </View>
         );
       }}
-    </Pressable>
+    </Press>
   );
 }

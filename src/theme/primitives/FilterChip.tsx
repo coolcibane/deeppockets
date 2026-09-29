@@ -1,8 +1,7 @@
-import { Pressable } from 'react-native';
-
 import { layout } from '../derived';
 import { useTheme } from '../ThemeProvider';
 import { MIN_HIT_TARGET } from '../tokens/size';
+import { Press } from './Press';
 import { Surface } from './Surface';
 import { Text } from './Text';
 
@@ -21,7 +20,7 @@ export function FilterChip({ label, selected = false, disabled = false, onPress 
   const on = selected && !disabled;
 
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
@@ -38,6 +37,6 @@ export function FilterChip({ label, selected = false, disabled = false, onPress 
           {label}
         </Text>
       </Surface>
-    </Pressable>
+    </Press>
   );
 }

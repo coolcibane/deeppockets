@@ -18,6 +18,7 @@ import {
   pagePush,
   pressIn,
   pressOut,
+  pressRelease,
   skeletonContentScale,
   skeletonHandoff,
   skeletonPulse,
@@ -256,6 +257,87 @@ describe('8 · press', () => {
     expect(pressIn(true, 104)).toEqual({ scaleX: [], scaleY: [] });
     expect(pressOut(true, true)).toEqual({ scaleX: [], scaleY: [], haptic: true });
     expect(pressOut(true, false)).toEqual({ scaleX: [], scaleY: [], haptic: false });
+  });
+});
+
+describe('8 · press — which way a release goes', () => {
+  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  function tracked() {
+    const settled: boolean[] = [];
+    const tracker = pressRelease();
+    const settle = (landed: boolean) => settled.push(landed);
+    return {
+      settled,
+      release: { in: tracker.in, landed: tracker.landed, out: () => tracker.out(settle) },
+    };
+  }
+
+  it('a held press let go: onPressOut, then onPress in the same turn — it landed', async () => {
+    const { settled, release } = tracked();
+    release.in(true);
+    release.out();
+    release.landed();
+    await flush();
+    expect(settled).toEqual([true]);
+  });
+
+  it('a tap quicker than 130ms: onPress first, onPressOut later — it landed', async () => {
+    const { settled, release } = tracked();
+    release.in(true);
+    release.landed();
+    release.out();
+    await flush();
+    expect(settled).toEqual([true]);
+  });
+
+  it('a press a scroll or a swipe took: onPressOut and no onPress — it did not land', async () => {
+    const { settled, release } = tracked();
+    release.in(true);
+    release.out();
+    await flush();
+    expect(settled).toEqual([false]);
+  });
+
+  it('a landed press does not make the next one land', async () => {
+    const { settled, release } = tracked();
+    release.in(true);
+    release.landed();
+    release.out();
+    await flush();
+    release.in(true);
+    release.out();
+    await flush();
+    expect(settled).toEqual([true, false]);
+  });
+
+  it('a press that begins before the last one settled takes over, and only it settles', async () => {
+    const { settled, release } = tracked();
+    release.in(true);
+    release.landed();
+    release.out();
+    release.in(true);
+    release.out();
+    await flush();
+    expect(settled).toEqual([false]);
+  });
+
+  it('a press that did not squash — reduced, or a disabled control — has nothing to settle', async () => {
+    const { settled, release } = tracked();
+    release.in(false);
+    release.out();
+    release.landed();
+    await flush();
+    expect(settled).toEqual([]);
+  });
+
+  it('settles once, however many times onPressOut arrives', async () => {
+    const { settled, release } = tracked();
+    release.in(true);
+    release.out();
+    release.out();
+    await flush();
+    expect(settled).toEqual([false]);
   });
 });
 

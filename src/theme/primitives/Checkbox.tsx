@@ -1,9 +1,10 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { layout } from '../derived';
 import { useTheme } from '../ThemeProvider';
 import { MIN_HIT_TARGET } from '../tokens/size';
 import { Icon } from './Icon';
+import { Press } from './Press';
 
 export interface CheckboxProps {
   checked: boolean;
@@ -23,7 +24,7 @@ export function Checkbox({ checked, onChange, disabled = false, accessibilityLab
   const filled = checked && !disabled;
 
   return (
-    <Pressable
+    <Press
       accessibilityRole="checkbox"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked, disabled }}
@@ -47,6 +48,6 @@ export function Checkbox({ checked, onChange, disabled = false, accessibilityLab
           <Icon name="check" size={layout.checkboxGlyph} color={disabled ? color.inkDim : color.onViolet} />
         ) : null}
       </View>
-    </Pressable>
+    </Press>
   );
 }

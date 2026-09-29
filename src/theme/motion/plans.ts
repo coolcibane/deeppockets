@@ -290,6 +290,52 @@ export function pressOut(reduced: boolean, landed: boolean): { scaleX: Track; sc
   return { scaleX: [back], scaleY: [back], haptic: landed };
 }
 
+/**
+ * Which way one pressable's release goes: `settle(true)` for a press that
+ * landed, `settle(false)` for one a scroll or a swipe took. One per
+ * pressable, kept for its lifetime; `settle` comes with each release, so it
+ * always carries the motion setting of the moment.
+ *
+ * React Native's Pressability calls `onPressOut` and then `onPress` in the
+ * same turn when a held press is let go, but holds `onPressOut` back until
+ * 130ms after press-in when the tap was quicker than that — so `onPress` can
+ * come before `onPressOut` or after it. One microtask after `onPressOut`, it
+ * has either happened or never will, and that is when the release is decided.
+ *
+ * The release follows whether this press squashed, not whether the control
+ * is enabled now: a press can turn its own control off before it is let go (a
+ * button whose tap sets it loading), and must not stay squashed.
+ */
+export function pressRelease() {
+  let landed = false;
+  let squashed = false;
+  // A press that begins before the last one settled takes the scale over, and
+  // the last one's release is moot. React Native does this itself for a quick
+  // second tap — a new touch cancels the held-back `onPressOut`.
+  let press = 0;
+  return {
+    /** `onPressIn`. `squashes`: whether this press squashed at all. */
+    in(squashes: boolean) {
+      press += 1;
+      landed = false;
+      squashed = squashes;
+    },
+    /** `onPressOut`: let go, or taken by a scroll or a swipe. */
+    out(settle: (landed: boolean) => void) {
+      if (!squashed) return;
+      squashed = false;
+      const mine = press;
+      queueMicrotask(() => {
+        if (mine === press) settle(landed);
+      });
+    },
+    /** `onPress`: the press landed. */
+    landed() {
+      landed = true;
+    },
+  };
+}
+
 // ─── Header collapse ────────────────────────────────────────────────────────
 
 /** "The compact balance cuts in at the 54% threshold instead of fading." */

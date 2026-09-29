@@ -20,7 +20,7 @@ export function StepperSection() {
         <Stepper kind="money" value={money} onChange={setMoney} />
       </Demo>
 
-      <Demo state="Held · plus / minus" note="The held button darkens one step. Nothing scales; the numeral stays ink.">
+      <Demo state="Held · plus / minus" note="The held button darkens one step and, held for real, wobbles like every pressable (behaviour 8). The numeral stays ink.">
         <Stepper kind="money" value={50000} forceHeld="plus" />
         <Stepper kind="money" value={50000} forceHeld="minus" />
       </Demo>

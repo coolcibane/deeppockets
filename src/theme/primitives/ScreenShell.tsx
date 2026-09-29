@@ -1,5 +1,5 @@
 import { useRef, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 
 import { layout } from '../derived';
@@ -10,6 +10,7 @@ import { formatMoney } from '../tokens/typography';
 import { Icon } from './Icon';
 import { Meter, type Health } from './Meter';
 import { AnimatedMoney, Money } from './Money';
+import { Press } from './Press';
 import { Text } from './Text';
 
 type AnimatedViewStyle = ComponentProps<typeof Animated.View>['style'];
@@ -103,7 +104,7 @@ export function ScreenHeader({ title, onBack, accessory, compactAmountCents, com
       }}
     >
       {onBack ? (
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel="Back"
           onPress={onBack}
@@ -111,7 +112,7 @@ export function ScreenHeader({ title, onBack, accessory, compactAmountCents, com
           style={{ width: box, height: box, marginLeft: BACK_OPTICAL_INSET, alignItems: 'center', justifyContent: 'center' }}
         >
           <Icon name="arrow-left" size="lg" color={theme.color.ink} />
-        </Pressable>
+        </Press>
       ) : null}
       <Text variant="screenHeader" numberOfLines={1} style={{ flex: 1 }}>
         {title}

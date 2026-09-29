@@ -80,7 +80,7 @@ function PinDemo() {
         ))}
       </Demo>
 
-      <Demo state="Keypad · one key pressed" note="Bare chrome 56 keys on paper, no borders; pressed is sunken at radius-chip. 248 tall.">
+      <Demo state="Keypad · one key pressed" note="Bare chrome 56 keys on paper, no borders; pressed is sunken at radius-chip, and a real press wobbles (behaviour 8). 248 tall.">
         <PinKeypad forcePressedKey="5" />
       </Demo>
 

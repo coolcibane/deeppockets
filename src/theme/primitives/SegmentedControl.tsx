@@ -1,7 +1,8 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
 import { MIN_HIT_TARGET } from '../tokens/size';
+import { Press } from './Press';
 import { Surface } from './Surface';
 import { Text } from './Text';
 
@@ -34,7 +35,7 @@ export function SegmentedControl<T extends string>({ segments, value, onChange }
       {segments.map((segment) => {
         const selected = segment.value === value;
         return (
-          <Pressable
+          <Press
             key={segment.value}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
@@ -55,7 +56,7 @@ export function SegmentedControl<T extends string>({ segments, value, onChange }
                 </Text>
               </View>
             )}
-          </Pressable>
+          </Press>
         );
       })}
     </View>

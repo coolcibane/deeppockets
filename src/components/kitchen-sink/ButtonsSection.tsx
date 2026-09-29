@@ -12,7 +12,7 @@ export function ButtonsSection() {
     <Section title="7.3 Button">
       <Demo
         state="Primary · default / pressed / disabled / loading"
-        note="Disabled stays in place — press it to see it shake. Loading swaps the label to the present tense."
+        note="Pressed goes to violet-ink and wobbles (behaviour 8). Disabled stays in place — press it to see it shake, not squash. Loading swaps the label to the present tense."
       >
         <Button label="Move money" />
         <Button label="Move money" forcePressed />
