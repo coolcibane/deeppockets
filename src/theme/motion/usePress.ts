@@ -3,6 +3,7 @@ import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { useReducedMotion } from '../ThemeProvider';
+import { releaseHaptic } from './haptic';
 import { pressIn, pressOut, pressRelease } from './plans';
 import { play } from './play';
 
@@ -29,9 +30,10 @@ export interface PressHandlers {
  * # The haptic
  *
  * `pressOut` plans one light haptic for a press that lands, under reduced
- * motion too. It is called from `onPress` once `expo-haptics` is confirmed to
- * load in Expo Go on the handset (the kitchen sink's probe); until then this
- * hook does not import it, so no pressable depends on it.
+ * motion too. It goes from `onPress`, which is the release itself: a quick
+ * tap's `onPressOut` waits out React Native's minimum press duration, and the
+ * haptic should not. A pressable that does not wobble — a disabled button,
+ * which shakes instead — does not buzz either.
  *
  * # What it costs per press
  *
@@ -84,6 +86,7 @@ export function usePress(handlers: PressHandlers, { enabled = true }: { enabled?
     },
     onPress: (event: GestureResponderEvent) => {
       release.landed();
+      if (enabled && pressOut(reduced, true).haptic) releaseHaptic();
       handlers.onPress?.(event);
     },
   };

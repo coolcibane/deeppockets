@@ -9,6 +9,7 @@ import {
   TransactionRow,
   formatMoney,
   pocketIdentity,
+  releaseHapticAsync,
   useReducedMotion,
   useTheme,
 } from '@/theme';
@@ -112,8 +113,8 @@ export function MotionSection() {
       </Demo>
 
       <Demo
-        state="Haptic — does expo-haptics load in Expo Go?"
-        note="Behaviour 8's one light haptic on release is not on the pressables yet: it goes on once this says it loads on the handset. Only this probe touches the module."
+        state="Haptic — the one every pressable sends"
+        note="Behaviour 8's one light haptic on a release that lands: Virtual_Key_Release on Android, impactAsync(Light) on iOS. On a pressable a failure is silent; this probe calls it bare and says what happened."
       >
         <HapticsProbe />
       </Demo>
@@ -127,9 +128,9 @@ export function MotionSection() {
 }
 
 /**
- * Loads `expo-haptics` on demand and says what happened, rather than letting
- * the page fail with it. `impactAsync` rejects when Expo Go does not carry
- * the native module, so a rejection is the "did not load" answer.
+ * Sends the pressables' haptic with nothing swallowing a failure, and says
+ * what happened: a rejection means the handset's Expo Go does not carry the
+ * native module. The call runs inside the chain, so a throw lands there too.
  */
 function HapticsProbe() {
   const theme = useTheme();
@@ -137,10 +138,10 @@ function HapticsProbe() {
 
   const probe = () => {
     setResult('Checking…');
-    import('expo-haptics')
-      .then(async (Haptics) => {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        setResult('Loaded. One light haptic just went out — if you felt it, it can go on every pressable.');
+    Promise.resolve()
+      .then(releaseHapticAsync)
+      .then(() => {
+        setResult('Sent. Nothing felt on Android? The haptic follows the handset\'s touch-vibration setting.');
       })
       .catch((error: unknown) => {
         setResult(`Did not load: ${error instanceof Error ? error.message : String(error)}`);

@@ -2,6 +2,7 @@ export { useErrorShake } from './useErrorShake';
 export { useValueChangeAnimation } from './useValueChange';
 export { useSkeletonReveal } from './useSkeletonReveal';
 export { usePress } from './usePress';
+export { releaseHapticAsync } from './haptic';
 export { usePagePush, pagePushInterpolator, pagePushSpec, pocketPushSpec } from './usePagePush';
 export { useHeaderCollapse } from './useHeaderCollapse';
 export { useToastMotion } from './useToastMotion';
