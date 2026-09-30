@@ -96,7 +96,7 @@ export function BottomSheetHost({ open, onDismiss, title, subLine, content, acti
         scheduleOnRN(dismiss);
         return;
       }
-      // "below it springs back on ease-standard" — timed, because nothing but a money figure springs.
+      // "below it springs back on ease-standard" — timed: §7.7 names the curve, and none of §6.1's four springs has this job.
       drag.set(withTiming(0, { duration: duration.standard, easing: easing.standard, reduceMotion }));
     });
 

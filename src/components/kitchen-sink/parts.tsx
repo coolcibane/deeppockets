@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { Text as RNText, StyleSheet, View } from 'react-native';
+import { Text as RNText, View } from 'react-native';
 
 import {
   IslandFootprint,
@@ -147,16 +147,6 @@ export function ControlRow({ children }: { children: ReactNode }) {
     >
       {children}
     </Surface>
-  );
-}
-
-/** Lays a toast over the chrome whose footprint it takes, so the chrome returns underneath when it goes. */
-export function SlotSwap({ base, toast }: { base: ReactNode; toast: ReactNode }) {
-  return (
-    <View>
-      {base}
-      <View style={[StyleSheet.absoluteFill, { pointerEvents: 'box-none' }]}>{toast}</View>
-    </View>
   );
 }
 

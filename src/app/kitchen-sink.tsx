@@ -17,6 +17,7 @@ import { FoundationsSection } from '@/components/kitchen-sink/FoundationsSection
 import { MotionSection } from '@/components/kitchen-sink/MotionSection';
 import { NothingSection } from '@/components/kitchen-sink/NothingSection';
 import { PocketSection } from '@/components/kitchen-sink/PocketSection';
+import { PreviewSection } from '@/components/kitchen-sink/PreviewSection';
 import { RowsSection } from '@/components/kitchen-sink/RowsSection';
 import { SheetToastSection } from '@/components/kitchen-sink/SheetToastSection';
 import { ShellSection } from '@/components/kitchen-sink/ShellSection';
@@ -46,6 +47,7 @@ const SECTIONS = [
   ['Stepper', StepperSection],
   ['Sheet, toast, tab bar', SheetToastSection],
   ['Nothing-states', NothingSection],
+  ['Spend preview', PreviewSection],
   ['Pocket', PocketSection],
   ['Controls', ControlsSection],
   ['Not in the doc', DerivedSection],

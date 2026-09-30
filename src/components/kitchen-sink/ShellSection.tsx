@@ -15,11 +15,27 @@ import {
   formatMoney,
   usePagePush,
   useTheme,
+  type HeroProps,
   type TabKey,
 } from '@/theme';
 
 import { GROCERIES, HOME_POCKETS, SAMPLE_DAYS, SAVINGS } from './data';
-import { DEMO_FRAME_HEIGHT, Demo, Frame, Section } from './parts';
+import { DEMO_FRAME_HEIGHT, Demo, ForcedReduced, Frame, Section } from './parts';
+
+/** Home's hero with both views (§7.1). R2 184,60 of R3 000,00, nine days to payday. */
+const TWO_VIEW_HERO = {
+  overLabel: 'Remaining',
+  amountCents: 218460,
+  subLine: `of ${formatMoney(300000)} · 9 days to payday`,
+  level: 0.73,
+  health: 'healthy',
+  perDay: {
+    overLabel: 'Per day',
+    amountCents: 24273,
+    subLine: `${formatMoney(218460)} left · 9 days to payday`,
+    days: SAMPLE_DAYS,
+  },
+} satisfies HeroProps;
 
 function HomeShell({ initialScrollY, offline, onLogSpend }: { initialScrollY?: number; offline?: boolean; onLogSpend?: () => void }) {
   const theme = useTheme();
@@ -67,10 +83,10 @@ function MiniScreen({ title, onBack }: { title: string; onBack?: () => void }) {
   );
 }
 
-function PagePushDemo() {
+function PagePushDemo({ springs = false }: { springs?: boolean }) {
   const [pushed, setPushed] = useState(false);
   const [width, setWidth] = useState(0);
-  const { incomingStyle, outgoingStyle } = usePagePush(pushed, width);
+  const { incomingStyle, outgoingStyle } = usePagePush(pushed, width, { springs });
 
   return (
     <>
@@ -149,6 +165,39 @@ export function ShellSection() {
         />
       </Demo>
 
+      <Demo
+        state="Hero · two views — behaviour 7 · tap it"
+        note="Remaining ⇄ Per day. The figure counts on spring.value; the over-label and sub-line rise 10 and swap on duration.standard; the meter opens into one segment per day, gaps on spring.glide, each segment rounding and recolouring 30ms after the last; the lit dot glides."
+      >
+        <Hero {...TWO_VIEW_HERO} />
+      </Demo>
+
+      <Demo
+        state="Hero · Per day"
+        note="R2 184,60 over 9 days, cents floored. One segment per day of the period, Monday-first weeks a space-2 apart: days gone in the hero's track, today in its ink, days to come in its dim ink. No health colour — a day is not a pocket."
+      >
+        <Hero {...TWO_VIEW_HERO} initialView="perDay" />
+      </Demo>
+
+      <Demo state="Hero · over · Per day" note="An over month switches too: R0,00 a day, under the Over by line.">
+        <Hero
+          {...TWO_VIEW_HERO}
+          amountCents={0}
+          overspendCents={12040}
+          level={1}
+          health="critical"
+          over
+          perDay={{ ...TWO_VIEW_HERO.perDay, amountCents: 0, subLine: `${formatMoney(0)} left · 9 days to payday` }}
+          initialView="perDay"
+        />
+      </Demo>
+
+      <Demo state="Hero · two views · reduced (forced)" note="The two whole views crossfade on duration.standard — no count, no split, no glide.">
+        <ForcedReduced>
+          <Hero {...TWO_VIEW_HERO} />
+        </ForcedReduced>
+      </Demo>
+
       <Demo state="Sheet open" note="Scrim plus the one cast shadow (light) or the brightest edge-light (dark). Tap + to reopen.">
         <Frame>
           <BottomSheetHost
@@ -174,6 +223,19 @@ export function ShellSection() {
         note="Incoming from the right edge; the outgoing screen travels 30% and dims to 0.72. Reduced: crossfade, dim kept."
       >
         <PagePushDemo />
+      </Demo>
+
+      <Demo
+        state="Home → pocket — behaviour 6 on spring.push"
+        note="The same geometry on spring.push: the pocket lands a hair past its edge and settles. The one push that springs; back is timed."
+      >
+        <PagePushDemo springs />
+      </Demo>
+
+      <Demo state="Home → pocket · reduced (forced)" note="A crossfade at duration.standard, no translate, the dim still applies — for the pocket push too.">
+        <ForcedReduced>
+          <PagePushDemo springs />
+        </ForcedReduced>
       </Demo>
     </Section>
   );
