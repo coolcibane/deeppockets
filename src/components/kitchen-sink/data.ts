@@ -139,7 +139,8 @@ export const STATEMENT: StatementEntry[] = [
 ];
 
 /**
- * October 2026 (Friday the 2nd to Thursday 5 November) seen on the 27th: nine
- * days to payday, as the sample hero says. Scaffolding for the Per day meter.
+ * October 2026 (Friday the 2nd to Thursday 5 November) seen on the 28th: nine
+ * days to payday counting today, as the sample hero says. Scaffolding for the
+ * Per day meter.
  */
-export const SAMPLE_DAYS = periodDays(new AllowancePeriod(new Date(2026, 9, 2), new Date(2026, 10, 5)), new Date(2026, 9, 27));
+export const SAMPLE_DAYS = periodDays(new AllowancePeriod(new Date(2026, 9, 2), new Date(2026, 10, 5)), new Date(2026, 9, 28));

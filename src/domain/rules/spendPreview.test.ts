@@ -8,9 +8,9 @@ import { calculatePocket } from './pocketCalculations';
 import { previewSpend } from './spendPreview';
 import { allowanceRemainingOf, dailyBudgetFor, perDayUntilPayday } from './velocity';
 
-// October 2026, seen on the 27th: nine days to payday.
+// October 2026, seen on the 28th: nine days to payday, the 28th to 5 November counted.
 const period = new AllowancePeriod(new Date(2026, 9, 2), new Date(2026, 10, 5));
-const asOf = new Date(2026, 9, 27, 12, 0);
+const asOf = new Date(2026, 9, 28, 12, 0);
 
 const pocket = (name: string, allocated: number, spent: number, essential = false) =>
   PocketBuilder.named(name).allocatedRands(allocated).spentRands(spent).essential(essential).build();

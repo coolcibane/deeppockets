@@ -90,7 +90,8 @@ function aheadOfMonth({ pockets, period, daysRemaining }: NudgeInputs): Nudge | 
 /**
  * Seven days, each under its own daily amount — the one the hero showed that
  * morning: what the pockets held at the start of the day, divided by the days
- * to payday from it (`dailyBudgetFor`, the hero's own rule). Not today's
+ * to payday from it, that day included (`dailyBudgetFor` over
+ * `daysRemainingIn`, the hero's own rule). Not today's
  * amount: a bar that rises as the student succeeds measures nothing.
  *
  * "Spare" is against the plan the week started with. Spending exactly the

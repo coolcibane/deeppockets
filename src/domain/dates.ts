@@ -129,14 +129,20 @@ export function nextPeriodAfter(periodStart: Date): AllowancePeriod {
 }
 
 /**
- * Whole days between `asOf` and the end of `period`.
+ * The days what is left must cover: today through the last day of the period,
+ * inclusive. The day before payday counts, and so does today, because today's
+ * money has not been spent yet. On 24 September, in a period that ends on
+ * 1 October, that is 8 — and payday, 2 October, is 8 days away.
  *
- * Floored at 1. Zero would divide the daily budget by nothing, and infinity is
- * not a helpful number to show a student on the last day of the month; one
- * day's worth of budget is.
+ * Decided 2026-09-30. It used to count the days after today only, so every
+ * per-day figure divided by one day too few and the hero said "7 days to
+ * payday" a week before an 8-day wait.
+ *
+ * On the last day it is naturally 1: the whole balance is that day's. Floored
+ * at 1 past the end too, so a daily budget never divides by nothing.
  */
 export function daysRemainingIn(period: AllowancePeriod, asOf: Date): number {
-  const days = daysBetween(dateOnly(asOf), period.end);
+  const days = daysBetween(dateOnly(asOf), period.end) + 1;
   return days < 1 ? 1 : days;
 }
 

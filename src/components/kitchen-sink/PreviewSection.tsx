@@ -10,9 +10,9 @@ import { ChangeRow, Surface, Text, formatMoney, useTheme } from '@/theme';
 
 import { Demo, Section } from './parts';
 
-// Illustrative figures: October 2026 seen on the 27th, nine days to payday.
+// Illustrative figures: October 2026 seen on the 28th, nine days to payday counting today.
 const PERIOD = new AllowancePeriod(new Date(2026, 9, 2), new Date(2026, 10, 5));
-const AS_OF = new Date(2026, 9, 27);
+const AS_OF = new Date(2026, 9, 28);
 
 function pocket(name: string, colourIndex: number, allocatedRands: number, spentRands: number, isEssential = false) {
   return new Pocket({

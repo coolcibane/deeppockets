@@ -21,9 +21,10 @@ it('T-41 the daily budget divides by real days, never by 30', () => {
     asOf: new Date(2025, 8, 20),
   });
 
-  // 2 October less 20 September is 12 days.
-  expect(snapshot.daysRemaining).toBe(12);
-  expect(snapshot.dailyBudget).toEqual(Money.rands(1220).dividedBy(12));
+  // 20 September to 2 October, both counted, is 13 days; payday is Friday 3
+  // October. (12 until 2026-09-30, when today was not counted.)
+  expect(snapshot.daysRemaining).toBe(13);
+  expect(snapshot.dailyBudget).toEqual(Money.rands(1220).dividedBy(13));
   // A 30-day assumption would have understated this by R81 a day.
   expect(snapshot.dailyBudget).not.toEqual(Money.rands(1220).dividedBy(30));
 });
@@ -41,8 +42,8 @@ it('T-42 the burn rate divides by days elapsed, inclusive of today', () => {
 });
 
 it('T-43 projected shortfall goes negative when the money runs out early', () => {
-  // Burning R323,75 a day with R1 220 left and 12 days to go: the projection
-  // is R3 885 of spend against R1 220 of money.
+  // Burning R323,75 a day with R1 220 left and 13 days to go: the projection
+  // is R4 208,75 of spend against R1 220 of money.
   const snapshot = calculateVelocity({
     pockets: mockupMonth(),
     period,
@@ -139,6 +140,28 @@ it('T-49 an empty pocket list is a zero snapshot, not a crash', () => {
   expect(snapshot.dailyBudget).toEqual(Money.zero);
   expect(snapshot.burnRate).toEqual(Money.zero);
   expect(snapshot.projectedShortfall).toEqual(Money.zero);
+});
+
+it('T-45a R700 over 14 days is R50,00 a day from the first day to the last', () => {
+  // Fourteen days to payday counting today: 19 September to 2 October, and
+  // payday is Friday 3 October. R50 is spent each day.
+  for (let spentDays = 0; spentDays < 14; spentDays++) {
+    const today = new Date(2025, 8, 19 + spentDays);
+    const pockets = [PocketBuilder.named('Everything').allocatedRands(700).spentRands(50 * spentDays).build()];
+    const snapshot = calculateVelocity({ pockets, period, asOf: today });
+
+    expect(snapshot.daysRemaining).toBe(14 - spentDays);
+    expect(snapshot.dailyBudget).toEqual(Money.rands(50));
+    expect(perDayUntilPayday(snapshot.allowanceRemaining, snapshot.daysRemaining)).toEqual(Money.rands(50));
+  }
+  // The last day: one day left, so the whole balance is that day's.
+  const lastDay = calculateVelocity({
+    pockets: [PocketBuilder.named('Everything').allocatedRands(700).spentRands(650).build()],
+    period,
+    asOf: new Date(2025, 9, 2),
+  });
+  expect(lastDay.daysRemaining).toBe(1);
+  expect(lastDay.dailyBudget).toEqual(lastDay.allowanceRemaining);
 });
 
 describe('perDayUntilPayday (the hero\'s Per day, §7.1)', () => {

@@ -6,6 +6,7 @@ import {
   daysBetween,
   daysElapsedIn,
   daysRemainingIn,
+  daysUntil,
   firstFridayOf,
   nextPeriodAfter,
   periodDays,
@@ -134,12 +135,23 @@ describe('nextPeriodAfter', () => {
 describe('daysRemainingIn', () => {
   const period = currentPeriodFor(d(2026, 9, 10)); // 4 Sep .. 1 Oct
 
-  it('counts whole days to the period end', () => {
-    expect(daysRemainingIn(period, d(2026, 9, 24))).toBe(7);
+  it('counts today through the last day of the period', () => {
+    // 24 September to 1 October, both counted: the money has 8 days to cover,
+    // and payday, Friday 2 October, is 8 days away. (It said 7 until
+    // 2026-09-30, when it counted only the days after today.)
+    expect(daysRemainingIn(period, d(2026, 9, 24))).toBe(8);
   });
 
-  it('floors at 1 on the final day, so velocity never divides by zero', () => {
+  it('is 1 on the final day — the whole balance is that day\'s — so velocity never divides by zero', () => {
     expect(daysRemainingIn(period, period.end)).toBe(1);
+  });
+
+  it('agrees with the days until payday on every day of the period', () => {
+    const payday = new Date(period.end.getFullYear(), period.end.getMonth(), period.end.getDate() + 1);
+    for (let i = 0; i < period.lengthInDays; i++) {
+      const day = new Date(period.start.getFullYear(), period.start.getMonth(), period.start.getDate() + i);
+      expect(daysRemainingIn(period, day), day.toDateString()).toBe(daysUntil(payday, day));
+    }
   });
 
   it('floors at 1 past the end of the period', () => {

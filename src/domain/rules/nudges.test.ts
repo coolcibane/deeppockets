@@ -25,12 +25,12 @@ const inputs = (over: Partial<NudgeInputs> = {}): NudgeInputs => ({
 });
 
 /**
- * A fifteen-day month, 5 to 19 September, with R700 in one pocket: on its
- * first day there are fourteen days to payday, so the daily amount is
- * R50,00 — figures a person can check by hand. Seven days in, "today" is
- * the 12th, with seven days left.
+ * A fourteen-day month, 5 to 18 September, with R700 in one pocket: on its
+ * first day there are fourteen days to payday, counting that day, so the
+ * daily amount is R50,00 — figures a person can check by hand. Seven days in,
+ * "today" is the 12th, with seven days left: the 12th to the 18th.
  */
-const shortMonth = new AllowancePeriod(new Date(2025, 8, 5), new Date(2025, 8, 19));
+const shortMonth = new AllowancePeriod(new Date(2025, 8, 5), new Date(2025, 8, 18));
 const R700 = [PocketBuilder.named('Everything').allocatedRands(700).spentRands(70).build()];
 const week = (inputsOver: Partial<NudgeInputs>) =>
   nudgeFor(inputs({ pockets: R700, period: shortMonth, daysRemaining: 7, ...inputsOver }));
