@@ -323,3 +323,83 @@ describe('filters and sort (FR16)', () => {
     expect(activeFilterCount({ ...NO_FILTERS, radiusKm: 5, packBand: PackBand.large })).toBe(2);
   });
 });
+
+describe('word matches, then Related', () => {
+  /** What the function answered for "noodles" on the handset: the word, and its aisle. */
+  const noodles: SearchEnrichment = {
+    terms: ['noodles'],
+    categories: ['Staples'],
+    note: 'Noodles are a quick, versatile staple.',
+    source: 'edge',
+    degradedReason: null,
+  };
+
+  function searchFor(query: string, enrichment: SearchEnrichment) {
+    const { db, close } = createTestDatabase();
+    try {
+      return runShopSearch(db, { query, enrichment, capCents: null, limit: ROOM });
+    } finally {
+      close();
+    }
+  }
+
+  it('never puts maize meal above anything "noodles" matched', () => {
+    const { results } = searchFor('noodles', noodles);
+    const words = results.filter((r) => !r.related);
+    const maize = results.filter((r) => r.ranked.offer.name.startsWith('Maize Meal'));
+
+    expect(words.length).toBeGreaterThan(0);
+    expect(words.every((r) => r.ranked.offer.name.startsWith('Instant Noodles'))).toBe(true);
+    expect(maize.length).toBeGreaterThan(0);
+    expect(maize.every((r) => r.related)).toBe(true);
+    const lastWord = results.findLastIndex((r) => !r.related);
+    const firstMaize = results.findIndex((r) => r.ranked.offer.name.startsWith('Maize Meal'));
+    expect(firstMaize).toBeGreaterThan(lastWord);
+  });
+
+  it('brings the aisle in when the words found fewer than three products, as the lower tier', () => {
+    const { results } = searchFor('noodles', noodles);
+    const firstRelated = results.findIndex((r) => r.related);
+
+    expect(new Set(results.filter((r) => !r.related).map((r) => r.ranked.offer.productId)).size).toBeLessThan(3);
+    expect(firstRelated).toBeGreaterThan(0);
+    // One boundary: every word match, then every aisle row.
+    expect(results.slice(firstRelated).every((r) => r.related)).toBe(true);
+  });
+
+  it('leaves the aisle out when the words found enough', () => {
+    // Maize meal comes in three sizes: three products, so the aisle pass does not run.
+    expect(search(enriched).results.some((r) => r.related)).toBe(false);
+  });
+
+  it('compares "cheapest" among the word matches only, and gives aisle rows no comparison', () => {
+    const { results } = searchFor('noodles', noodles);
+    const words = results.filter((r) => !r.related);
+    const perKg = (r: (typeof results)[number]) => r.ranked.offer.unitPrice!.amount.cents;
+    const cheapestWord = Math.min(...words.map(perKg));
+
+    // Maize meal is far cheaper per kg than any noodles, and does not count:
+    // every word row is measured against the cheapest noodles.
+    for (const row of words) {
+      expect(row.reason).toMatch(
+        perKg(row) === cheapestWord
+          ? /^Cheapest per kg within /
+          : new RegExp(`^${new Money(perKg(row) - cheapestWord).format()} per kg more than the cheapest · `)
+      );
+    }
+    expect(results.filter((r) => r.related).every((r) => !/cheapest/i.test(r.reason))).toBe(true);
+    const maize10 = results.find((r) => r.ranked.offer.name === 'Maize Meal 10kg');
+    expect(maize10?.reason.startsWith(`${Money.rands(12).format()} per kg · `)).toBe(true);
+  });
+
+  it('still answers "mielie meal" with the 10kg bag at Boxer CBD, R12,00 a kg, first', () => {
+    for (const enrichment of [enriched, degraded]) {
+      const [first] = search(enrichment).results;
+      expect(first.related).toBe(false);
+      expect(first.ranked.offer.name).toBe('Maize Meal 10kg');
+      expect(first.ranked.offer.retailerName).toBe('Boxer Superstores CBD');
+      expect(first.ranked.offer.unitPrice?.amount).toEqual(Money.rands(12));
+      expect(first.ranked.offer.unitPrice?.unit).toBe('KG');
+    }
+  });
+});

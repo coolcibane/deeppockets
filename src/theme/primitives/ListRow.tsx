@@ -462,17 +462,29 @@ export interface SettingRowProps {
   forcePressed?: boolean;
 }
 
+/**
+ * §7.2 setting row. The label wins: it keeps its own width and is never cut
+ * off, wrapping only if it alone is wider than the row. The value takes what
+ * is left, right-aligned over at most two lines, so on a narrow screen or at a
+ * large font size it is the value that gives way.
+ */
 export function SettingRow({ label, value, onPress, forcePressed }: SettingRowProps) {
   const theme = useTheme();
   return (
     <RowFrame accessibilityLabel={value ? `${label}, ${value}` : label} onPress={onPress} forcePressed={forcePressed}>
       {() => (
         <>
-          <Text weight={600} numberOfLines={1} style={{ flex: 1 }}>
+          {/* With no value, the label fills the row so the chevron stays at its edge. */}
+          <Text weight={600} style={value ? { flexShrink: 1 } : { flex: 1 }}>
             {label}
           </Text>
           {value ? (
-            <Text variant="meta" color={theme.color.inkDim}>
+            <Text
+              variant="meta"
+              color={theme.color.inkDim}
+              numberOfLines={2}
+              style={{ flex: 1, textAlign: 'right' }}
+            >
               {value}
             </Text>
           ) : null}

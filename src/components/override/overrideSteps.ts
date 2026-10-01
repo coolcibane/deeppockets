@@ -233,13 +233,37 @@ export function monthAfter({
   period: AllowancePeriod;
   asOf?: Date;
 }): MonthAfter {
+  return monthAfterShares({
+    shares: new Map([[pocket.templateId, amount]]),
+    allPockets,
+    period,
+    asOf,
+  });
+}
+
+/**
+ * The same, for several pockets' shares landing at once — a receipt that took
+ * one of them through the gate. The whole receipt is what the month loses, so
+ * the whole receipt is what the first step measures.
+ */
+export function monthAfterShares({
+  shares,
+  allPockets,
+  period,
+  asOf = new Date(),
+}: {
+  /** What each pocket, by template, is about to spend. */
+  shares: ReadonlyMap<string, Money>;
+  allPockets: readonly Pocket[];
+  period: AllowancePeriod;
+  asOf?: Date;
+}): MonthAfter {
   const before = calculateVelocity({ pockets: allPockets, period, asOf });
   const after = calculateVelocity({
-    pockets: allPockets.map((entry) =>
-      entry.templateId === pocket.templateId
-        ? entry.copyWith({ spent: entry.spent.add(amount) })
-        : entry
-    ),
+    pockets: allPockets.map((entry) => {
+      const share = shares.get(entry.templateId);
+      return share === undefined ? entry : entry.copyWith({ spent: entry.spent.add(share) });
+    }),
     period,
     asOf,
   });

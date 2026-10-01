@@ -30,6 +30,22 @@
  * amount — and a cap is none of those. It is a sentence the student typed
  * about today, not money the app knows they have.
  *
+ * # Word matches, then Related
+ *
+ * *Decided 2026-09-30.* Two tiers, as a stable partition like the cap's and
+ * not a weight: every row the student's words matched — full text or fuzzy —
+ * comes before every row only an aisle brought in (`MatchKind.category`, the
+ * third pass, which runs when the words found fewer than three products and
+ * the enrichment named aisles). Inside each tier the ranking, the sort and the
+ * cap are exactly as they were. An aisle's products are scored as full
+ * matches by that pass, so without the tiers unit price alone decided between
+ * "noodles" and the maize meal beside them in the same aisle, and the maize
+ * meal won. The screen puts the second tier under "Related".
+ *
+ * "Cheapest per kg" is compared among the word matches alone, for the same
+ * reason: a related row is not what was asked for, so being cheaper per kilo
+ * than it says nothing. Related rows get no comparison.
+ *
  * # The degraded path is the same search with fewer words
  *
  * `enrichSearch` never throws and always returns terms, so there is no branch
@@ -46,6 +62,7 @@ import {
   defaultRadiusKm,
   SearchFilter,
   SearchFilters,
+  MatchKind,
   type ProductOffer,
 } from '../../domain/rules/productSearch';
 import { PurchaseAffinity, rankOffers, type RankedOffer } from '../../domain/rules/recommendation';
@@ -60,6 +77,8 @@ export interface ShopResult {
   readonly reason: string;
   /** §7.2: over-cap rows keep full ink. This only changes the reason line. */
   readonly overCap: boolean;
+  /** Brought in by an aisle rather than the words: the second tier, under "Related". */
+  readonly related: boolean;
 }
 
 /** A finished search, with everything the screen needs to explain itself. */
@@ -194,11 +213,17 @@ export function runShopSearch(
     limit: number;
   }
 ): ShopSearchResult {
-  const { offers, textScores } = searchCatalogue(
+  const { offers, matches, textScores } = searchCatalogue(
     tx,
     enrichment.terms,
     enrichment.categories
   );
+  // The products only an aisle brought in: the aisle pass skips anything the
+  // words already found, so a category match is always aisle-only.
+  const aisleOnly = new Set(
+    matches.filter((match) => match.kind === MatchKind.category).map((match) => match.productId)
+  );
+  const isRelated = (entry: RankedOffer) => aisleOnly.has(entry.offer.productId);
 
   if (offers.length === 0) {
     return { query, results: [], enrichment, matchedNothing: true, filteredOutBy: null };
@@ -227,30 +252,41 @@ export function runShopSearch(
   }
   const byValue = rankOffers({ offers: outcome.kept, pocket, affinity, textScores });
 
-  // FR16's sort, stable over the value ranking: "Nearest" and "Lowest price"
-  // re-order by one figure and fall back to value on a tie.
-  const bySort =
-    filters.sort === ShopSort.nearest
-      ? [...byValue].sort((a, b) => a.distanceKm - b.distanceKm)
-      : filters.sort === ShopSort.price
-        ? [...byValue].sort((a, b) => a.offer.price.cents - b.offer.price.cents)
-        : byValue;
+  /** One tier in the order the student asked for: the sort, then the cap. */
+  const arrange = (tier: readonly RankedOffer[]): RankedOffer[] => {
+    // FR16's sort, stable over the value ranking: "Nearest" and "Lowest price"
+    // re-order by one figure and fall back to value on a tie.
+    const bySort =
+      filters.sort === ShopSort.nearest
+        ? [...tier].sort((a, b) => a.distanceKm - b.distanceKm)
+        : filters.sort === ShopSort.price
+          ? [...tier].sort((a, b) => a.offer.price.cents - b.offer.price.cents)
+          : [...tier];
 
-  // What fits, then what does not. Two passes rather than a comparator,
-  // because this has to be stable and two filters cannot be anything else:
-  // each group arrives in, and leaves in, the order the sort put it in.
-  const sorted =
-    capCents === null
+    // What fits, then what does not. Two passes rather than a comparator,
+    // because this has to be stable and two filters cannot be anything else:
+    // each group arrives in, and leaves in, the order the sort put it in.
+    return capCents === null
       ? bySort
       : [
           ...bySort.filter((entry) => entry.offer.price.cents <= capCents),
           ...bySort.filter((entry) => entry.offer.price.cents > capCents),
         ];
+  };
 
-  const ranked = sorted.slice(0, limit);
+  // The words' matches, then the aisles': see "Word matches, then Related".
+  const ranked = [
+    ...arrange(byValue.filter((entry) => !isRelated(entry))),
+    ...arrange(byValue.filter(isRelated)),
+  ].slice(0, limit);
   // Over the rows that will be shown, so "cheapest per kg" means cheapest
-  // among what the student is actually looking at.
-  const reasons = reasonsFor(ranked, { capCents, pocketName: pocket?.name ?? null });
+  // among what the student is actually looking at — and among the word
+  // matches only.
+  const reasons = reasonsFor(ranked, {
+    capCents,
+    pocketName: pocket?.name ?? null,
+    compared: new Set(ranked.filter((entry) => !isRelated(entry)).map((entry) => entry.offer.priceId)),
+  });
 
   return {
     query,
@@ -258,6 +294,7 @@ export function runShopSearch(
       ranked: entry,
       reason: reasons.get(entry.offer.priceId) ?? '',
       overCap: capCents !== null && entry.offer.price.cents > capCents,
+      related: isRelated(entry),
     })),
     enrichment,
     matchedNothing: false,

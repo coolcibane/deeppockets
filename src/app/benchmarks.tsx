@@ -43,7 +43,7 @@ function against(summary: Summary | null, targetMs: number): string {
 
 export default function BenchmarksScreen() {
   const theme = useTheme();
-  const goBack = useGoBack('/settings');
+  const goBack = useGoBack('/about');
   const [history, setHistory] = useState(startupHistory);
   const startup = summarise(history.map((sample) => sample.ms));
 

@@ -41,7 +41,7 @@ export default function ChangePinScreen() {
   const theme = useTheme();
   const database = useDatabase();
   const { session, signOut } = useAuth();
-  const goBack = useGoBack('/profile');
+  const goBack = useGoBack('/this-phone');
   const userId = session?.user.id;
 
   const student = useMemo(

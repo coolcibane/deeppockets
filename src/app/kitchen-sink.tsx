@@ -112,14 +112,14 @@ function Choice<T extends string>({
 
 function KitchenSink({ scheme, motion, onSchemeChange, onMotionChange }: Choices) {
   const theme = useTheme();
-  const goBack = useGoBack('/profile');
+  const goBack = useGoBack('/about');
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
       <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
       {/*
         The sink draws its own scroller rather than `ScreenShell`'s, so it needs
-        the §7.1 header's back arrow on its own. It is pushed from Profile now
+        the §7.1 header's back arrow on its own. It is pushed from Profile → About
         rather than being a tab, and a pushed screen with no way back is a trap.
       */}
       <ScreenHeader title="Kitchen sink" onBack={goBack} />

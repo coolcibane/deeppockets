@@ -21,6 +21,7 @@ import {
   chooseSource,
   confirmPin,
   monthAfter,
+  monthAfterShares,
   readyForPin,
 } from './overrideSteps';
 
@@ -281,6 +282,25 @@ describe('what the spend costs the rest of the month', () => {
     monthAfter({ pocket: GROCERIES, amount: SPEND, allPockets: POCKETS, period, asOf });
 
     expect(GROCERIES.spent).toEqual(Money.rands(1900));
+  });
+
+  it('measures a whole receipt when several pockets spend at once', () => {
+    const receipt = monthAfterShares({
+      shares: new Map([
+        [GROCERIES.templateId, SPEND],
+        [LAUNDRY.templateId, Money.rands(100)],
+      ]),
+      allPockets: POCKETS,
+      period,
+      asOf,
+    });
+
+    // R1 250 left across the three pockets, less the R300 and the R100 landing together.
+    expect(receipt.remaining).toEqual(Money.rands(850));
+    // One pocket's share is exactly the single spend the gate has always measured.
+    expect(
+      monthAfterShares({ shares: new Map([[GROCERIES.templateId, SPEND]]), allPockets: POCKETS, period, asOf })
+    ).toEqual(monthAfter({ pocket: GROCERIES, amount: SPEND, allPockets: POCKETS, period, asOf }));
   });
 });
 

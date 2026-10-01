@@ -29,6 +29,20 @@
  * Log spend cannot do it, because it does not know which pocket the money came
  * from — that is the second step, and it happens here.
  *
+ * # A receipt through the gate
+ *
+ * Scan a receipt pushes here too, carrying the whole receipt, when exactly
+ * one pocket's share of it needs an override (`receiptDraft.ts`). The gate is
+ * the same gate about that one share, checked as the receipt checks it — with
+ * the receipt's other lines already landed — so its sources are offered with
+ * their own share taken out. Two things differ. The first step measures the
+ * whole receipt, since all of it is what the month loses. And the write is the
+ * transfer and every line of the receipt in one transaction, with only the
+ * overridden pocket's lines marked as the override. Before writing, the other
+ * pockets' shares are checked once more with the transfer applied: moving money
+ * out of an essential pocket can leave it under a tenth, which would lock them
+ * too, and then nothing is written.
+ *
  * # The two steps are data
  *
  * Held in one `OverrideProgress` value rather than as two routes. A rule about
@@ -61,7 +75,7 @@ import {
   canOverride,
   chooseSource,
   confirmPin,
-  monthAfter,
+  monthAfterShares,
   readyForPin,
   type OverrideContext,
   type OverrideProgress,
@@ -69,7 +83,7 @@ import {
 import { saveAllocationIn } from '@/db/budget';
 import { newId } from '@/db/client';
 import { useDatabase } from '@/db/DatabaseProvider';
-import { recordSpendIn } from '@/db/ledger';
+import { recordReceiptIn, recordSpendIn } from '@/db/ledger';
 import { markListLoggedIn } from '@/db/lists';
 import { studentFor } from '@/db/student';
 import { usePeriod } from '@/db/usePeriod';
@@ -84,6 +98,16 @@ import {
   type AtRiskPocket,
 } from '@/domain/rules/spendAuthorisation';
 import { consentReasonFor, joinNames, overrideReasonFor } from '@/components/log-spend';
+import {
+  draftTotal,
+  othersRefusedAfterTransfer,
+  parseReceiptParam,
+  perPocket,
+  pocketsAfterShares,
+  receiptGateFor,
+  receiptLinesFor,
+  type ReceiptForGate,
+} from '@/components/receipt/receiptDraft';
 import { useAuth } from '@/lib/auth';
 import { useGoBack } from '@/lib/navigation';
 import { checkPin } from '@/lib/pin';
@@ -111,13 +135,28 @@ export default function OverrideScreen() {
   const { state } = usePeriod(database, session?.user.id);
   const goBack = useGoBack('/');
 
-  const { templateId, amountCents, description, listId } = useLocalSearchParams<{
+  const { templateId, amountCents, description, listId, receipt: receiptParam } = useLocalSearchParams<{
     templateId?: string;
     amountCents?: string;
     description?: string;
     /** Set when the spend is a list being logged; see Log spend. */
     listId?: string;
+    /** Set when the spend is a whole receipt; see this file's header. */
+    receipt?: string;
   }>();
+
+  if (receiptParam !== undefined) {
+    return (
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.color.background }}>
+        <ReceiptGate
+          receipt={parseReceiptParam(receiptParam)}
+          pockets={state.status === 'ready' ? state.pockets : null}
+          allowance={state.status === 'ready' ? state.allowance : null}
+          onBack={goBack}
+        />
+      </SafeAreaView>
+    );
+  }
 
   const amount = new Money(Number(amountCents ?? '0'));
   const pocket =
@@ -135,12 +174,73 @@ export default function OverrideScreen() {
           amount={amount}
           description={description ?? null}
           listId={listId ?? null}
+          receipt={null}
           pockets={state.pockets}
           allowance={state.allowance}
           onBack={goBack}
         />
       )}
     </SafeAreaView>
+  );
+}
+
+/**
+ * The gate for a receipt: the one pocket whose share needs the override, found
+ * again from the pockets as they are now. When the figures have moved since
+ * the review — nothing needs the override any more, or now more than one
+ * pocket does — it says so and sends the student back to the receipt, which
+ * logs or holds it by the same rule.
+ */
+function ReceiptGate({
+  receipt,
+  pockets,
+  allowance,
+  onBack,
+}: {
+  receipt: ReceiptForGate | null;
+  pockets: Pocket[] | null;
+  allowance: CurrentAllowance | null;
+  onBack: () => void;
+}) {
+  if (receipt === null || pockets === null) return <Unreachable onBack={onBack} />;
+
+  const found = receiptGateFor(receipt, pockets);
+  if (found.kind === 'one') {
+    const pocket = pockets.find((entry) => entry.templateId === found.share.templateId);
+    if (pocket !== undefined) {
+      return (
+        <Gate
+          pocket={pocket}
+          amount={found.share.amount}
+          description={null}
+          listId={null}
+          receipt={receipt}
+          pockets={pockets}
+          allowance={allowance}
+          onBack={onBack}
+        />
+      );
+    }
+  }
+
+  return (
+    <ScreenShell title="Override" onBack={onBack}>
+      <NothingState
+        variant="empty"
+        icon={found.kind === 'none' ? 'piggy-bank' : 'triangle-alert'}
+        title={
+          found.kind === 'none'
+            ? 'This receipt no longer needs the override'
+            : 'More than one pocket on this receipt needs the override now'
+        }
+        message={
+          found.kind === 'none'
+            ? 'The figures have changed since the receipt was checked. Log it from the receipt as usual.'
+            : 'The figures have changed since the receipt was checked. A receipt can take only one pocket through the override, so move its lines first.'
+        }
+        action={{ label: 'Back to the receipt', onPress: onBack }}
+      />
+    </ScreenShell>
   );
 }
 
@@ -168,14 +268,18 @@ function Gate({
   amount,
   description,
   listId,
+  receipt,
   pockets,
   allowance,
   onBack,
 }: {
   pocket: Pocket;
+  /** For a receipt, this pocket's share of it. */
   amount: Money;
   description: string | null;
   listId: string | null;
+  /** The whole receipt, when this gate is for one pocket's share of it. */
+  receipt: ReceiptForGate | null;
   pockets: Pocket[];
   allowance: CurrentAllowance | null;
   onBack: () => void;
@@ -194,7 +298,18 @@ function Gate({
     [database, session]
   );
 
-  const authorisation = authoriseSpend({ pocket, amount, allPockets: pockets });
+  // Every pocket's share of what is being written. For one spend, just this
+  // pocket's; for a receipt, checked as the receipt checks it — with the other
+  // shares already landed, so the pockets offered as sources have their own
+  // share of the receipt taken out.
+  const shares = receipt === null ? new Map([[pocket.templateId, amount]]) : perPocket(receipt);
+  const authorisation = authoriseSpend({
+    pocket,
+    amount,
+    allPockets: pocketsAfterShares(pockets, shares, pocket.templateId),
+  });
+  const total = receipt === null ? amount : draftTotal(receipt);
+  const spentFrom = joinNames(pockets.filter((entry) => shares.has(entry.templateId)).map((entry) => entry.name));
 
   /**
    * The figures the period has moved on to since Log spend asked. A spend that
@@ -253,6 +368,29 @@ function Gate({
         transfer && source !== null
           ? applyOverrideTransfer({ from: source, to: pocket, amount: transferAmount })
           : null;
+      const reason =
+        source !== null && transfer
+          ? overrideReasonFor(source, transferAmount)
+          : consentReasonFor(authorisation.atRisk);
+
+      // A receipt's other shares, once more with the transfer applied: see
+      // this file's header. Nothing is written if any of them is now refused.
+      if (receipt !== null && moved !== null) {
+        const afterTransfer = pockets.map((entry) =>
+          entry.templateId === moved.from.templateId
+            ? moved.from
+            : entry.templateId === moved.to.templateId
+              ? moved.to
+              : entry
+        );
+        const refused = othersRefusedAfterTransfer(receipt, afterTransfer, pocket.templateId);
+        if (refused.length > 0) {
+          setFailure(
+            `Nothing moved and nothing logged — taking ${formatMoney(transferAmount.cents)} from ${moved.from.name} would mean ${joinNames(refused.map((share) => share.name))} needed the override too. Go back and choose another pocket to take it from.`
+          );
+          return;
+        }
+      }
 
       // One transaction: the transfer and the spend land together or not at
       // all. See this file's header.
@@ -271,6 +409,17 @@ function Gate({
             })),
           });
         }
+        if (receipt !== null) {
+          // Every line of the receipt; only this pocket's carry the override,
+          // earned by `canOverride` and nowhere else.
+          recordReceiptIn(tx, {
+            transactionIds: receipt.lines.map(() => newId()),
+            occurredAt: new Date(receipt.occurredAtMs),
+            lines: receiptLinesFor(receipt, pockets, { templateId: pocket.templateId, reason }),
+            ocrConfidence: receipt.confidence,
+          });
+          return;
+        }
         const transactionId = recordSpendIn(tx, {
           transactionId: newId(),
           pocketId: requirePocketId(pocket),
@@ -279,10 +428,7 @@ function Gate({
           occurredAt: new Date(),
           // Earned by `canOverride`, and nowhere else.
           wasOverride: true,
-          overrideReason:
-            source !== null && transfer
-              ? overrideReasonFor(source, transferAmount)
-              : consentReasonFor(authorisation.atRisk),
+          overrideReason: reason,
         });
         // A list being logged is marked in the same transaction, for the
         // reason Log spend gives.
@@ -410,8 +556,8 @@ function Gate({
           <Text variant="heading">Enter your PIN</Text>
           <Text variant="meta" color={theme.color.subLine}>
             {transfer && source !== null
-              ? `To move ${formatMoney(transferAmount.cents)} from ${source.name} and spend ${formatMoney(amount.cents)} from ${pocket.name}.`
-              : `To spend ${formatMoney(amount.cents)} from ${pocket.name}.`}
+              ? `To move ${formatMoney(transferAmount.cents)} from ${source.name} and spend ${formatMoney(total.cents)} from ${spentFrom}.`
+              : `To spend ${formatMoney(total.cents)} from ${spentFrom}.`}
           </Text>
           <PinArea
             filled={pinEntry.length}
@@ -425,8 +571,8 @@ function Gate({
         </>
       ) : onCost ? (
         <Cost
-          pocket={pocket}
-          amount={amount}
+          shares={shares}
+          spending={`Spending ${formatMoney(total.cents)} from ${spentFrom}`}
           pockets={pockets}
           allowance={allowance}
           atRisk={authorisation.atRisk}
@@ -491,14 +637,16 @@ function refusalFor(authorisation: RequiresOverride, pocket: Pocket): string {
  * cannot describe a different month from the screen behind it.
  */
 function Cost({
-  pocket,
-  amount,
+  shares,
+  spending,
   pockets,
   allowance,
   atRisk,
 }: {
-  pocket: Pocket;
-  amount: Money;
+  /** What each pocket is about to spend: one for a spend, several for a receipt. */
+  shares: ReadonlyMap<string, Money>;
+  /** "Spending R80,00 from Takeaways". */
+  spending: string;
   pockets: Pocket[];
   allowance: CurrentAllowance | null;
   /** The trade-off: the essential pockets under a tenth, named first. */
@@ -510,8 +658,8 @@ function Cost({
     () =>
       allowance === null
         ? null
-        : monthAfter({ pocket, amount, allPockets: pockets, period: allowance.period }),
-    [pocket, amount, pockets, allowance]
+        : monthAfterShares({ shares, allPockets: pockets, period: allowance.period }),
+    [shares, pockets, allowance]
   );
 
   if (after === null) {
@@ -542,7 +690,7 @@ function Cost({
           }
         />
       ))}
-      <Line label={`Spending ${formatMoney(amount.cents)} from ${pocket.name}`} />
+      <Line label={spending} />
       <Line
         label="Leaves you"
         value={`${formatMoney(after.remaining.cents)} for ${days}`}

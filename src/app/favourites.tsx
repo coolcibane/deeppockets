@@ -1,5 +1,5 @@
 /**
- * Favourite shops and aisles (FR14), pushed from Profile.
+ * Favourite shops and aisles (FR14), pushed from Profile → Privacy and data.
  *
  * Two groups of §7.12 chips — every shop in the catalogue, every aisle — and a
  * tap favourites or un-favourites at once; there is nothing to save. What a
@@ -27,7 +27,7 @@ export default function FavouritesScreen() {
   const database = useDatabase();
   const { session } = useAuth();
   const userId = session?.user.id;
-  const goBack = useGoBack('/profile');
+  const goBack = useGoBack('/privacy-and-data');
 
   const retailers = useMemo(() => catalogueRetailers(database), [database]);
   const categories = useMemo(() => catalogueCategories(database), [database]);

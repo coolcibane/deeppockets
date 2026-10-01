@@ -115,8 +115,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 export default function SettingsScreen() {
   const theme = useTheme();
   const { session, signOut } = useAuth();
-  // Pushed from Profile, so it returns there.
-  const goBack = useGoBack('/profile');
+  // Pushed from Profile → About, so it returns there.
+  const goBack = useGoBack('/about');
 
   // Build identity cannot change while the screen is mounted, so it is read
   // once rather than on every render.

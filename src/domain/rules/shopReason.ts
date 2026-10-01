@@ -44,6 +44,14 @@ export interface ReasonContext {
    * moves a row, so the line has to say when it did (NFR9).
    */
   readonly pocketName?: string | null;
+  /**
+   * The offers, by `priceId`, that take part in "cheapest": the rows the
+   * student's words matched (*decided 2026-09-30*). The others get no
+   * comparison — a row an aisle brought in is not what was asked for, and
+   * being cheaper per kilogram than it says nothing. Absent, every row takes
+   * part.
+   */
+  readonly compared?: ReadonlySet<string>;
 }
 
 /**
@@ -55,14 +63,16 @@ export interface ReasonContext {
  */
 export function reasonsFor(
   ranked: readonly RankedOffer[],
-  { capCents, pocketName = null }: ReasonContext = { capCents: null }
+  { capCents, pocketName = null, compared }: ReasonContext = { capCents: null }
 ): Map<string, string> {
+  const takesPart = (entry: RankedOffer) => compared === undefined || compared.has(entry.offer.priceId);
+
   // The cheapest comparable unit price per unit. Per unit, because rand per
   // kilogram and rand per litre are not the same scale and calling one of them
   // "the cheapest" across both would be meaningless.
   const cheapest = new Map<PackUnit, number>();
   const comparableCount = new Map<PackUnit, number>();
-  for (const entry of ranked) {
+  for (const entry of ranked.filter(takesPart)) {
     const unitPrice = entry.offer.unitPrice;
     if (unitPrice === null || !entry.offer.hasComparableUnitPrice) continue;
     const unit = unitPrice.unit;
@@ -74,8 +84,14 @@ export function reasonsFor(
   }
 
   const reasons = new Map<string, string>();
+  const nothingToCompare = new Map<PackUnit, number>();
   for (const entry of ranked) {
-    const reason = reasonFor(entry, { capCents, pocketName }, cheapest, comparableCount);
+    // A row outside the comparison is read as if it stood alone: its own unit
+    // price and distance, and the cap and pocket lines, which compare it with
+    // the student's money rather than with other rows.
+    const reason = takesPart(entry)
+      ? reasonFor(entry, { capCents, pocketName }, cheapest, comparableCount)
+      : reasonFor(entry, { capCents, pocketName }, nothingToCompare, nothingToCompare);
     // FR9: a paid placement says so first, whatever else is true of it. An
     // advertisement that reads like advice is the thing the demotion exists
     // to stop, and the label is the half of that the student can see.

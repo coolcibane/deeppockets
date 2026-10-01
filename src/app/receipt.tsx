@@ -17,25 +17,35 @@
  *
  * A clear reading that adds up to the printed total is shown as rows to check
  * and assign. Anything else is FR-04's manual form: every line opened as
- * fields, with the reason said first (`receiptDraft.ts`). Either way nothing is
- * written until the student logs it, and then `recordReceipt` writes every
- * line in one transaction as `OCR` lines carrying the confidence they were
- * read at.
+ * fields, with the reason said first (`receiptDraft.ts`). Every line starts in
+ * the pocket Log spend had chosen, and moves on its own or all at once with
+ * *Apply to all*; the split is said at the top before anything is logged.
+ *
+ * Either way nothing is written until the student logs it. Then `recordReceipt`
+ * writes every line in one transaction as `OCR` lines carrying the confidence
+ * they were read at — or, when exactly one pocket's share needs the override,
+ * the receipt goes to the gate, which writes it with the transfer
+ * (`logPathFor`, `override.tsx`).
  */
 
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  canLogDraft,
+  allLinesIn,
+  applyToAll,
+  defaultPocketFor,
   draftFrom,
   draftTotal,
+  logPathFor,
   occurredAtFor,
   perPocket,
+  pocketBreakdown,
   problemsWith,
   receiptLinesFor,
+  receiptParamFor,
   type LineDraft,
   type ReceiptDraft,
 } from '@/components/receipt/receiptDraft';
@@ -72,6 +82,9 @@ import {
   Money,
 } from '@/theme';
 
+/** Said when two or more pockets' shares are refused: an override is one decision behind one PIN. */
+const OVERRIDE_ONE_POCKET = 'A receipt can take only one pocket through the override.';
+
 type Phase =
   | { readonly step: 'start'; readonly note: string | null }
   | { readonly step: 'reading' }
@@ -101,6 +114,8 @@ export default function ReceiptScreen() {
   const { state } = usePeriod(database, session?.user.id);
   const close = useGoBack('/');
   const [phase, setPhase] = useState<Phase>({ step: 'start', note: null });
+  // The pocket Log spend had chosen before the student switched to scanning.
+  const { templateId: chosenOnLogSpend } = useLocalSearchParams<{ templateId?: string }>();
 
   const pockets = state.status === 'ready' ? state.pockets : [];
   const period = state.status === 'ready' ? (state.allowance?.period ?? null) : null;
@@ -125,11 +140,9 @@ export default function ReceiptScreen() {
       setPhase({ step: 'failed', reason: result.reason, detail: result.detail });
       return;
     }
-    // One pocket this month? Every line starts in it. Otherwise none, and the
-    // student chooses: a guess between two pockets is a spend in the wrong one.
     setPhase({
       step: 'review',
-      draft: draftFrom(result.reading, pockets.length === 1 ? pockets[0].templateId : null),
+      draft: draftFrom(result.reading, defaultPocketFor(pockets, chosenOnLogSpend ?? null)),
     });
   };
 
@@ -143,9 +156,16 @@ export default function ReceiptScreen() {
           pockets={pockets}
           onChange={(draft) => setPhase({ step: 'review', draft })}
           onLog={(draft) => {
+            const occurredAt = occurredAtFor(draft, period, new Date());
+            if (logPathFor(draft, pockets).kind === 'gate') {
+              // Pushed over this review, carrying the whole receipt: the gate
+              // writes it with the transfer, and backing out returns here.
+              router.push({ pathname: '/override', params: { receipt: receiptParamFor(draft, occurredAt) } });
+              return;
+            }
             recordReceipt(database, {
               transactionIds: draft.lines.map(() => newId()),
-              occurredAt: occurredAtFor(draft, period, new Date()),
+              occurredAt,
               lines: receiptLinesFor(draft, pockets),
               ocrConfidence: draft.confidence,
             });
@@ -237,8 +257,13 @@ function Review({
 
   const total = draftTotal(draft);
   const problems = problemsWith(draft, pockets);
-  const ready = canLogDraft(draft, pockets);
+  const path = logPathFor(draft, pockets);
+  const ready = path.kind !== 'blocked';
+  const gate = path.kind === 'gate';
+  // One refused share goes through the gate; two or more wait (`logPathFor`).
+  const oneOverride = problems.locked.length + problems.short.length === 1;
   const pocketCount = perPocket(draft).size;
+  const breakdown = pocketBreakdown(draft, pockets);
 
   const setLine = (key: string, change: Partial<LineDraft>) =>
     onChange({ ...draft, lines: draft.lines.map((line) => (line.key === key ? { ...line, ...change } : line)) });
@@ -275,9 +300,10 @@ function Review({
           totalCents={total.cents}
           action={
             <Button
-              label={
-                pocketCount > 1 ? `Log ${total.format()} from ${pocketCount} pockets` : `Log ${total.format()}`
-              }
+              label={`${gate ? 'Spend' : 'Log'} ${total.format()}${pocketCount > 1 ? ` from ${pocketCount} pockets` : ''}${
+                // As Log spend's does: the ellipsis says the gate follows.
+                gate ? '…' : ''
+              }`}
               disabled={!ready}
               shakeKey={refused}
               onPress={log}
@@ -286,6 +312,12 @@ function Review({
         />
       }
     >
+      {breakdown !== null ? (
+        <Text variant="meta" color={theme.color.inkMute}>
+          {breakdown}
+        </Text>
+      ) : null}
+
       {draft.mode.kind === 'manual' ? (
         <InlineAlert
           flavour="caution"
@@ -308,28 +340,34 @@ function Review({
         <InlineAlert
           flavour="caution"
           title={`${joinNames(problems.locked.map((l) => l.name))} ${problems.locked.length === 1 ? 'is' : 'are'} locked`}
-          message={`${joinNames(problems.atRisk)} ${problems.atRisk.length === 1 ? 'has' : 'have'} under a tenth left. Move those lines to an essential pocket, or log them on their own through Log spend, which asks for your OK.`}
+          message={
+            oneOverride
+              ? `${joinNames(problems.atRisk)} ${problems.atRisk.length === 1 ? 'has' : 'have'} under a tenth left, so logging asks for your OK on ${problems.locked[0].name}'s share, then your PIN.`
+              : `${joinNames(problems.atRisk)} ${problems.atRisk.length === 1 ? 'has' : 'have'} under a tenth left. ${OVERRIDE_ONE_POCKET} Move those lines to an essential pocket, or log them on their own through Log spend, which asks for your OK.`
+          }
         />
       ) : null}
       {problems.short.length > 0 ? (
         <InlineAlert
           flavour="caution"
           title={`${joinNames(problems.short.map((l) => l.name))} ${problems.short.length === 1 ? 'does' : 'do'} not have enough`}
-          message="Move those lines to a pocket with room, or log them on their own through Log spend, which moves the rest in from another pocket."
+          message={
+            oneOverride
+              ? `Logging moves the rest of ${problems.short[0].name}'s share in from a pocket you choose, then asks for your PIN.`
+              : `${OVERRIDE_ONE_POCKET} Move those lines to a pocket with room, or log them on their own through Log spend, which moves the rest in from another pocket.`
+          }
         />
       ) : null}
 
       <View style={{ rowGap: theme.spacing.space2 }}>
-        <Text variant="label">Every line from</Text>
+        <Text variant="label">Apply to all</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.space2 }}>
           {pockets.map((pocket) => (
             <FilterChip
               key={pocket.templateId}
               label={pocket.name}
-              selected={draft.lines.length > 0 && draft.lines.every((line) => line.templateId === pocket.templateId)}
-              onPress={() =>
-                onChange({ ...draft, lines: draft.lines.map((line) => ({ ...line, templateId: pocket.templateId })) })
-              }
+              selected={allLinesIn(draft, pocket.templateId)}
+              onPress={() => onChange(applyToAll(draft, pocket.templateId))}
             />
           ))}
         </View>

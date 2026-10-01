@@ -12,7 +12,7 @@
  *
  * - `(tabs)` — the four §7.13 slots, and the only thing in the stack at rest.
  * - A pushed detail — pocket, product, list, a closed month's summary,
- *   Settings, the kitchen sink. It
+ *   Profile's pages, Settings, the kitchen sink. It
  *   covers the tab bar, animates in with §6.2's Behaviour 6, and pops back to
  *   the tab it came from.
  * - A modal — Log spend and the override gate. Presented rather than pushed,
@@ -162,6 +162,9 @@ function AppStack() {
       <Stack.Screen name="list-edit" />
       <Stack.Screen name="add-to-list" />
       <Stack.Screen name="period-close/[allowanceId]" />
+      <Stack.Screen name="this-phone" />
+      <Stack.Screen name="privacy-and-data" />
+      <Stack.Screen name="about" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="benchmarks" />
       <Stack.Screen name="allowance" />
@@ -176,7 +179,7 @@ function AppStack() {
       <Stack.Screen name="change-pin" />
       {/*
         The kitchen sink is a route in every build but only ever navigated to
-        from Profile, which hides its row outside development. Registering it
+        from Profile's About, which hides its row outside development. Registering it
         unconditionally keeps the route table the same in both, so a deep link
         cannot behave differently in a publish than on a desk.
       */}

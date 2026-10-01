@@ -1,5 +1,5 @@
 /**
- * Delete account (FR15), pushed from Profile.
+ * Delete account (FR15), pushed from Profile → Privacy and data.
  *
  * The one place the app deletes server data wholesale, because the student is
  * asking for exactly that. Said before it happens, in a `critical` §7.11
@@ -42,7 +42,7 @@ export default function DeleteAccountScreen() {
   const database = useDatabase();
   const { session, signOut } = useAuth();
   const userId = session?.user.id;
-  const goBack = useGoBack('/profile');
+  const goBack = useGoBack('/privacy-and-data');
   const student = useMemo(
     () => (userId === undefined ? null : studentFor(database, userId)),
     [database, userId]

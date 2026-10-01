@@ -21,7 +21,7 @@
  * not there costs the student some search terms and nothing else.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -421,31 +421,36 @@ function Results({
         />
       ) : null}
 
-      {result.results.map(({ ranked, reason, overCap }) => {
+      {result.results.map(({ ranked, reason, overCap, related }, index) => {
         const offer = ranked.offer;
+        // The second tier — what an aisle brought in rather than the words —
+        // starts under its own label (`shopSearch.ts`).
+        const firstRelated = related && (index === 0 || !result.results[index - 1].related);
         return (
-          <ShopResultRow
-            key={offer.priceId}
-            // §7.2 leads with the unit price, because it is the figure the
-            // student cannot work out on the shelf. An offer with no readable
-            // pack size has none, and shows its shelf price in both columns
-            // rather than a figure it cannot stand behind.
-            unitPriceCents={(offer.unitPrice ?? { amount: offer.price }).amount.cents}
-            unit={offer.unitPrice === null ? '' : `/${packUnitLabel[offer.unitPrice.unit]}`}
-            shelfPriceCents={offer.price.cents}
-            detail={`${offer.name} · ${offer.retailerName}`}
-            reason={reason}
-            overCap={overCap}
-            onAdd={() => onAdd(offer.priceId, offer.name)}
-            selected={offer.priceId === addedPriceId}
-            // Pushed, so back returns here with the search intact.
-            onPress={() =>
-              router.push({
-                pathname: '/product/[productId]',
-                params: { productId: offer.productId, name: offer.name },
-              })
-            }
-          />
+          <Fragment key={offer.priceId}>
+            {firstRelated ? <Text variant="label">Related</Text> : null}
+            <ShopResultRow
+              // §7.2 leads with the unit price, because it is the figure the
+              // student cannot work out on the shelf. An offer with no readable
+              // pack size has none, and shows its shelf price in both columns
+              // rather than a figure it cannot stand behind.
+              unitPriceCents={(offer.unitPrice ?? { amount: offer.price }).amount.cents}
+              unit={offer.unitPrice === null ? '' : `/${packUnitLabel[offer.unitPrice.unit]}`}
+              shelfPriceCents={offer.price.cents}
+              detail={`${offer.name} · ${offer.retailerName}`}
+              reason={reason}
+              overCap={overCap}
+              onAdd={() => onAdd(offer.priceId, offer.name)}
+              selected={offer.priceId === addedPriceId}
+              // Pushed, so back returns here with the search intact.
+              onPress={() =>
+                router.push({
+                  pathname: '/product/[productId]',
+                  params: { productId: offer.productId, name: offer.name },
+                })
+              }
+            />
+          </Fragment>
         );
       })}
 

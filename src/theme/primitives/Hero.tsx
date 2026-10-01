@@ -367,14 +367,24 @@ const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
  *
  * A figure that changes while the view stays — a spend landing — is
  * behaviour 2 instead: it swaps at once, then settles in scale.
+ *
+ * # Plain text at rest
+ *
+ * The input is drawn only while the count runs. At rest the rands are plain
+ * `Text` from `amountCents`, like the cents beside them. An input's text is
+ * whatever was last written into it, and nothing rewrites it on a render: when
+ * Home came back from another tab, Android could show it as it was made — the
+ * figure from when Home first mounted — beside the right cents
+ * (*fixed 2026-09-30*). Text drawn from the figure it is given cannot.
  */
 function CountingFigure({ view, amountCents }: { view: HeroView; amountCents: number }) {
   const theme = useTheme();
   const reduced = useReducedMotion();
   const { hero } = theme;
   const count = useSharedValue(amountCents);
-  // The text the input is made with; after that only `animatedProps` writes it.
-  const [made] = useState(() => formatMoneyParts(Math.max(0, amountCents)));
+  // While the count runs, the figure it started from — the input is made
+  // showing it; null at rest, when the figure is plain text.
+  const [countingFrom, setCountingFrom] = useState<number | null>(null);
   const opacity = useSharedValue(1);
   const scale = useSharedValue(1);
   const last = useRef({ view, amountCents });
@@ -383,7 +393,8 @@ function CountingFigure({ view, amountCents }: { view: HeroView; amountCents: nu
     const was = last.current;
     last.current = { view, amountCents };
     if (was.view !== view) {
-      play(count, heroCount(reduced, amountCents));
+      setCountingFrom(was.amountCents);
+      play(count, heroCount(reduced, amountCents), () => setCountingFrom(null));
       return;
     }
     if (was.amountCents === amountCents) return;
@@ -405,8 +416,10 @@ function CountingFigure({ view, amountCents }: { view: HeroView; amountCents: nu
     transformOrigin: 'left',
   }));
 
-  const cents = formatMoneyParts(Math.max(0, amountCents)).cents;
+  const shown = formatMoneyParts(Math.max(0, amountCents));
+  const from = countingFrom === null ? null : formatMoneyParts(Math.max(0, countingFrom));
   const figure = theme.type.figure;
+  const cents = shown.cents;
 
   return (
     <Animated.View
@@ -414,24 +427,30 @@ function CountingFigure({ view, amountCents }: { view: HeroView; amountCents: nu
       importantForAccessibility="no-hide-descendants"
       style={[{ flexDirection: 'row', alignItems: 'baseline', alignSelf: 'flex-start' }, settle]}
     >
-      <AnimatedTextInput
-        editable={false}
-        caretHidden
-        contextMenuHidden
-        pointerEvents="none"
-        underlineColorAndroid="transparent"
-        defaultValue={`${made.prefix}${made.rand}`}
-        animatedProps={rands}
-        style={{
-          padding: 0,
-          margin: 0,
-          fontFamily: theme.fontFamilyForWeight(figure.weight),
-          fontSize: figure.fontSize,
-          lineHeight: figure.lineHeight,
-          color: hero.ink,
-          fontVariant: [...theme.numeric.fontVariant],
-        }}
-      />
+      {from === null ? (
+        <Text variant="figure" color={hero.ink} numeric>
+          {`${shown.prefix}${shown.rand}`}
+        </Text>
+      ) : (
+        <AnimatedTextInput
+          editable={false}
+          caretHidden
+          contextMenuHidden
+          pointerEvents="none"
+          underlineColorAndroid="transparent"
+          defaultValue={`${from.prefix}${from.rand}`}
+          animatedProps={rands}
+          style={{
+            padding: 0,
+            margin: 0,
+            fontFamily: theme.fontFamilyForWeight(figure.weight),
+            fontSize: figure.fontSize,
+            lineHeight: figure.lineHeight,
+            color: hero.ink,
+            fontVariant: [...theme.numeric.fontVariant],
+          }}
+        />
+      )}
       <Text variant="figureSm" color={hero.dim} numeric>
         ,{cents}
       </Text>

@@ -82,7 +82,7 @@ All timing samples are summarised as the **median and the 95th percentile**
 1. Install the publish on the phone (Expo Go, as for testing).
 2. **Cold start:** close the app fully (swipe it away from recents) and open it.
    Do this at least five times. Each launch adds a figure.
-3. Profile → Settings → **Measure performance**. The cold-start median is at the top.
+3. Profile → About → **Measure performance**. The cold-start median is at the top.
 4. Tap **Run the benchmarks**, with signal. It runs against a scratch database
    made for the run and deleted after — the student's own pockets are not touched.
 5. Tap **Copy results** and paste them here. The paste includes the build and

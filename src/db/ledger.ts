@@ -87,6 +87,12 @@ export interface ReceiptLine {
   description?: string | null;
   productId?: string | null;
   retailerId?: string | null;
+  /**
+   * Set only on the lines of the one pocket a receipt took through the
+   * override gate, and what marks them `was_override`. Every other line of the
+   * receipt is an ordinary spend.
+   */
+  overrideReason?: string | null;
 }
 
 /**
@@ -195,19 +201,28 @@ export function recordSpendIn(
  * an `OCR` line, and the server will not accept one that cannot say how well
  * it was read (FR-04).
  */
-export function recordReceipt(
-  db: Database,
-  {
-    transactionIds,
-    occurredAt,
-    lines,
-    ocrConfidence,
-  }: {
-    transactionIds: readonly string[];
-    occurredAt: Date;
-    lines: readonly ReceiptLine[];
-    ocrConfidence: number;
-  }
+export function recordReceipt(db: Database, options: RecordReceiptOptions): string[] {
+  return db.transaction((tx) => recordReceiptIn(tx, options));
+}
+
+/** What a read receipt needs. */
+export interface RecordReceiptOptions {
+  transactionIds: readonly string[];
+  occurredAt: Date;
+  lines: readonly ReceiptLine[];
+  ocrConfidence: number;
+}
+
+/**
+ * @see recordReceipt
+ *
+ * The override gate is what needs this half, for the reason `recordSpendIn`
+ * gives: a receipt whose one pocket needed the override lands with that
+ * pocket's transfer, in the gate's transaction, or not at all.
+ */
+export function recordReceiptIn(
+  tx: Transactor,
+  { transactionIds, occurredAt, lines, ocrConfidence }: RecordReceiptOptions
 ): string[] {
   if (lines.length === 0) {
     throw new RangeError('a receipt must have at least one line');
@@ -225,34 +240,32 @@ export function recordReceipt(
   }
 
   const now = Date.now();
-  db.transaction((tx) => {
-    tx.insert(transactionRecord)
-      .values(
-        lines.map((line, i) => ({
-          transactionId: transactionIds[i],
-          pocketId: line.pocketId,
-          productId: line.productId ?? null,
-          retailerId: line.retailerId ?? null,
-          amountCents: line.amount.cents,
-          description: line.description ?? null,
-          occurredAt: epochMs(occurredAt),
-          entryMethod: EntryMethod.ocr,
-          ocrConfidence,
-          wasOverride: false,
-          overrideReason: null,
-          voidedAt: null,
-          syncStatus: SyncStatus.pending,
-          updatedAt: now,
-          createdAt: now,
-        }))
-      )
-      .run();
+  tx.insert(transactionRecord)
+    .values(
+      lines.map((line, i) => ({
+        transactionId: transactionIds[i],
+        pocketId: line.pocketId,
+        productId: line.productId ?? null,
+        retailerId: line.retailerId ?? null,
+        amountCents: line.amount.cents,
+        description: line.description ?? null,
+        occurredAt: epochMs(occurredAt),
+        entryMethod: EntryMethod.ocr,
+        ocrConfidence,
+        wasOverride: (line.overrideReason ?? null) !== null,
+        overrideReason: line.overrideReason ?? null,
+        voidedAt: null,
+        syncStatus: SyncStatus.pending,
+        updatedAt: now,
+        createdAt: now,
+      }))
+    )
+    .run();
 
-    // Each pocket once, however many lines landed in it.
-    for (const pocketId of new Set(lines.map((line) => line.pocketId))) {
-      recomputeSpentAmount(tx, pocketId);
-    }
-  });
+  // Each pocket once, however many lines landed in it.
+  for (const pocketId of new Set(lines.map((line) => line.pocketId))) {
+    recomputeSpentAmount(tx, pocketId);
+  }
 
   return [...transactionIds];
 }
